@@ -1,5 +1,59 @@
 """Beat jobs (§10.4).
 
-run_sourcing, push_due_email_leads, close_finished_sequences,
+run_sourcing, validate_new_leads, push_due_email_leads, close_finished_sequences,
 retry_failed_pushes, process_stale_webhook_events.
 """
+
+from uuid import UUID
+
+from sqlalchemy import distinct, select
+
+from app.core.db import system_session
+from app.models.client import Client
+from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
+from app.models.integration import Integration
+from app.models.lead import Lead
+from app.tasks import run
+from app.tasks.sourcing import source_client
+from app.tasks.validation import validate_client
+from app.worker import celery_app
+
+
+async def clients_to_source() -> list[UUID]:
+    """Clients with a daily quota and an active Apollo key (cross-tenant: system session)."""
+    async with system_session() as db:
+        rows = await db.scalars(
+            select(Client.id)
+            .join(Integration, Integration.client_id == Client.id)
+            .where(
+                Client.daily_lead_quota > 0,
+                Integration.provider == IntegrationProvider.APOLLO,
+                Integration.status == IntegrationStatus.ACTIVE,
+            )
+        )
+        return list(rows)
+
+
+async def clients_with_new_leads() -> list[UUID]:
+    async with system_session() as db:
+        rows = await db.scalars(
+            select(distinct(Lead.client_id)).where(Lead.status == LeadStatus.NEW)
+        )
+        return list(rows)
+
+
+@celery_app.task(name="app.tasks.scheduled.run_sourcing")
+def run_sourcing() -> int:
+    ids = run(clients_to_source())
+    for client_id in ids:
+        source_client.delay(str(client_id))
+    return len(ids)
+
+
+@celery_app.task(name="app.tasks.scheduled.validate_new_leads")
+def validate_new_leads() -> int:
+    """Safety net: CSV uploads and leads deferred earlier (verifier down, no credits)."""
+    ids = run(clients_with_new_leads())
+    for client_id in ids:
+        validate_client.delay(str(client_id))
+    return len(ids)

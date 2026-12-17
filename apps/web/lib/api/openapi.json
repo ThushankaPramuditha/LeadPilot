@@ -1118,6 +1118,10 @@
               }
             ],
             "title": "Monthly Budget Usd"
+          },
+          "daily_lead_quota": {
+            "type": "integer",
+            "title": "Daily Lead Quota"
           }
         },
         "type": "object",
@@ -1130,7 +1134,8 @@
           "brand_voice",
           "banned_phrases",
           "score_threshold",
-          "monthly_budget_usd"
+          "monthly_budget_usd",
+          "daily_lead_quota"
         ],
         "title": "ClientProfileOut"
       },
@@ -1186,6 +1191,14 @@
               }
             ],
             "title": "Monthly Budget Usd"
+          },
+          "daily_lead_quota": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Daily Lead Quota",
+            "description": "New leads to source per day; 0 turns sourcing off",
+            "default": 0
           }
         },
         "type": "object",

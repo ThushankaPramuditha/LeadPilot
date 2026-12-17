@@ -7,20 +7,15 @@ and common aliases are accepted (see ``LEAD_COLUMNS``).
 
 import csv
 import io
-import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
 
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import audit
 from app.core.tenancy import TenantContext
-from app.models.enums import LeadSourceKind, LeadStatus, SuppressionReason
-from app.models.lead import Lead
-from app.models.lead_status_history import LeadStatusHistory
-from app.services.dedupe import existing_identities
+from app.models.enums import LeadSourceKind, SuppressionReason
+from app.services.lead_intake import LeadInput, insert_new_leads
 from app.services.suppression import SuppressionTarget, add_suppressions
 from app.services.urls import normalize_domain, normalize_email, normalize_linkedin_url
 
@@ -75,21 +70,6 @@ class RowError:
 class ParsedRows[T]:
     rows: list[tuple[int, T]] = field(default_factory=list)
     errors: list[RowError] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class LeadInput:
-    first_name: str | None = None
-    last_name: str | None = None
-    title: str | None = None
-    company_name: str | None = None
-    company_domain: str | None = None
-    email: str | None = None
-    linkedin_url: str | None = None
-    seniority: str | None = None
-    industry: str | None = None
-    company_size: int | None = None
-    location: str | None = None
 
 
 @dataclass
@@ -222,58 +202,16 @@ async def import_leads(
 ) -> ImportResult:
     """Create `new` leads. Duplicates (in the file or already stored) are skipped and counted."""
     result = ImportResult(invalid=len(parsed.errors), errors=parsed.errors[:MAX_REPORTED_ERRORS])
-
-    emails = {lead.email for _, lead in parsed.rows if lead.email}
-    urls = {lead.linkedin_url for _, lead in parsed.rows if lead.linkedin_url}
-    seen_emails, seen_urls = await existing_identities(db, ctx, emails, urls)
-
-    to_insert: list[dict[str, Any]] = []
-    for row_no, lead in parsed.rows:
-        if (lead.email and lead.email in seen_emails) or (
-            lead.linkedin_url and lead.linkedin_url in seen_urls
-        ):
-            result.duplicates += 1
-            continue
-        if lead.email:
-            seen_emails.add(lead.email)
-        if lead.linkedin_url:
-            seen_urls.add(lead.linkedin_url)
-        to_insert.append(
-            {
-                **lead.__dict__,
-                "id": uuid.uuid4(),
-                "client_id": ctx.client_id,
-                "source": LeadSourceKind.CSV,
-                "source_ref": f"{filename[:200]}#row{row_no}",
-                "status": LeadStatus.NEW,
-            }
-        )
-
-    for start in range(0, len(to_insert), 1000):
-        chunk = to_insert[start : start + 1000]
-        # DO NOTHING also covers a concurrent upload inserting the same identity.
-        inserted = (
-            await db.scalars(insert(Lead).values(chunk).on_conflict_do_nothing().returning(Lead.id))
-        ).all()
-        result.created += len(inserted)
-        result.duplicates += len(chunk) - len(inserted)
-        if inserted:
-            await db.execute(
-                insert(LeadStatusHistory).values(
-                    [
-                        {
-                            "id": uuid.uuid4(),
-                            "client_id": ctx.client_id,
-                            "lead_id": lead_id,
-                            "from_status": None,
-                            "to_status": LeadStatus.NEW,
-                            "reason": f"imported from {filename[:200]}",
-                            "actor": actor,
-                        }
-                        for lead_id in inserted
-                    ]
-                )
-            )
+    intake = await insert_new_leads(
+        db,
+        ctx,
+        [(f"{filename[:200]}#row{row_no}", lead) for row_no, lead in parsed.rows],
+        source=LeadSourceKind.CSV,
+        reason=f"imported from {filename[:200]}",
+        actor=actor,
+    )
+    result.created = len(intake.created_ids)
+    result.duplicates = intake.duplicates
     audit.record(
         db,
         ctx,

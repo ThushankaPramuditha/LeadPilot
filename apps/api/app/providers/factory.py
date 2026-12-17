@@ -14,16 +14,25 @@ from uuid import UUID
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.models.enums import IntegrationProvider
 from app.models.integration import Integration
-from app.providers.base import CampaignSource, CredentialCheck, EmailSender, LinkedInSender
+from app.providers.base import (
+    CampaignSource,
+    CredentialCheck,
+    EmailSender,
+    EmailVerifier,
+    LeadSource,
+    LinkedInSender,
+)
 from app.providers.email.instantly import InstantlyClient
 from app.providers.http import ProviderError
 from app.providers.linkedin.heyreach import HeyReachClient
 from app.providers.sources.apollo import ApolloClient
+from app.providers.verification.verifier import MillionVerifierClient
 
 BUILDERS: dict[IntegrationProvider, Callable[[str], object]] = {
     IntegrationProvider.HEYREACH: HeyReachClient,
     IntegrationProvider.INSTANTLY: InstantlyClient,
     IntegrationProvider.APOLLO: ApolloClient,
+    IntegrationProvider.VERIFIER: MillionVerifierClient,
 }
 
 # Providers whose campaigns are mapped to a channel.
@@ -74,3 +83,13 @@ def linkedin_sender_for(integration: Integration) -> LinkedInSender:
 def email_sender_for(integration: Integration) -> EmailSender:
     assert integration.provider == IntegrationProvider.INSTANTLY
     return cast(EmailSender, _build(integration.provider, _decrypted(integration)))
+
+
+def lead_source_for(integration: Integration) -> LeadSource:
+    assert integration.provider == IntegrationProvider.APOLLO
+    return cast(LeadSource, _build(integration.provider, _decrypted(integration)))
+
+
+def verifier_for(integration: Integration) -> EmailVerifier:
+    assert integration.provider == IntegrationProvider.VERIFIER
+    return cast(EmailVerifier, _build(integration.provider, _decrypted(integration)))

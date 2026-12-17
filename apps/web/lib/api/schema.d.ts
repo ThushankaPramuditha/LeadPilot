@@ -416,6 +416,8 @@ export interface components {
             score_threshold: number;
             /** Monthly Budget Usd */
             monthly_budget_usd: string | null;
+            /** Daily Lead Quota */
+            daily_lead_quota: number;
         };
         /**
          * ClientProfileUpdate
@@ -444,6 +446,12 @@ export interface components {
             score_threshold: number;
             /** Monthly Budget Usd */
             monthly_budget_usd?: number | string | null;
+            /**
+             * Daily Lead Quota
+             * @description New leads to source per day; 0 turns sourcing off
+             * @default 0
+             */
+            daily_lead_quota: number;
         };
         /** DraftRequest */
         DraftRequest: {

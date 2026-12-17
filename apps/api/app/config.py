@@ -1,5 +1,6 @@
 """Settings loaded from environment (ARCHITECTURE.md §15)."""
 
+from decimal import Decimal
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,8 +48,18 @@ class Settings(BaseSettings):
     classifier_review_threshold: float = 0.6
     push_batch_size: int = 100
 
+    # Sourcing and validation (milestone 5). Prices turn provider usage into cost_records;
+    # set them to your plans' rates (quantities are recorded either way).
+    apollo_usd_per_credit: Decimal = Decimal("0")
+    verifier_usd_per_check: Decimal = Decimal("0")
+    # Skip the paid email check when the source itself marked the email verified.
+    trust_source_verified_emails: bool = True
+    sourcing_max_per_run: int = 500  # cap per client per run, whatever the daily quota
+    validation_batch_size: int = 50
+
     # Dev-only fallbacks; production keys live encrypted in `integrations`.
     dev_apollo_api_key: str = ""
+    dev_verifier_api_key: str = ""
     dev_rapidapi_linkedin_host: str = ""
     dev_rapidapi_linkedin_key: str = ""
     dev_heyreach_api_key: str = ""

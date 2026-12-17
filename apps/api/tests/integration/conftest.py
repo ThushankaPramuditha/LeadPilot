@@ -26,6 +26,7 @@ from tests.fakes.heyreach import FakeHeyReach
 from tests.fakes.instantly import FakeInstantly
 from tests.fakes.lead_source import FakeApollo
 from tests.fakes.providers import FakeProviderState
+from tests.fakes.verifier import FakeVerifier
 from tests.jwt_helpers import make_token, test_verifier
 
 API_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -140,17 +141,21 @@ class FakeProviders:
     heyreach: FakeProviderState
     instantly: FakeProviderState
     apollo: FakeProviderState
+    verifier: FakeProviderState
 
 
 @pytest.fixture
 def providers(monkeypatch: pytest.MonkeyPatch) -> FakeProviders:
-    """Replace real adapters with fakes. Valid keys: hr-good-key, in-good-key, ap-good-key."""
+    """Replace real adapters with fakes.
+
+    Valid keys: hr-good-key, in-good-key, ap-good-key, mv-good-key."""
     from app.providers import factory
 
     fakes = FakeProviders(
         heyreach=FakeProviderState("heyreach", valid_keys={"hr-good-key"}),
         instantly=FakeProviderState("instantly", valid_keys={"in-good-key"}),
         apollo=FakeProviderState("apollo", valid_keys={"ap-good-key"}),
+        verifier=FakeProviderState("verifier", valid_keys={"mv-good-key"}),
     )
     monkeypatch.setitem(
         factory.BUILDERS, IntegrationProvider.HEYREACH, lambda k: FakeHeyReach(k, fakes.heyreach)
@@ -162,5 +167,10 @@ def providers(monkeypatch: pytest.MonkeyPatch) -> FakeProviders:
     )
     monkeypatch.setitem(
         factory.BUILDERS, IntegrationProvider.APOLLO, lambda k: FakeApollo(k, fakes.apollo)
+    )
+    monkeypatch.setitem(
+        factory.BUILDERS,
+        IntegrationProvider.VERIFIER,
+        lambda k: FakeVerifier(k, fakes.verifier),
     )
     return fakes

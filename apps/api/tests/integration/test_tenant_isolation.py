@@ -27,10 +27,18 @@ from app.models import (
     Integration,
     Lead,
     LeadStatusHistory,
+    SourceCursor,
     Suppression,
     User,
 )
-from app.models.enums import Channel, CostKind, IntegrationProvider, SuppressionReason, UserRole
+from app.models.enums import (
+    Channel,
+    CostKind,
+    IntegrationProvider,
+    LeadSourceKind,
+    SuppressionReason,
+    UserRole,
+)
 from app.providers.base import ExternalCampaign
 from tests.integration.conftest import FakeProviders, SeededTenant
 from tests.jwt_helpers import make_token
@@ -309,6 +317,12 @@ async def test_rls_hides_new_tables(
                     quantity=10,
                     cost_usd=Decimal("0.01"),
                 ),
+                SourceCursor(
+                    client_id=tenant_b.client.id,
+                    source=LeadSourceKind.APOLLO,
+                    query_hash="b",
+                    next_page=3,
+                ),
             ]
         )
         await session.commit()
@@ -316,6 +330,7 @@ async def test_rls_hides_new_tables(
     async with tenant_session(_ctx(tenant_a)) as session:
         assert (await session.scalars(select(CampaignMapping))).all() == []
         assert (await session.scalars(select(CostRecord))).all() == []
+        assert (await session.scalars(select(SourceCursor))).all() == []
         session.add(
             CampaignMapping(
                 client_id=tenant_b.client.id, channel=Channel.LINKEDIN, external_campaign_id="x"

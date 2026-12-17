@@ -3,6 +3,9 @@
 from celery import Celery
 
 from app.config import get_settings
+from app.core.logging import configure_logging
+
+configure_logging()
 
 settings = get_settings()
 
@@ -16,6 +19,7 @@ celery_app.autodiscover_tasks(["app.tasks"])
 
 celery_app.conf.beat_schedule = {
     "run_sourcing": {"task": "app.tasks.scheduled.run_sourcing", "schedule": 24 * 3600},
+    "validate_new_leads": {"task": "app.tasks.scheduled.validate_new_leads", "schedule": 10 * 60},
     "push_due_email_leads": {
         "task": "app.tasks.scheduled.push_due_email_leads",
         "schedule": 15 * 60,

@@ -33,7 +33,7 @@ async def upload_leads(file: UploadFile, ctx: Tenant, db: TenantDB) -> UploadRes
     except uploads_service.CsvFormatError as exc:
         raise _bad_csv(exc) from exc
     result = await uploads_service.import_leads(
-        db, ctx, parsed, filename=file.filename or "upload.csv", actor=f"user:{ctx.user_id}"
+        db, ctx, parsed, filename=file.filename or "upload.csv", actor=ctx.actor
     )
     return UploadResult.model_validate(result)
 

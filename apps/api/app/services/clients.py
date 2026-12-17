@@ -44,6 +44,7 @@ async def update_profile(db: AsyncSession, ctx: TenantContext, body: ClientProfi
     client.banned_phrases = _clean_list(body.banned_phrases)
     client.score_threshold = body.score_threshold
     client.monthly_budget_usd = body.monthly_budget_usd
+    client.daily_lead_quota = body.daily_lead_quota
     after = _snapshot(client)
     changed = sorted(k for k in after if after[k] != before[k])
     if changed:
@@ -68,6 +69,7 @@ def _snapshot(client: Client) -> dict[str, object]:
         "banned_phrases": client.banned_phrases,
         "score_threshold": client.score_threshold,
         "monthly_budget_usd": client.monthly_budget_usd,
+        "daily_lead_quota": client.daily_lead_quota,
     }
 
 

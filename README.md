@@ -45,6 +45,23 @@ cd ../web; npm install; npm run dev                           # http://localhost
 OAuth client (web application) with redirect URI
 `http://localhost:3000/api/auth/callback/google` and set `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`.
 
+### Lead sourcing and validation (Apollo + MillionVerifier)
+
+Each client connects Apollo and MillionVerifier keys on the onboarding page and sets
+"New leads per day" (0 = off). Celery Beat runs `run_sourcing` daily and
+`validate_new_leads` every 10 minutes. Without Redis/Celery, run the steps by hand:
+
+```powershell
+cd apps/api
+.venv/Scripts/python scripts/pipeline.py connect-dev-keys --client "Dev Company"  # DEV_*_API_KEY from .env
+.venv/Scripts/python scripts/pipeline.py source --client "Dev Company" --limit 5   # spends ~5 Apollo credits
+.venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"           # CSV uploads, deferred leads
+```
+
+Apollo search is free; enrichment (email, LinkedIn URL) costs about one credit per new
+person, so people already stored are skipped first. Emails Apollo marks verified skip
+the paid MillionVerifier check (`TRUST_SOURCE_VERIFIED_EMAILS`).
+
 ### With Docker
 
 ```bash

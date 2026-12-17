@@ -23,12 +23,21 @@ from app.models.user import User
 @dataclass(frozen=True)
 class TenantContext:
     client_id: UUID
-    user_id: UUID
+    user_id: UUID | None  # None: background work for the client (sourcing, validation)
     role: UserRole
+
+    @classmethod
+    def system(cls, client_id: UUID) -> "TenantContext":
+        """Context for scheduled work on one client's data; never built from a request."""
+        return cls(client_id=client_id, user_id=None, role=UserRole.CLIENT_ADMIN)
 
     @property
     def is_admin(self) -> bool:
         return self.role in (UserRole.CLIENT_ADMIN, UserRole.PLATFORM_ADMIN)
+
+    @property
+    def actor(self) -> str:
+        return f"user:{self.user_id}" if self.user_id else "system"
 
 
 _bearer = HTTPBearer(auto_error=False)

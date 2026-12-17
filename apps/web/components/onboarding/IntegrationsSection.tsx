@@ -14,6 +14,11 @@ const PROVIDERS: { id: IntegrationProvider; label: string; help: string }[] = [
   { id: "heyreach", label: "HeyReach", help: "LinkedIn sending. Use an API key from your HeyReach account." },
   { id: "instantly", label: "Instantly", help: "Email sending. Use an API v2 key with campaign and lead access." },
   { id: "apollo", label: "Apollo", help: "Lead sourcing. Use an API key from your Apollo account." },
+  {
+    id: "verifier",
+    label: "MillionVerifier",
+    help: "Email verification before sending. Use the API key from your MillionVerifier account.",
+  },
 ];
 
 function ProviderRow({

@@ -27,6 +27,7 @@ interface Form {
   bannedPhrases: string;
   scoreThreshold: string;
   budget: string;
+  dailyQuota: string;
 }
 
 const lines = (items: string[] | undefined) => (items ?? []).join("\n");
@@ -53,6 +54,7 @@ function fromProfile(p: Profile): Form {
     bannedPhrases: lines(p.banned_phrases),
     scoreThreshold: String(p.score_threshold),
     budget: p.monthly_budget_usd?.toString() ?? "",
+    dailyQuota: String(p.daily_lead_quota),
   };
 }
 
@@ -74,6 +76,7 @@ function toUpdate(f: Form): ClientProfileUpdate {
     banned_phrases: toList(f.bannedPhrases),
     score_threshold: toInt(f.scoreThreshold) ?? 60,
     monthly_budget_usd: f.budget.trim() || null,
+    daily_lead_quota: toInt(f.dailyQuota) ?? 0,
   };
 }
 
@@ -236,6 +239,16 @@ export function ProfileSection({
             <input type="number" min={0} step="0.01" value={form.budget} onChange={set("budget")} />
           </label>
         </div>
+        <label>
+          New leads per day <span className="hint">from Apollo, about 1 credit each; 0 = off</span>
+          <input
+            type="number"
+            min={0}
+            max={5000}
+            value={form.dailyQuota}
+            onChange={set("dailyQuota")}
+          />
+        </label>
       </div>
       <div className="actions">
         <button className="button" onClick={save} disabled={saving || !form.name.trim()}>

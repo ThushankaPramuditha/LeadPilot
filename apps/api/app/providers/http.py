@@ -6,6 +6,7 @@ backoff (``core.retry``) and maps final failures to:
 - ``ProviderAuthError``: 401/403, the key is wrong or revoked.
 - ``ProviderUnavailable``: the provider could not be reached or kept failing.
 - ``ProviderError``: any other refusal (4xx), with the provider's message.
+- ``ProviderOutOfCredits``: raised by adapters whose provider reports an empty account.
 
 Never log API keys, request bodies or response bodies: they may hold lead data.
 """
@@ -45,6 +46,10 @@ class ProviderAuthError(ProviderError):
 
 class ProviderUnavailable(ProviderError):
     """The provider could not be reached or kept failing after retries."""
+
+
+class ProviderOutOfCredits(ProviderError):
+    """The account has no credits left; nothing more can be done until it is topped up."""
 
 
 class _Retryable(Exception):

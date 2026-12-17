@@ -2,7 +2,8 @@
 
 from dataclasses import dataclass, field
 
-from app.providers.base import ExternalCampaign
+from app.models.enums import EmailStatus
+from app.providers.base import ClientProfile, ExternalCampaign, RawLead
 from app.providers.http import ProviderUnavailable
 
 
@@ -14,6 +15,12 @@ class FakeProviderState:
     unavailable: bool = False
     revoked: bool = False  # saved key later rejected
     calls: list[str] = field(default_factory=list)
+    # lead source
+    people: list[RawLead] = field(default_factory=list)
+    searched_profiles: list[ClientProfile] = field(default_factory=list)
+    # email verifier
+    verdicts: dict[str, EmailStatus] = field(default_factory=dict)
+    out_of_credits: bool = False
 
     def check(self, api_key: str) -> bool:
         self.calls.append("check_credentials")

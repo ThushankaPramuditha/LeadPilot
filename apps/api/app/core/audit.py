@@ -9,7 +9,7 @@ sees already-issued tokens.
 Actions in use (keep names stable; reports filter on them):
     client.profile_updated, client.mode_changed, integration.saved,
     campaign_mappings.updated, user.role_changed, leads.imported,
-    suppressions.imported
+    suppressions.imported, sourcing.run
 """
 
 from typing import Any
@@ -40,7 +40,7 @@ def record(
         AuditLog(
             client_id=ctx.client_id,
             user_id=ctx.user_id,
-            actor=f"user:{ctx.user_id}",
+            actor=ctx.actor,
             action=action,
             target_type=target_type,
             target_id=str(target_id) if target_id is not None else None,

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantMixin, str_enum
@@ -15,6 +15,8 @@ class Lead(TenantMixin, Base):
     __table_args__ = (
         UniqueConstraint("client_id", "email"),
         UniqueConstraint("client_id", "linkedin_url"),
+        # Sourcing skips people already stored before paying to enrich them.
+        Index("ix_leads_client_id_source_ref", "client_id", "source_ref"),
     )
 
     first_name: Mapped[str | None] = mapped_column(String(100))

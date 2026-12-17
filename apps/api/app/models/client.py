@@ -25,3 +25,6 @@ class Client(Base):
     banned_phrases: Mapped[list[str]] = mapped_column(JSONB, default=list)
     score_threshold: Mapped[int] = mapped_column(default=60)
     monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    # New leads to source per day (SRC-05). 0 = sourcing off, so no credits are spent
+    # until the client opts in.
+    daily_lead_quota: Mapped[int] = mapped_column(default=0, server_default="0")

@@ -46,6 +46,9 @@ class ClientProfileUpdate(BaseModel):
     banned_phrases: list[str] = Field(default_factory=list, max_length=200)
     score_threshold: int = Field(default=60, ge=0, le=100)
     monthly_budget_usd: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    daily_lead_quota: int = Field(
+        default=0, ge=0, le=5000, description="New leads to source per day; 0 turns sourcing off"
+    )
 
 
 class ModeUpdate(BaseModel):
@@ -73,6 +76,7 @@ class ClientProfileOut(BaseModel):
     banned_phrases: list[str]
     score_threshold: int
     monthly_budget_usd: Decimal | None
+    daily_lead_quota: int
 
 
 class ClientOverview(BaseModel):

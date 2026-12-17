@@ -1,6 +1,9 @@
-"""Fake Apollo adapter (LeadSource). Search arrives with milestone 5."""
+"""Fake Apollo adapter (LeadSource): serves ``state.people`` as one search result list."""
 
-from app.providers.base import ClientProfile, RawLead
+from collections.abc import Collection
+
+from app.providers.base import ClientProfile, RawLead, SourcingResult
+from app.providers.http import ProviderAuthError, ProviderUnavailable
 from tests.fakes.providers import FakeProviderState
 
 
@@ -14,5 +17,25 @@ class FakeApollo:
     async def check_credentials(self) -> bool:
         return self.state.check(self.api_key)
 
-    async def search(self, client: ClientProfile, limit: int) -> list[RawLead]:
-        raise NotImplementedError
+    async def search(
+        self,
+        client: ClientProfile,
+        limit: int,
+        *,
+        start_page: int = 1,
+        exclude_refs: Collection[str] = (),
+    ) -> SourcingResult:
+        self.state.calls.append(f"search:{limit}:{start_page}")
+        self.state.searched_profiles.append(client)
+        if self.state.unavailable:
+            raise ProviderUnavailable(self.name, "fake outage")
+        if self.state.revoked or self.api_key not in self.state.valid_keys:
+            raise ProviderAuthError(self.name, "HTTP 401", 401)
+        fresh = [p for p in self.state.people if p.source_ref not in exclude_refs]
+        leads: list[RawLead] = fresh[:limit]
+        return SourcingResult(
+            leads=leads,
+            credits_used=len(leads),
+            next_page=start_page + 1 if len(fresh) > limit else None,
+            total_available=len(self.state.people),
+        )

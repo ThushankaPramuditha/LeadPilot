@@ -15,11 +15,11 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     openai_api_key: str = ""
-    model_research: str = "gpt-5"
-    model_writing: str = "gpt-5"
-    model_qa: str = "gpt-5-mini"
-    model_classifier: str = "gpt-5-mini"
-    model_onboarding: str = "gpt-5-mini"
+    model_research: str = "gpt-5.4"
+    model_writing: str = "gpt-5.4"
+    model_qa: str = "gpt-5.4-mini"
+    model_classifier: str = "gpt-5.4-mini"
+    model_onboarding: str = "gpt-5.4-mini"
 
     kms_key_id: str = ""
     encryption_key: str = ""  # local dev only

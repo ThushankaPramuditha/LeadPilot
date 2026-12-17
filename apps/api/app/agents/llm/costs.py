@@ -32,11 +32,16 @@ def _price(input_: str, cached: str, output: str) -> ModelPrice:
     return ModelPrice(Decimal(input_), Decimal(cached), Decimal(output))
 
 
-# OpenAI list prices. CHECK AGAINST https://openai.com/api/pricing BEFORE RELYING ON
-# REPORTED SPEND: they change, and an unknown model is recorded at $0 (with a warning).
+# OpenAI Standard-tier list prices, from https://developers.openai.com/api/docs/pricing
+# (gpt-5.4 family checked 2026-12-17). Prices change: an unknown model is recorded
+# at $0 with a warning. gpt-5.4 prompts over 272K input tokens cost more; ours are
+# far smaller, so the short-context price is used.
 # Keys are model-name prefixes; the longest match wins, so dated snapshots
-# ("gpt-5-mini-2025-08-07") resolve to their family.
+# ("gpt-5.4-mini-2026-03-17") resolve to their family.
 PRICES: dict[str, ModelPrice] = {
+    "gpt-5.4": _price("2.50", "0.25", "15.00"),
+    "gpt-5.4-mini": _price("0.75", "0.075", "4.50"),
+    "gpt-5.4-nano": _price("0.20", "0.02", "1.25"),
     "gpt-5": _price("1.25", "0.125", "10.00"),
     "gpt-5-mini": _price("0.25", "0.025", "2.00"),
     "gpt-5-nano": _price("0.05", "0.005", "0.40"),
@@ -45,6 +50,7 @@ PRICES: dict[str, ModelPrice] = {
     "gpt-4o": _price("2.50", "1.25", "10.00"),
     "gpt-4o-mini": _price("0.15", "0.075", "0.60"),
 }
+# "$10.00 / 1k calls"; the search content tokens are billed as normal input tokens.
 WEB_SEARCH_USD_PER_CALL = Decimal("0.01")
 
 _warned_models: set[str] = set()

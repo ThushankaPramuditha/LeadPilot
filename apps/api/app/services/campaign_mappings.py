@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.writing.schemas import EMAIL_VARIABLES, LINKEDIN_VARIABLES
+from app.core import audit
 from app.core.errors import Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
@@ -85,5 +86,20 @@ async def replace_mappings(
 
     await db.execute(delete(CampaignMapping).where(CampaignMapping.client_id == ctx.client_id))
     db.add_all(rows)
+    audit.record(
+        db,
+        ctx,
+        "campaign_mappings.updated",
+        target_type="campaign_mappings",
+        details={
+            "mappings": {
+                r.channel.value: {
+                    "campaign_id": r.external_campaign_id,
+                    "linkedin_account_id": r.linkedin_account_id,
+                }
+                for r in rows
+            }
+        },
+    )
     await db.commit()
     return await list_mappings(db, ctx)

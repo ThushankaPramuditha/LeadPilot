@@ -103,3 +103,11 @@ async def test_with_retries_returns_first_success() -> None:
         return None
 
     assert await with_retries(flaky, sleep=no_sleep) == "ok"
+
+
+def test_gpt_5_4_prices() -> None:
+    # 1M fresh input + 1M output, per OpenAI's pricing page
+    assert token_cost("gpt-5.4-2026-03-05", TokenUsage(1_000_000, 0, 1_000_000)) == Decimal("17.5")
+    assert token_cost("gpt-5.4-mini-2026-03-17", TokenUsage(1_000_000, 0, 1_000_000)) == Decimal(
+        "5.25"
+    )

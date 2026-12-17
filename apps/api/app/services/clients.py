@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import audit
 from app.core.errors import NotFound, Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
@@ -29,6 +30,7 @@ def is_profile_complete(client: Client) -> bool:
 
 async def update_profile(db: AsyncSession, ctx: TenantContext, body: ClientProfileUpdate) -> Client:
     client = await get_client(db, ctx)
+    before = _snapshot(client)
     client.name = body.name.strip()
     client.offer = body.offer.strip() or None
     icp = body.icp.model_copy(
@@ -42,8 +44,31 @@ async def update_profile(db: AsyncSession, ctx: TenantContext, body: ClientProfi
     client.banned_phrases = _clean_list(body.banned_phrases)
     client.score_threshold = body.score_threshold
     client.monthly_budget_usd = body.monthly_budget_usd
+    after = _snapshot(client)
+    changed = sorted(k for k in after if after[k] != before[k])
+    if changed:
+        audit.record(
+            db,
+            ctx,
+            "client.profile_updated",
+            target_type="client",
+            target_id=client.id,
+            details={"fields": changed},
+        )
     await db.commit()
     return client
+
+
+def _snapshot(client: Client) -> dict[str, object]:
+    return {
+        "name": client.name,
+        "offer": client.offer,
+        "icp": client.icp,
+        "brand_voice": client.brand_voice,
+        "banned_phrases": client.banned_phrases,
+        "score_threshold": client.score_threshold,
+        "monthly_budget_usd": client.monthly_budget_usd,
+    }
 
 
 async def set_mode(db: AsyncSession, ctx: TenantContext, mode: ClientMode) -> Client:
@@ -51,6 +76,15 @@ async def set_mode(db: AsyncSession, ctx: TenantContext, mode: ClientMode) -> Cl
     if mode == ClientMode.AUTOPILOT and not is_profile_complete(client):
         # Autopilot sends without human approval, so writing needs a real profile.
         raise Unprocessable("Complete the profile (offer and ideal customer) before autopilot")
+    if client.mode != mode:
+        audit.record(
+            db,
+            ctx,
+            "client.mode_changed",
+            target_type="client",
+            target_id=client.id,
+            details={"from": client.mode.value, "to": mode.value},
+        )
     client.mode = mode
     await db.commit()
     return client

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core import audit
 from app.core.crypto import generate_webhook_secret, hash_webhook_secret
 from app.core.errors import NotFound, Unprocessable, UpstreamUnavailable
 from app.core.tenancy import TenantContext
@@ -78,6 +79,7 @@ async def save_integration(
     await _check_key(provider, api_key)
 
     integration = await _get(db, ctx, provider)
+    created = integration is None
     if integration is None:
         integration = Integration(client_id=ctx.client_id, provider=provider)
         db.add(integration)
@@ -89,6 +91,18 @@ async def save_integration(
         secret = generate_webhook_secret()
         integration.webhook_secret_hash = hash_webhook_secret(secret)
 
+    audit.record(
+        db,
+        ctx,
+        "integration.saved",
+        target_type="integration",
+        target_id=provider.value,
+        details={
+            "provider": provider.value,
+            "created": created,
+            "webhook_secret_issued": bool(secret),
+        },
+    )
     await db.commit()
     await db.refresh(integration)
     log.info("integration saved client=%s provider=%s", ctx.client_id, provider.value)

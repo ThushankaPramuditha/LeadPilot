@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import audit
 from app.core.tenancy import TenantContext
 from app.models.enums import LeadSourceKind, LeadStatus, SuppressionReason
 from app.models.lead import Lead
@@ -273,6 +274,18 @@ async def import_leads(
                     ]
                 )
             )
+    audit.record(
+        db,
+        ctx,
+        "leads.imported",
+        target_type="upload",
+        target_id=filename[:100],
+        details={
+            "created": result.created,
+            "duplicates": result.duplicates,
+            "invalid": result.invalid,
+        },
+    )
     await db.commit()
     return result
 
@@ -284,13 +297,26 @@ async def import_suppressions(
     reason: SuppressionReason,
 ) -> ImportResult:
     created, duplicates = await add_suppressions(db, ctx, (t for _, t in parsed.rows), reason)
-    await db.commit()
-    return ImportResult(
+    result = ImportResult(
         created=created,
         duplicates=duplicates + (len(parsed.rows) - len({t for _, t in parsed.rows})),
         invalid=len(parsed.errors),
         errors=parsed.errors[:MAX_REPORTED_ERRORS],
     )
+    audit.record(
+        db,
+        ctx,
+        "suppressions.imported",
+        target_type="upload",
+        details={
+            "reason": reason.value,
+            "created": result.created,
+            "duplicates": result.duplicates,
+            "invalid": result.invalid,
+        },
+    )
+    await db.commit()
+    return result
 
 
 __all__ = [

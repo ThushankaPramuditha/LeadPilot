@@ -1,1 +1,49 @@
-"""Audit log rows for logins, settings changes, approvals, exports, deletions (SEC-05)."""
+"""Audit log rows for settings changes, imports, approvals, exports, deletions (SEC-05).
+
+Call ``audit.record`` inside the service that makes the change, before its commit,
+so the change and its audit row commit together.
+
+Logins are recorded by the auth provider (Clerk / Auth.js), not here: the API only
+sees already-issued tokens.
+
+Actions in use (keep names stable; reports filter on them):
+    client.profile_updated, client.mode_changed, integration.saved,
+    campaign_mappings.updated, user.role_changed, leads.imported,
+    suppressions.imported
+"""
+
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.tenancy import TenantContext
+from app.models.audit_log import AuditLog
+
+FORBIDDEN_KEYS = {"api_key", "key", "secret", "webhook_secret", "password", "token", "text", "body"}
+
+
+def record(
+    db: AsyncSession,
+    ctx: TenantContext,
+    action: str,
+    *,
+    target_type: str | None = None,
+    target_id: object | None = None,
+    details: dict[str, Any] | None = None,
+) -> None:
+    """Add an audit row to the session. The caller's commit writes it."""
+    details = details or {}
+    leaked = FORBIDDEN_KEYS & set(details)
+    if leaked:
+        raise ValueError(f"audit details must not contain {sorted(leaked)}")
+    db.add(
+        AuditLog(
+            client_id=ctx.client_id,
+            user_id=ctx.user_id,
+            actor=f"user:{ctx.user_id}",
+            action=action,
+            target_type=target_type,
+            target_id=str(target_id) if target_id is not None else None,
+            details=details,
+        )
+    )

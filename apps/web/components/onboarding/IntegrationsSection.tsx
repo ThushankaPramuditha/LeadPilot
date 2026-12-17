@@ -21,6 +21,12 @@ const PROVIDERS: { id: IntegrationProvider; label: string; help: string }[] = [
   },
 ];
 
+// Which provider events LeadPilot uses (§10.5); others are stored and ignored.
+const WEBHOOK_EVENTS: Partial<Record<IntegrationProvider, string>> = {
+  heyreach: "MESSAGE_REPLY_RECEIVED (or EVERY_MESSAGE_REPLY_RECEIVED), CONNECTION_REQUEST_ACCEPTED",
+  instantly: "reply_received, email_bounced, lead_unsubscribed (or all_events)",
+};
+
 function ProviderRow({
   provider,
   label,
@@ -82,13 +88,28 @@ function ProviderRow({
           Webhook URL: <code>{webhookUrl}</code>
         </p>
       )}
-      {saved?.webhook_secret && (
+      {webhookUrl && WEBHOOK_EVENTS[provider] && (
+        <p className="small muted">Send these events: {WEBHOOK_EVENTS[provider]}.</p>
+      )}
+      {saved?.webhook_secret && webhookUrl && (
         <div className="secret">
           <strong>Webhook secret: copy it now, it is shown only once.</strong>
-          <code>{saved.webhook_secret}</code>
-          <span className="small muted">
-            Add it in {label}&apos;s webhook settings as the secret header value.
-          </span>
+          {provider === "heyreach" ? (
+            <>
+              <span className="small muted">
+                HeyReach cannot send a secret header, so use this full URL as the webhook URL:
+              </span>
+              <code>{`${webhookUrl}?token=${saved.webhook_secret}`}</code>
+            </>
+          ) : (
+            <>
+              <code>{saved.webhook_secret}</code>
+              <span className="small muted">
+                In {label}, add a custom header <code>X-Webhook-Secret</code> with this value to
+                the webhook.
+              </span>
+            </>
+          )}
         </div>
       )}
     </div>

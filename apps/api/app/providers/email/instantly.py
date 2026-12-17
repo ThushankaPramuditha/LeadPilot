@@ -11,14 +11,25 @@
   and an ``idempotency_key`` derived from the leads' refs, so a retried or repeated
   batch adds nobody twice. The response counts uploaded, duplicated, skipped,
   blocklisted and invalid leads.
-- Stopping a lead's sequence is not clearly documented (interest status vs delete):
-  built and checked with webhooks (milestone 9).
+- Stopping one lead: the docs name no "stop" call (PATCH cannot change ``status``;
+  an interest-status update is workspace-wide with side effects). We find the lead
+  in the campaign (``POST /leads/list`` with ``campaign`` + ``contacts``) and delete
+  that campaign lead (``DELETE /leads/{id}``, scope ``leads:delete``), which ends
+  its sends. Confirm on a test campaign that the Unibox thread is kept.
+
+Webhooks (``parse_webhook``, guide "Webhook events"): ``event_type``, ``timestamp``,
+``campaign_id``, ``lead_email``, ``step``, ``email_id``, ``reply_text`` /
+``reply_text_snippet``, ``reply_subject``, ``bounce_type``. No signature; the
+webhook is created with a custom header carrying our secret. The guide lists
+``auto_reply_received`` and ``link_clicked``, the create-webhook enum does not: both
+spellings are accepted.
 """
 
 import hashlib
+from datetime import datetime
 from typing import Any
 
-from app.providers.base import ExternalCampaign, OutboundLead, PushResult
+from app.providers.base import EventKind, ExternalCampaign, InboundEvent, OutboundLead, PushResult
 from app.providers.http import ProviderAuthError, ProviderHTTP
 
 BASE_URL = "https://api.instantly.ai/api/v2"
@@ -95,7 +106,12 @@ class InstantlyClient:
         )
 
     async def stop_lead(self, campaign_id: str, email: str) -> None:
-        raise NotImplementedError("Instantly stop is built with webhooks (milestone 9)")
+        body = {"campaign": campaign_id, "contacts": [email], "limit": 10}
+        data: dict[str, Any] = (await self._http.request("POST", "/leads/list", json=body)).json()
+        wanted = email.strip().lower()
+        for item in data.get("items") or []:
+            if str(item.get("email") or "").strip().lower() == wanted and item.get("id"):
+                await self._http.request("DELETE", f"/leads/{item['id']}")
 
 
 def idempotency_key(campaign_id: str, leads: list[OutboundLead]) -> str:
@@ -123,4 +139,43 @@ def _campaign(item: dict[str, Any]) -> ExternalCampaign:
         id=str(item["id"]),
         name=str(item.get("name") or item["id"]),
         status=STATUSES.get(status, str(status)) if status is not None else None,
+    )
+
+
+KINDS: dict[str, EventKind] = {
+    "reply_received": "reply",
+    "auto_reply_received": "auto_reply",
+    "lead_out_of_office": "auto_reply",
+    "email_bounced": "bounce",
+    "lead_unsubscribed": "unsubscribe",
+    "campaign_completed": "campaign_completed",
+}
+
+
+def _time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def parse_webhook(payload: dict[str, Any]) -> InboundEvent:
+    event_type = str(payload.get("event_type") or "").lower()
+    basis = "|".join(
+        str(payload.get(k))
+        for k in ("event_type", "lead_email", "campaign_id", "timestamp", "step", "email_id")
+    )
+    text = payload.get("reply_text") or payload.get("reply_text_snippet")
+    return InboundEvent(
+        kind=KINDS.get(event_type, "other"),
+        event_type=event_type or "unknown",
+        occurred_at=_time(payload.get("timestamp")),
+        email=payload.get("lead_email") or None,
+        campaign_id=payload.get("campaign_id") or None,
+        text=str(text) if text else None,
+        subject=payload.get("reply_subject") or None,
+        hard_bounce=payload.get("bounce_type") != "soft",
+        dedupe_basis=basis,
     )

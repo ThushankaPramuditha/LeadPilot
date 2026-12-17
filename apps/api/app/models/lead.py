@@ -29,6 +29,8 @@ class Lead(TenantMixin, Base):
         str_enum(EmailStatus, "email_status"), default=EmailStatus.UNKNOWN
     )
     linkedin_url: Mapped[str | None] = mapped_column(String(500))  # normalised (services.urls)
+    # HeyReach's id for this person (``leadMemberId``), learnt from its webhooks.
+    heyreach_member_id: Mapped[str | None] = mapped_column(String(100))
 
     # Scoring inputs (§8.6). Not listed in §6's key columns; needed by services/scoring.py.
     seniority: Mapped[str | None] = mapped_column(String(50))

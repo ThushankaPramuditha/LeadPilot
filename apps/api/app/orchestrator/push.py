@@ -153,7 +153,8 @@ async def _record_success(
         for message_set in await _sets(db, client_id, refs):
             lead = await db.get(Lead, message_set.lead_id)
             assert lead is not None
-            await mark_sent(db, message_set, lead, setup.channel, via, now, ACTOR)
+            campaign = setup.mapping.external_campaign_id if setup.mapping else None
+            await mark_sent(db, message_set, lead, setup.channel, via, now, ACTOR, campaign)
         audit.record(
             db,
             TenantContext.system(client_id),

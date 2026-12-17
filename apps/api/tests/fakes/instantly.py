@@ -12,5 +12,5 @@ class FakeInstantly(FakeHeyReach):
     ) -> PushResult:
         return self._push(campaign_id, None, leads)
 
-    async def stop_lead(self, campaign_id: str, email: str) -> None:
-        raise NotImplementedError
+    async def stop_lead(self, campaign_id: str, email: str) -> None:  # type: ignore[override]
+        self._stop(campaign_id, email, None)

@@ -24,6 +24,8 @@ class FakeProviderState:
     # sending tools: (campaign id, account id, leads) per add_leads call
     pushes: list[tuple[str, str | None, list[OutboundLead]]] = field(default_factory=list)
     push_error: Exception | None = None
+    stops: list[tuple[str, str, str | None]] = field(default_factory=list)  # campaign, who, member
+    stop_error: Exception | None = None
 
     def check(self, api_key: str) -> bool:
         self.calls.append("check_credentials")

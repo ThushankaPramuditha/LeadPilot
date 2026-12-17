@@ -1,7 +1,8 @@
 """Provider protocols — business code depends only on these (§9)."""
 
 from collections.abc import Collection
-from typing import Protocol
+from datetime import datetime
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -72,6 +73,33 @@ class PushResult(BaseModel):
     failed: int = 0
 
 
+EventKind = Literal[
+    "reply",  # the lead wrote back
+    "auto_reply",  # out of office / automatic answer: stored, no status change
+    "bounce",
+    "unsubscribe",
+    "connection_accepted",
+    "campaign_completed",
+    "other",  # stored only
+]
+
+
+class InboundEvent(BaseModel):
+    """A provider webhook, normalised by the provider's ``parse_webhook`` (§10.5)."""
+
+    kind: EventKind
+    event_type: str  # the provider's own name, lowercase
+    occurred_at: datetime | None = None
+    email: str | None = None  # lead identity as the provider sent it (not normalised)
+    linkedin_url: str | None = None
+    member_id: str | None = None  # HeyReach leadMemberId
+    campaign_id: str | None = None
+    text: str | None = None  # reply text: lead content, never log it
+    subject: str | None = None
+    hard_bounce: bool = True
+    dedupe_basis: str  # identifies the event at the provider; hashed into dedupe_key
+
+
 class ExternalCampaign(BaseModel):
     """A campaign in HeyReach or Instantly, as listed for campaign mapping."""
 
@@ -123,7 +151,11 @@ class LinkedInSender(Protocol):  # HeyReach
         self, campaign_id: str, account_id: str | None, leads: list[OutboundLead]
     ) -> PushResult: ...  # max 100 per call
 
-    async def stop_lead(self, campaign_id: str, linkedin_url: str) -> None: ...
+    async def stop_lead(
+        self, campaign_id: str, linkedin_url: str, member_id: str | None = None
+    ) -> None:
+        """Stop the lead's sequence. ``member_id`` (from webhooks) saves a lookup."""
+        ...
 
     async def list_campaigns(self) -> list[ExternalCampaign]: ...
 
@@ -133,7 +165,9 @@ class LinkedInSender(Protocol):  # HeyReach
 class EmailSender(Protocol):  # Instantly
     async def add_leads(self, campaign_id: str, leads: list[OutboundLead]) -> PushResult: ...
 
-    async def stop_lead(self, campaign_id: str, email: str) -> None: ...
+    async def stop_lead(self, campaign_id: str, email: str) -> None:
+        """Stop the lead's sequence in this campaign; no error if it is not there."""
+        ...
 
     async def list_campaigns(self) -> list[ExternalCampaign]: ...
 

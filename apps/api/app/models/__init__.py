@@ -10,10 +10,12 @@ from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.lead_status_history import LeadStatusHistory
 from app.models.message_set import MessageSet
+from app.models.reply import Reply
 from app.models.research_brief import ResearchBriefRecord
 from app.models.source_cursor import SourceCursor
 from app.models.suppression import Suppression
 from app.models.user import User
+from app.models.webhook_event import WebhookEvent
 
 __all__ = [
     "AuditLog",
@@ -26,8 +28,10 @@ __all__ = [
     "Lead",
     "LeadStatusHistory",
     "MessageSet",
+    "Reply",
     "ResearchBriefRecord",
     "SourceCursor",
     "Suppression",
     "User",
+    "WebhookEvent",
 ]

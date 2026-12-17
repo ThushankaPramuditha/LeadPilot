@@ -10,13 +10,29 @@
   §10.1 names do). Response: ``addedLeadsCount``, ``updatedLeadsCount``,
   ``failedLeadsCount``. A lead already in the campaign is reported as updated.
   Not documented and to confirm with a live account: the answer for a DRAFT campaign.
-- ``POST /campaign/StopLeadInCampaign`` needs the lead's HeyReach ``leadMemberId``,
-  which arrives with webhook events: built with webhooks (milestone 9).
+- ``POST /campaign/StopLeadInCampaign`` takes ``campaignId``, ``leadMemberId`` and
+  ``leadUrl`` (all required). The member id comes from webhooks (``lead.id``) or from
+  ``POST /lead/GetLead`` (``{"profileUrl"}`` → ``linkedin_id``).
+
+Webhooks (``parse_webhook``): HeyReach sends no signature and the API cannot set
+custom headers, so the secret travels in the URL (``?token=``). Only the
+VOICE_NOTE_RECEIVED payload is documented; reply and connection payloads are assumed
+to share its envelope (``event_type``, ``lead{id, profile_url, email_address}``,
+``campaign{id}``, ``recent_messages[{message, is_reply, creation_time}]``,
+``conversation_id``, ``correlation_id``, ``timestamp``). Confirm with a live
+webhook; the parser accepts both snake_case and UPPER_CASE event names.
 """
 
+from datetime import datetime
 from typing import Any
 
-from app.providers.base import ExternalCampaign, OutboundLead, PushResult
+from app.providers.base import (
+    EventKind,
+    ExternalCampaign,
+    InboundEvent,
+    OutboundLead,
+    PushResult,
+)
 from app.providers.http import ProviderAuthError, ProviderError, ProviderHTTP
 
 BASE_URL = "https://api.heyreach.io/api/public"
@@ -87,8 +103,25 @@ class HeyReachClient:
             failed=int(data.get("failedLeadsCount") or 0),
         )
 
-    async def stop_lead(self, campaign_id: str, linkedin_url: str) -> None:
-        raise NotImplementedError("HeyReach stop is built with webhooks (milestone 9)")
+    async def stop_lead(
+        self, campaign_id: str, linkedin_url: str, member_id: str | None = None
+    ) -> None:
+        member_id = member_id or await self.member_id(linkedin_url)
+        body = {
+            "campaignId": _int_id(campaign_id, "campaign"),
+            "leadMemberId": member_id,
+            "leadUrl": linkedin_url,
+        }
+        await self._http.request("POST", "/campaign/StopLeadInCampaign", json=body)
+
+    async def member_id(self, linkedin_url: str) -> str:
+        data: dict[str, Any] = (
+            await self._http.request("POST", "/lead/GetLead", json={"profileUrl": linkedin_url})
+        ).json()
+        member = data.get("linkedin_id") if isinstance(data, dict) else None
+        if not member:
+            raise ProviderError(self.name, "HeyReach does not know this LinkedIn profile")
+        return str(member)
 
 
 def _campaign(item: dict[str, Any]) -> ExternalCampaign:
@@ -123,3 +156,63 @@ def _lead(lead: OutboundLead) -> dict[str, Any]:
             {"name": name, "value": value[:MAX_FIELD]} for name, value in lead.variables.items()
         ],
     }
+
+
+REPLY_EVENTS = {"message_reply_received", "every_message_reply_received", "inmail_reply_received"}
+KINDS: dict[str, EventKind] = {
+    **dict.fromkeys(REPLY_EVENTS, "reply"),
+    "connection_request_accepted": "connection_accepted",
+    "campaign_completed": "campaign_completed",
+}
+
+
+def _time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _obj(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _str(value: Any) -> str | None:
+    return str(value) if value not in (None, "") else None
+
+
+def parse_webhook(payload: dict[str, Any]) -> InboundEvent:
+    event_type = str(payload.get("event_type") or payload.get("eventType") or "").lower()
+    lead = _obj(payload.get("lead"))
+    campaign = _obj(payload.get("campaign"))
+    messages = [m for m in payload.get("recent_messages") or [] if isinstance(m, dict)]
+    replies = [m for m in messages if m.get("is_reply")]
+    latest = max(replies, key=lambda m: str(m.get("creation_time") or ""), default=None)
+
+    kind = KINDS.get(event_type, "other")
+    if kind == "reply" and payload.get("conversation_id") and latest is not None:
+        # Both reply event types can fire for one first reply: dedupe on the message.
+        basis = f"reply|{payload['conversation_id']}|{latest.get('creation_time')}"
+    elif payload.get("correlation_id"):
+        basis = f"id|{payload['correlation_id']}"
+    else:
+        basis = (
+            "|".join(
+                str(x)
+                for x in (event_type, lead.get("id"), lead.get("profile_url"), campaign.get("id"))
+            )
+            + f"|{payload.get('timestamp')}"
+        )
+    return InboundEvent(
+        kind=kind,
+        event_type=event_type or "unknown",
+        occurred_at=_time(payload.get("timestamp")),
+        email=_str(lead.get("email_address") or lead.get("custom_email")),
+        linkedin_url=_str(lead.get("profile_url")),
+        member_id=_str(lead.get("id")),
+        campaign_id=_str(campaign.get("id")),
+        text=_str(latest.get("message")) if latest else None,
+        dedupe_basis=basis,
+    )

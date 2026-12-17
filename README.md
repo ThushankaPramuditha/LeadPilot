@@ -86,6 +86,21 @@ account), `push_due_leads` pushes them every 5 minutes: LinkedIn on day 0, email
 channel's CSV and import it into the tool by hand; "Download & mark as sent" records
 the hand-off so those leads are never pushed later.
 
+Replies, bounces and unsubscribes arrive by webhook. Connecting HeyReach or Instantly
+shows a webhook URL and a secret once:
+
+- **HeyReach** cannot send custom headers: use the full URL including `?token=<secret>`,
+  with `MESSAGE_REPLY_RECEIVED` (or `EVERY_MESSAGE_REPLY_RECEIVED`) and
+  `CONNECTION_REQUEST_ACCEPTED`.
+- **Instantly**: add a custom header `X-Webhook-Secret: <secret>`, with `reply_received`,
+  `email_bounced` and `lead_unsubscribed` (or `all_events`).
+
+A reply moves the lead to `replied` and stops the other channel (HeyReach
+`StopLeadInCampaign`; Instantly: the lead is removed from the campaign). A hard bounce
+marks the email invalid; an unsubscribe adds a suppression and closes the lead. Leads
+sent by CSV cannot be stopped automatically: the audit log records `lead.stop_by_hand`.
+`PUBLIC_API_URL` must be the API's public address for the webhook URL to be right.
+
 ### With Docker
 
 ```bash

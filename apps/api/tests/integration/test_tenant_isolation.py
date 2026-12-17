@@ -11,6 +11,7 @@ When adding a router, add its cross-tenant read and write cases here.
 
 import re
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -28,10 +29,12 @@ from app.models import (
     Lead,
     LeadStatusHistory,
     MessageSet,
+    Reply,
     ResearchBriefRecord,
     SourceCursor,
     Suppression,
     User,
+    WebhookEvent,
 )
 from app.models.enums import (
     Channel,
@@ -362,6 +365,51 @@ async def test_rls_hides_new_tables(
         session.add(
             CampaignMapping(
                 client_id=tenant_b.client.id, channel=Channel.LINKEDIN, external_campaign_id="x"
+            )
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await session.commit()
+
+
+async def test_rls_hides_webhook_events_and_replies(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with system_session() as session:
+        lead = Lead(client_id=tenant_b.client.id, email="r@b.example", source=LeadSourceKind.CSV)
+        session.add(lead)
+        await session.flush()
+        event = WebhookEvent(
+            client_id=tenant_b.client.id,
+            provider=IntegrationProvider.INSTANTLY,
+            event_type="reply_received",
+            kind="reply",
+            dedupe_key="b-event",
+            payload={},
+        )
+        session.add(event)
+        await session.flush()
+        session.add(
+            Reply(
+                client_id=tenant_b.client.id,
+                lead_id=lead.id,
+                webhook_event_id=event.id,
+                channel=Channel.EMAIL,
+                text="hi",
+                received_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+    async with tenant_session(_ctx(tenant_a)) as session:
+        assert (await session.scalars(select(WebhookEvent))).all() == []
+        assert (await session.scalars(select(Reply))).all() == []
+        session.add(
+            WebhookEvent(
+                client_id=tenant_b.client.id,
+                provider=IntegrationProvider.INSTANTLY,
+                event_type="x",
+                kind="other",
+                dedupe_key="forged",
+                payload={},
             )
         )
         with pytest.raises(DBAPIError, match="row-level security"):

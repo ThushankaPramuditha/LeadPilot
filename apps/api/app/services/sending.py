@@ -151,12 +151,16 @@ async def mark_sent(
     via: str,
     now: datetime,
     actor: str,
+    campaign_id: str | None = None,
 ) -> None:
-    """Record a send on one channel and move the lead into `in_sequence` (first send)."""
+    """Record a send on one channel and move the lead into `in_sequence` (first send).
+    ``campaign_id`` is the provider campaign (None for a CSV hand-off)."""
     if channel == Channel.LINKEDIN:
         message_set.pushed_linkedin_at, message_set.pushed_linkedin_via = now, via
+        message_set.pushed_linkedin_campaign_id = campaign_id
     else:
         message_set.pushed_email_at, message_set.pushed_email_via = now, via
+        message_set.pushed_email_campaign_id = campaign_id
     message_set.push_claimed_until = None
     message_set.push_error = None
     message_set.next_push_at = None

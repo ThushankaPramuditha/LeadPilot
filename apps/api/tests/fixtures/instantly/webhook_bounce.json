@@ -1,0 +1,15 @@
+{
+  "_note": "Built from the Instantly 'Webhook events' guide schema; replace with a captured payload.",
+  "timestamp": "2026-12-17T10:20:00.000Z",
+  "workspace": "11111111-1111-1111-1111-111111111111",
+  "campaign_id": "camp-uuid",
+  "campaign_name": "Cold",
+  "lead_email": "Ana1@Northwind.example",
+  "email_account": "sam@seller.example",
+  "step": 1,
+  "variant": 1,
+  "is_first": true,
+  "event_type": "email_bounced",
+  "bounce_type": "hard",
+  "bounce_reason": "invalid_recipient"
+}

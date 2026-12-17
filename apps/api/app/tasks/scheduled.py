@@ -4,7 +4,7 @@ run_sourcing, validate_new_leads, research_qualified_leads, push_due_leads,
 close_finished_sequences, process_stale_webhook_events.
 """
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import distinct, select
@@ -15,6 +15,8 @@ from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
+from app.models.webhook_event import WebhookEvent
+from app.orchestrator.stop import MAX_EVENT_ATTEMPTS
 from app.services.messages import leads_awaiting_messages
 from app.services.research import leads_awaiting_research
 from app.tasks import run
@@ -22,6 +24,7 @@ from app.tasks.push import push_client
 from app.tasks.research import research_lead
 from app.tasks.sourcing import source_client
 from app.tasks.validation import validate_client
+from app.tasks.webhooks import process_webhook_event
 from app.tasks.writing import write_messages
 from app.worker import celery_app
 
@@ -115,3 +118,30 @@ def push_due_leads() -> int:
     for client_id in ids:
         push_client.delay(str(client_id))
     return len(ids)
+
+
+async def stale_webhook_events(
+    older_than: timedelta = timedelta(minutes=2),
+) -> list[tuple[UUID, UUID]]:
+    """Unprocessed events past their first attempt (cross-tenant: system session)."""
+    async with system_session() as db:
+        rows = await db.execute(
+            select(WebhookEvent.client_id, WebhookEvent.id)
+            .where(
+                WebhookEvent.processed_at.is_(None),
+                WebhookEvent.attempts < MAX_EVENT_ATTEMPTS,
+                WebhookEvent.created_at < datetime.now(UTC) - older_than,
+            )
+            .order_by(WebhookEvent.created_at)
+            .limit(500)
+        )
+        return [(c, e) for c, e in rows]
+
+
+@celery_app.task(name="app.tasks.scheduled.process_stale_webhook_events")
+def process_stale_webhook_events() -> int:
+    """Safety net: events whose task never ran, and retries after a failed stop."""
+    events = run(stale_webhook_events())
+    for client_id, event_id in events:
+        process_webhook_event.delay(str(client_id), str(event_id))
+    return len(events)

@@ -16,6 +16,16 @@ class NotFound(DomainError):
     status_code = 404
 
 
+class Unauthenticated(DomainError):
+    """Missing or wrong credentials (e.g. a webhook secret)."""
+
+    status_code = 401
+
+
+class PayloadTooLarge(DomainError):
+    status_code = 413
+
+
 class PermissionDenied(DomainError):
     status_code = 403
 

@@ -47,6 +47,9 @@ class MessageSet(TenantMixin, Base):
     pushed_email_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pushed_linkedin_via: Mapped[str | None] = mapped_column(String(20))  # heyreach | csv
     pushed_email_via: Mapped[str | None] = mapped_column(String(20))  # instantly | csv
+    # The campaign it went into, so a later stop reaches it even if the mapping changed.
+    pushed_linkedin_campaign_id: Mapped[str | None] = mapped_column(String(100))
+    pushed_email_campaign_id: Mapped[str | None] = mapped_column(String(100))
     push_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     push_error: Mapped[str | None] = mapped_column(String(500))
     next_push_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

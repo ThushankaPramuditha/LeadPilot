@@ -1,1 +1,8 @@
-"""Shared pytest fixtures."""
+"""Shared pytest setup. Never calls real external services (ARCHITECTURE.md §16)."""
+
+import os
+
+# Deterministic settings for tests, applied before the app reads its config.
+os.environ.setdefault("ENCRYPTION_KEY", "test-only-key-0123456789abcdefghijklmnop")
+os.environ.setdefault("AUTH_AUDIENCE", "leadpilot-test")
+os.environ.setdefault("OPENAI_API_KEY", "sk-test-not-real")

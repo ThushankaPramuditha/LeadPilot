@@ -1,1 +1,27 @@
-"""`clients` table (§6)."""
+"""`clients` table (§6): one row per subscribing business."""
+
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Numeric, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, str_enum
+from app.models.enums import ClientMode
+
+
+class Client(Base):
+    __tablename__ = "clients"
+
+    name: Mapped[str] = mapped_column(String(200))
+    plan: Mapped[str] = mapped_column(String(50), default="mvp")
+    mode: Mapped[ClientMode] = mapped_column(
+        str_enum(ClientMode, "client_mode"), default=ClientMode.COPILOT
+    )
+    offer: Mapped[str | None] = mapped_column(Text)
+    icp: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    brand_voice: Mapped[str | None] = mapped_column(Text)
+    banned_phrases: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    score_threshold: Mapped[int] = mapped_column(default=60)
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))

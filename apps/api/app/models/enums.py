@@ -47,6 +47,12 @@ class IntegrationProvider(StrEnum):
     VERIFIER = "verifier"
 
 
+class IntegrationStatus(StrEnum):
+    PENDING = "pending"  # saved, not yet validated
+    ACTIVE = "active"  # credentials validated
+    INVALID = "invalid"  # validation failed or key revoked
+
+
 class CostKind(StrEnum):
     LLM_TOKENS = "llm_tokens"
     WEB_SEARCH = "web_search"

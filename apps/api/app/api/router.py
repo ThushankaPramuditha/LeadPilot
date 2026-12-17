@@ -1,6 +1,6 @@
 """Aggregates all /api/v1 routers."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.api import (
     admin,
@@ -15,8 +15,10 @@ from app.api import (
     uploads,
     users,
 )
+from app.core.tenancy import get_tenant
 
-api_router = APIRouter()
+# Every /api/v1 route requires an authenticated tenant; routes add their own deps on top.
+api_router = APIRouter(dependencies=[Depends(get_tenant)])
 api_router.include_router(onboarding.router)
 api_router.include_router(client.router)
 api_router.include_router(integrations.router)

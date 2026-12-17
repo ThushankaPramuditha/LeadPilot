@@ -1,0 +1,131 @@
+"""Integration fixtures: real PostgreSQL, migrated schema, fake auth.
+
+Uses ``TEST_DATABASE_URL`` (default: the ``leadpilot_test`` database next to the dev
+one). The schema is rebuilt from migrations once per run and all tables are
+truncated before each test. Tests are skipped if the database is unreachable.
+"""
+
+import asyncio
+import os
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.config import get_settings
+from app.core import db as core_db
+from app.core.auth import get_token_verifier
+from app.models import Client, User
+from app.models.enums import UserRole
+from tests.jwt_helpers import make_token, test_verifier
+
+API_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_TEST_URL = "postgresql+asyncpg://leadpilot:leadpilot@localhost:5432/leadpilot_test"
+
+
+async def _reachable(url: str) -> str | None:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        return None
+    except Exception as exc:  # noqa: BLE001 - any failure means "skip"
+        return f"{type(exc).__name__}: {exc}"
+    finally:
+        await engine.dispose()
+
+
+def _alembic_config(url: str) -> Config:
+    cfg = Config(os.path.join(API_ROOT, "alembic.ini"))
+    cfg.set_main_option("script_location", os.path.join(API_ROOT, "alembic"))
+    cfg.attributes["database_url"] = url
+    return cfg
+
+
+@pytest.fixture(scope="session")
+async def database_url() -> AsyncIterator[str]:
+    url = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_URL)
+    if error := await _reachable(url):
+        pytest.skip(f"Test database unavailable ({error}). Set TEST_DATABASE_URL.")
+
+    os.environ["DATABASE_URL"] = url
+    get_settings.cache_clear()
+    core_db.get_engine.cache_clear()
+    core_db.get_sessionmaker.cache_clear()
+
+    # Alembic's env.py runs its own event loop, so run it off this one.
+    cfg = _alembic_config(url)
+    await asyncio.to_thread(command.downgrade, cfg, "base")
+    await asyncio.to_thread(command.upgrade, cfg, "head")
+    yield url
+    await core_db.get_engine().dispose()
+
+
+@pytest.fixture(autouse=True)
+async def clean_db(database_url: str) -> None:
+    async with core_db.system_session() as session:
+        await session.execute(text("TRUNCATE clients CASCADE"))
+        await session.commit()
+
+
+@pytest.fixture
+async def api(database_url: str) -> AsyncIterator[AsyncClient]:
+    from app.main import app
+
+    app.dependency_overrides[get_token_verifier] = test_verifier
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+@dataclass
+class SeededTenant:
+    client: Client
+    admin: User
+    member: User
+
+    @property
+    def admin_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {make_token(self.admin.auth_provider_id or '')}"}
+
+    @property
+    def member_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {make_token(self.member.auth_provider_id or '')}"}
+
+
+async def seed_tenant(name: str) -> SeededTenant:
+    slug = name.lower().replace(" ", "-")
+    async with core_db.system_session() as session:
+        client = Client(name=name)
+        session.add(client)
+        await session.flush()
+        admin = User(
+            client_id=client.id,
+            email=f"admin@{slug}.test",
+            role=UserRole.CLIENT_ADMIN,
+            auth_provider_id=f"auth|{slug}-admin",
+        )
+        member = User(
+            client_id=client.id,
+            email=f"member@{slug}.test",
+            role=UserRole.CLIENT_USER,
+            auth_provider_id=f"auth|{slug}-member",
+        )
+        session.add_all([admin, member])
+        await session.commit()
+        return SeededTenant(client=client, admin=admin, member=member)
+
+
+@pytest.fixture
+async def tenant_a() -> SeededTenant:
+    return await seed_tenant("Acme")
+
+
+@pytest.fixture
+async def tenant_b() -> SeededTenant:
+    return await seed_tenant("Globex")

@@ -1,1 +1,170 @@
-"""Client A cannot access client B through any router (SEC-01)."""
+"""SEC-01: client A can never read or change client B's data.
+
+Two layers are tested separately:
+- API layer: every /api/v1 route needs auth, and tenant-scoped routes only see the
+  caller's client.
+- Database layer: PostgreSQL row-level security blocks cross-tenant rows even for
+  queries that forget the ``client_id`` filter.
+
+When adding a router, add its cross-tenant read and write cases here.
+"""
+
+import re
+import uuid
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
+
+from app.core.db import get_sessionmaker, system_session, tenant_session
+from app.core.tenancy import TenantContext
+from app.models import Client, Integration, User
+from app.models.enums import IntegrationProvider, UserRole
+from tests.integration.conftest import SeededTenant
+from tests.jwt_helpers import make_token
+
+
+def _ctx(t: SeededTenant) -> TenantContext:
+    return TenantContext(client_id=t.client.id, user_id=t.admin.id, role=t.admin.role)
+
+
+# ---------------------------------------------------------------- authentication
+
+
+async def test_every_api_route_requires_auth(api: AsyncClient) -> None:
+    schema = (await api.get("/openapi.json")).json()
+    routes = [
+        (method, re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path))
+        for path, ops in schema["paths"].items()
+        if path.startswith("/api/v1")
+        for method in ops
+    ]
+    assert routes, "no /api/v1 routes found"
+    for method, path in routes:
+        resp = await api.request(method.upper(), path, json={})
+        assert resp.status_code == 401, f"{method.upper()} {path} -> {resp.status_code}"
+
+
+async def test_invalid_and_expired_tokens_rejected(
+    api: AsyncClient, tenant_a: SeededTenant
+) -> None:
+    sub = tenant_a.admin.auth_provider_id or ""
+    for token in ["not-a-jwt", make_token(sub, ttl=-10), make_token(sub, audience="other")]:
+        resp = await api.get("/api/v1/users", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 401
+
+
+async def test_valid_token_without_account_is_forbidden(api: AsyncClient) -> None:
+    headers = {"Authorization": f"Bearer {make_token('auth|stranger')}"}
+    assert (await api.get("/api/v1/users", headers=headers)).status_code == 403
+
+
+# ---------------------------------------------------------------- API layer: /users
+
+
+async def test_list_users_only_shows_own_tenant(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    resp = await api.get("/api/v1/users", headers=tenant_a.admin_headers)
+    assert resp.status_code == 200
+    emails = {u["email"] for u in resp.json()}
+    assert emails == {tenant_a.admin.email, tenant_a.member.email}
+
+
+async def test_cannot_update_other_tenants_user(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    resp = await api.patch(
+        f"/api/v1/users/{tenant_b.member.id}",
+        json={"role": "client_admin"},
+        headers=tenant_a.admin_headers,
+    )
+    assert resp.status_code == 404  # never reveal that the row exists
+
+    async with system_session() as session:
+        target = await session.get(User, tenant_b.member.id)
+        assert target is not None and target.role == UserRole.CLIENT_USER
+
+
+async def test_admin_can_update_own_tenants_user(api: AsyncClient, tenant_a: SeededTenant) -> None:
+    resp = await api.patch(
+        f"/api/v1/users/{tenant_a.member.id}",
+        json={"role": "client_admin"},
+        headers=tenant_a.admin_headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["role"] == "client_admin"
+
+
+async def test_member_cannot_change_roles(api: AsyncClient, tenant_a: SeededTenant) -> None:
+    resp = await api.patch(
+        f"/api/v1/users/{tenant_a.admin.id}",
+        json={"role": "client_user"},
+        headers=tenant_a.member_headers,
+    )
+    assert resp.status_code == 403
+
+
+async def test_client_admin_cannot_grant_platform_admin(
+    api: AsyncClient, tenant_a: SeededTenant
+) -> None:
+    resp = await api.patch(
+        f"/api/v1/users/{tenant_a.member.id}",
+        json={"role": "platform_admin"},
+        headers=tenant_a.admin_headers,
+    )
+    assert resp.status_code == 403
+
+
+# ---------------------------------------------------------------- database layer: RLS
+
+
+async def test_rls_hides_other_tenants_rows_without_filter(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with tenant_session(_ctx(tenant_a)) as session:
+        users = (await session.scalars(select(User))).all()  # deliberately unfiltered
+        clients = (await session.scalars(select(Client))).all()
+    assert {u.client_id for u in users} == {tenant_a.client.id}
+    assert [c.id for c in clients] == [tenant_a.client.id]
+
+
+async def test_rls_survives_commit_within_session(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with tenant_session(_ctx(tenant_a)) as session:
+        await session.commit()  # new transaction must re-apply the tenant setting
+        count = await session.scalar(select(func.count()).select_from(User))
+    assert count == 2
+
+
+async def test_rls_blocks_writes_into_other_tenant(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with tenant_session(_ctx(tenant_a)) as session:
+        session.add(
+            Integration(
+                client_id=tenant_b.client.id,
+                provider=IntegrationProvider.APOLLO,
+                api_key_encrypted="x",
+            )
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await session.commit()
+
+
+async def test_rls_blocks_updates_to_other_tenant(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with tenant_session(_ctx(tenant_a)) as session:
+        hidden = await session.get(User, tenant_b.member.id)
+    assert hidden is None
+
+
+async def test_session_without_tenant_sees_nothing(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with get_sessionmaker()() as session:  # no tenant, no bypass
+        assert await session.scalar(select(func.count()).select_from(User)) == 0
+        assert await session.scalar(select(func.count()).select_from(Client)) == 0

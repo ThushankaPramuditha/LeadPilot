@@ -16,10 +16,13 @@ if config.config_file_name:
 target_metadata = Base.metadata
 
 
+def _url() -> str:
+    # Tests pass their own URL via config.attributes; otherwise use app settings.
+    return config.attributes.get("database_url") or get_settings().database_url
+
+
 def run_migrations_offline() -> None:
-    context.configure(
-        url=get_settings().database_url, target_metadata=target_metadata, literal_binds=True
-    )
+    context.configure(url=_url(), target_metadata=target_metadata, literal_binds=True)
     with context.begin_transaction():
         context.run_migrations()
 
@@ -31,7 +34,7 @@ def _do_run(connection) -> None:  # type: ignore[no-untyped-def]
 
 
 async def run_migrations_online() -> None:
-    engine = create_async_engine(get_settings().database_url)
+    engine = create_async_engine(_url())
     async with engine.connect() as conn:
         await conn.run_sync(_do_run)
     await engine.dispose()

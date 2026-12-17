@@ -169,13 +169,13 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | `users` | client_id, email, role (`platform_admin`/`client_admin`/`client_user`), auth_provider_id, password_hash, failed_logins, locked_until | No self sign-up. `auth_provider_id` = `google\|<sub>` once linked; `password_hash` is Argon2id (§11.1) |
 | `integrations` | client_id, provider (`heyreach`/`instantly`/`apollo`/`verifier`), api_key_encrypted, webhook_secret_hash, status (`pending`/`active`/`invalid`) | Keys never returned by the API. Set to `invalid` when the provider later rejects the saved key |
 | `campaign_mappings` | client_id, channel (`linkedin`/`email`), external_campaign_id, external_campaign_name, linkedin_account_id (nullable) | MVP: one cold campaign per channel per client. Name stored at mapping time so pages need no provider call |
-| `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)` |
+| `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at, heyreach_member_id | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)`. `heyreach_member_id` = HeyReach's `leadMemberId`, learnt from its webhooks, used to stop the lead |
 | `lead_status_history` | lead_id, from_status, to_status, reason, actor | Written on every transition |
 | `company_research_cache` | company_domain, notes, sources (JSONB), expires_at | Global, 7-day TTL (`RES-03`) |
 | `research_briefs` | lead_id (unique), brief (JSONB), sources (JSONB), models (JSONB) | One brief per lead. Kept when the lead is rejected on a do-not-contact flag |
-| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_email_at, pushed_email_via, push_attempts, push_error, next_push_at, push_claimed_until | Every write, rewrite and human edit adds a version; never updated in place after approval. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `push_*` = retry state and claim lease (§10.3) |
-| `webhook_events` | client_id, provider, event_type, dedupe_key (unique), payload (JSONB), processed_at, error | Raw events |
-| `replies` | lead_id, channel, text, classification, follow_up_date, referral (JSONB) | |
+| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_linkedin_campaign_id, pushed_email_at, pushed_email_via, pushed_email_campaign_id, push_attempts, push_error, next_push_at, push_claimed_until | Every write, rewrite and human edit adds a version; never updated in place after approval. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `*_campaign_id` = the provider campaign it went into, so a later stop reaches it even if the mapping changed. `push_*` = retry state and claim lease (§10.3) |
+| `webhook_events` | client_id, provider, event_type, kind, dedupe_key (unique), payload (JSONB), lead_id (nullable), processed_at, attempts, error | Raw events, stored before processing. `event_type` as the provider sent it; `kind` normalised (`reply`, `auto_reply`, `bounce`, `unsubscribe`, `connection_accepted`, `campaign_completed`, `other`). `attempts` / `error` = retry state (§10.5) |
+| `replies` | client_id, lead_id, webhook_event_id (unique), channel, text, subject, received_at, classification, follow_up_date, referral (JSONB) | One row per reply event, so reprocessing never stores a reply twice. `text` is lead content: never logged. Classification columns filled by the classifier (§8.5) |
 | `suppressions` | client_id (nullable = global), email, domain, linkedin_url, reason | Checked before every push |
 | `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model | Never updated. Provider prices from config (§15) |
 | `source_cursors` | client_id, source, query_hash, next_page, total_available, last_run_at, last_error | Where each client's search at a lead source resumes (§10.2.1). Unique `(client_id, source)` |
@@ -294,26 +294,28 @@ class EmailVerifier(Protocol):
 class LinkedInSender(Protocol):   # HeyReach
     async def add_leads(self, campaign_id: str, account_id: str | None,
                         leads: list[OutboundLead]) -> PushResult: ...       # max 100 per call
-    async def stop_lead(self, campaign_id: str, linkedin_url: str) -> None: ...
+    async def stop_lead(self, campaign_id: str, linkedin_url: str,
+                        member_id: str | None = None) -> None: ...  # member_id saves a lookup
     async def list_campaigns(self) -> list[ExternalCampaign]: ...
     async def check_credentials(self) -> bool: ...
 
 class EmailSender(Protocol):       # Instantly
     async def add_leads(self, campaign_id: str, leads: list[OutboundLead]) -> PushResult: ...  # batched
-    async def stop_lead(self, campaign_id: str, email: str) -> None: ...
+    async def stop_lead(self, campaign_id: str, email: str) -> None: ...   # no error if not there
     async def list_campaigns(self) -> list[ExternalCampaign]: ...
     async def check_credentials(self) -> bool: ...
 ```
 
 - `OutboundLead` carries `ref` (the message-set id), identity fields (name, title, company, email, LinkedIn URL, location) plus `variables: dict[str, str]`: only the pushed channel's variables (§10.1).
+- Each sending tool also has a pure `parse_webhook(payload) -> InboundEvent` (kind, event_type, time, lead identity, HeyReach member id, campaign id, reply text and subject, hard/soft bounce, and a `dedupe_basis` identifying the event at the provider).
 - `PushResult` holds the provider's counts for one batch (added, updated, skipped, failed). A batch that returns at all was accepted; leads already in the campaign count as skipped.
 - `LeadSource.search` skips people in `exclude_refs` (stable source ids, e.g. `apollo:<id>`) **before** any paid call, and resumes at `start_page`. If a paid call fails part-way it returns what was already paid for, with `error` set, rather than raising.
 - Adapters raise `ProviderAuthError` (key rejected), `ProviderUnavailable` (unreachable after retries), `ProviderOutOfCredits` (account empty) or `ProviderError` (other refusals), all from `providers/http.py`.
 - Adapters are created per client from `integrations` by `providers/factory.py`.
 - Each adapter has a fake implementation in `tests/fakes/` used by all non-provider tests.
 - **Before implementing an adapter, check the provider's current API docs** for endpoint paths, payload shapes, limits and webhook payloads, and save sample payloads in `tests/fixtures/`. Known constraints to verify:
-  - HeyReach: `POST /campaign/AddLeadsToCampaignV2`, at most 100 leads per call, each paired with an integer LinkedIn sender account id (`campaign_mappings.linkedin_account_id`). `customUserFields` names may contain only letters, digits and `_`; custom field names must exactly match sequence variables. `StopLeadInCampaign` needs the lead's HeyReach `leadMemberId` (milestone 9). Still to confirm with a live account: the answer for a DRAFT campaign.
-  - Instantly: API v2 with Bearer key; `POST /leads/add` (up to 1000 per call) with `custom_variables`, `skip_if_in_campaign` and an `idempotency_key` derived from the batch's refs; webhooks require a qualifying plan; payloads have no event ID. Which call stops one lead's sequence is not clearly documented: confirm in milestone 9.
+  - HeyReach: `POST /campaign/AddLeadsToCampaignV2`, at most 100 leads per call, each paired with an integer LinkedIn sender account id (`campaign_mappings.linkedin_account_id`). `customUserFields` names may contain only letters, digits and `_`; custom field names must exactly match sequence variables. `StopLeadInCampaign` takes `campaignId`, `leadMemberId` and `leadUrl`; the member id comes from webhooks (`lead.id`) or `POST /lead/GetLead` (`linkedin_id`). Webhooks carry no signature and the API cannot set custom headers. Only the VOICE_NOTE_RECEIVED payload is documented; reply and connection-accepted payloads are assumed to share its envelope (`event_type`, `lead{id, profile_url}`, `campaign{id}`, `recent_messages[]`, `conversation_id`, `correlation_id`, `timestamp`). Still to confirm with a live account: those payloads and the answer for a DRAFT campaign.
+  - Instantly: API v2 with Bearer key; `POST /leads/add` (up to 1000 per call) with `custom_variables`, `skip_if_in_campaign` and an `idempotency_key` derived from the batch's refs; webhooks require a qualifying plan; payloads have no event ID. No call is documented as stopping one lead: the adapter finds the lead in the campaign (`POST /leads/list` with `campaign` + `contacts`) and deletes that campaign lead (`DELETE /leads/{id}`); confirm on a test campaign that the inbox thread is kept. Webhook fields per the "Webhook events" guide: `event_type`, `timestamp`, `campaign_id`, `lead_email`, `step`, `email_id`, `reply_text` / `reply_text_snippet`, `reply_subject`, `bounce_type`. Webhooks have no signature but accept custom headers. The guide and the create-webhook enum disagree on some names (`auto_reply_received`, `link_clicked` vs `email_link_clicked`); both are accepted.
   - Apollo: people search (`/mixed_people/api_search`) is free but returns no emails; enrichment (`/people/bulk_match`, max 10 per call) costs about one credit per person.
   - MillionVerifier: single-check API takes the key in the query string (keep `httpx`/`httpcore` logging at WARNING); always HTTP 200, errors are in the `result`/`error` fields.
 
@@ -381,31 +383,41 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 | `research_qualified_leads` | every 15 min | Safety net: research `qualified` leads with no brief, and queue writing for briefs with no messages (both idle 30 min, so running tasks are not doubled) |
 | `push_due_leads` | every 5 min | For clients with a connected sending tool: first pushes (copilot approvals), email whose stagger has elapsed, and retries whose backoff has ended (`ORC-02`–`ORC-06`). Autopilot approvals also queue a push at once |
 | `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`) |
-| `process_stale_webhook_events` | every 5 min | Safety net for events not yet processed |
+| `process_stale_webhook_events` | every 5 min | Unprocessed events older than 2 minutes with attempts left: events whose task never ran, and retries after a failed stop (§10.5) |
 
 For `close_finished_sequences`: use the provider's completion signal where one exists (Instantly `campaign_completed` / lead status). If HeyReach exposes no per-lead completion event, close after the campaign's configured total duration plus a buffer. Verify this against the HeyReach API before implementing.
 
 ### 10.5 Webhook flow (`WHK-01`–`WHK-06`)
 
 ```
-POST /webhooks/{provider}/{client_id}
-  1. Verify secret header against integrations.webhook_secret_hash → 401 if wrong
-  2. Build dedupe_key = sha256(provider | event_type | lead identifier | timestamp | campaign_id)
-  3. INSERT webhook_events ... ON CONFLICT (dedupe_key) DO NOTHING
-  4. Enqueue process_webhook_event(event_id); return 200 immediately
+POST /webhooks/{provider}/{client_id}                      (services/webhook_intake.py)
+  1. Verify the secret against integrations.webhook_secret_hash (constant time) → 401 if
+     missing or wrong, the same answer for an unknown client; 413 over 512 KB
+  2. Parse the JSON object with the provider's parse_webhook → kind + dedupe_basis
+  3. dedupe_key = sha256(provider | client_id | dedupe_basis)
+  4. INSERT webhook_events ... ON CONFLICT (dedupe_key) DO NOTHING → "duplicate" if it existed
+  5. Enqueue process_webhook_event(event_id) (best effort); return 200 immediately
 ```
 
-`process_webhook_event`:
+- **Secret:** the `X-Webhook-Secret` header (Instantly, set as a custom header on its webhook) or the `token` query parameter (HeyReach, which cannot send headers). The access log redacts `token` (`core/logging.py`). Onboarding shows the URL and secret once, per provider.
+- **dedupe_basis:** Instantly: event_type, lead_email, campaign_id, timestamp, step, email_id. HeyReach: for replies the conversation id + reply time (MESSAGE_REPLY_RECEIVED and EVERY_MESSAGE_REPLY_RECEIVED can both fire for one reply), else `correlation_id`, else event fields.
+
+`process_webhook_event` (`orchestrator/stop.py`), three phases like the push:
+
+1. Lock the event (`SKIP LOCKED`) and apply it to the lead (`services/webhook_processing.py`, idempotent). With no stop needed, the event is done.
+2. Stop the lead on the other channel with the provider, outside any transaction, in the campaign it was pushed into.
+3. Record: done, or the error and one more attempt; `process_stale_webhook_events` retries. After 5 attempts the event is closed with its error and an alert is logged. A rejected key marks the integration `invalid`.
 
 | Event | Action |
 | --- | --- |
-| Reply (either channel) | `stop_lead` on the other channel → transition to `replied` → enqueue classifier. Target: other channel stopped within 5 minutes (`WHK-05`) |
+| Reply (either channel) | Store the reply → `in_sequence` → `replied` → stop the other channel → classifier (§8.5). Target: other channel stopped within 5 minutes (`WHK-05`) |
 | Auto-reply / out of office | Store; do not stop sequences; no status change in MVP |
-| Email bounced | `email_status = invalid`; if LinkedIn not active, close lead (`WHK-06`) |
-| Unsubscribed | Add to client suppression; stop all channels; close lead (`WHK-06`, `CMP-03`) |
-| Connection accepted | Store event only |
+| Email bounced (hard) | `email_status = invalid`; if LinkedIn was never sent, close lead (`WHK-06`). Soft bounces are stored only |
+| Unsubscribed | Add to client suppression; close the lead (reject if still `approved`); stop the other channel; the provider has already stopped its own (`WHK-06`, `CMP-03`) |
+| Connection accepted, campaign completed, other | Store event only (HeyReach member id saved on the lead) |
 
-Lead matching: Instantly by `lead_email`, HeyReach by LinkedIn profile URL (normalised: lowercase, no trailing slash, no query string).
+- A channel that was handed off by CSV cannot be stopped automatically: an audit row `lead.stop_by_hand` asks a person to stop it in the tool.
+- Lead matching: Instantly by `lead_email` (normalised); HeyReach by LinkedIn profile URL (normalised: lowercase, no trailing slash, no query string), then member id, then email. An event with no matching lead is kept, marked `no matching lead`, with no effect.
 
 ### 10.6 Reply routing
 
@@ -427,7 +439,7 @@ Lead matching: Instantly by `lead_email`, HeyReach by LinkedIn profile URL (norm
 - **Every repository query filters by `client_id`.** PostgreSQL row-level security is enabled as a second layer, using `SET app.client_id` per session.
 - A test suite (`tests/integration/test_tenant_isolation.py`) creates two clients and asserts no cross-access for every router (`SEC-01`).
 - Client API keys: encrypted with envelope encryption (`core/crypto.py`); decrypted only inside `providers/factory.py`; never logged or returned (`SEC-02`).
-- Webhook secrets: stored as hashes; compared in constant time.
+- Webhook secrets: random 32-byte tokens, shown once, stored as SHA-256 hashes, compared in constant time. Presented as a header or, for HeyReach, a `token` query parameter that the access log redacts.
 - Audit log rows (`audit_log`, written by `core/audit.record()` in the same transaction as the change) for logins, settings changes, imports, sourcing runs, approvals, exports and deletions (`SEC-05`). Action names in use are listed in `core/audit.py`.
 - Logs never contain API keys, full message bodies or reply text at `INFO` level.
 
@@ -467,7 +479,7 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Reports | `GET /reports/interested`, `GET /reports/interested.csv`, `GET /dashboard/summary` |
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
 | Admin | `GET /admin/clients`, `GET /admin/costs` (platform admin only) |
-| Webhooks | `POST /webhooks/heyreach/{client_id}`, `POST /webhooks/instantly/{client_id}` (secret header, no JWT) |
+| Webhooks | `POST /webhooks/heyreach/{client_id}?token=<secret>`, `POST /webhooks/instantly/{client_id}` (`X-Webhook-Secret` header); no JWT. 200 `{status: accepted \| duplicate}`, 401 wrong secret, 400 not a JSON object, 413 too large |
 | Internal (not under `/api/v1`) | `POST /internal/auth/password`, `POST /internal/auth/google` (Next.js server only, `INTERNAL_API_KEY`; §11.1) |
 
 The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/lib/api/`). Regenerate it whenever API schemas change.
@@ -582,7 +594,7 @@ Build in this order; each milestone ends with passing tests.
 | WRT-01–05 | `agents/writing/` |
 | QA-01–04 | `agents/qa/`, `api/review.py` |
 | ORC-01–06 | `orchestrator/`, `services/sending.py`, `services/exports.py`, `tasks/push.py`, `worker.py` (beat) |
-| WHK-01–06 | `api/webhooks/`, `services/webhook_processing.py` |
+| WHK-01–06 | `api/webhooks/`, `services/webhook_intake.py`, `services/webhook_processing.py`, `orchestrator/stop.py`, `providers/*/` (`parse_webhook`, `stop_lead`), `tasks/webhooks.py` |
 | CLS-01–03 | `agents/classifier/`, `services/reply_routing.py` |
 | RPT-01–03 | `api/reports.py`, `apps/web/app/dashboard/` |
 | ADM-01–03 | `api/admin.py`, `services/costs.py` |

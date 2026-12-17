@@ -133,7 +133,8 @@ Monorepo:
 │       │   │   ├── linkedin/     # heyreach.py
 │       │   │   ├── email/        # instantly.py
 │       │   │   ├── enrichment/   # linkedin_rapidapi.py (LinkedIn profile/company data)
-│       │   │   └── verification/ # verifier.py (MillionVerifier)
+│       │   │   ├── verification/ # verifier.py (MillionVerifier)
+│       │   │   └── notify/       # slack.py (incoming webhook), email.py (SMTP): alerts
 │       │   ├── orchestrator/     # push, stagger, stop, close logic
 │       │   └── tasks/            # Celery task entry points (thin wrappers)
 │       ├── scripts/              # dev_setup.py, users.py, pipeline.py, export_openapi.py
@@ -167,7 +168,7 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | --- | --- | --- |
 | `clients` | name, plan, mode (`copilot`/`autopilot`), offer, icp (JSONB), brand_voice, banned_phrases (JSONB), score_threshold, monthly_budget_usd, daily_lead_quota | One per subscribing business. `daily_lead_quota` = new leads sourced per day; 0 (default) = sourcing off |
 | `users` | client_id, email, role (`platform_admin`/`client_admin`/`client_user`), auth_provider_id, password_hash, failed_logins, locked_until | No self sign-up. `auth_provider_id` = `google\|<sub>` once linked; `password_hash` is Argon2id (§11.1) |
-| `integrations` | client_id, provider (`heyreach`/`instantly`/`apollo`/`verifier`), api_key_encrypted, webhook_secret_hash, status (`pending`/`active`/`invalid`) | Keys never returned by the API. Set to `invalid` when the provider later rejects the saved key |
+| `integrations` | client_id, provider (`heyreach`/`instantly`/`apollo`/`verifier`/`slack`), api_key_encrypted, webhook_secret_hash, status (`pending`/`active`/`invalid`) | Keys never returned by the API. Set to `invalid` when the provider later rejects the saved key. For `slack` the "key" is the client's incoming-webhook URL (only `https://hooks.slack.com/...` accepted; checked by posting a test message) |
 | `campaign_mappings` | client_id, channel (`linkedin`/`email`), external_campaign_id, external_campaign_name, linkedin_account_id (nullable) | MVP: one cold campaign per channel per client. Name stored at mapping time so pages need no provider call |
 | `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at, heyreach_member_id | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)`. `heyreach_member_id` = HeyReach's `leadMemberId`, learnt from its webhooks, used to stop the lead |
 | `lead_status_history` | lead_id, from_status, to_status, reason, actor | Written on every transition |
@@ -175,7 +176,7 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | `research_briefs` | lead_id (unique), brief (JSONB), sources (JSONB), models (JSONB) | One brief per lead. Kept when the lead is rejected on a do-not-contact flag |
 | `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_linkedin_campaign_id, pushed_email_at, pushed_email_via, pushed_email_campaign_id, push_attempts, push_error, next_push_at, push_claimed_until | Every write, rewrite and human edit adds a version; never updated in place after approval. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `*_campaign_id` = the provider campaign it went into, so a later stop reaches it even if the mapping changed. `push_*` = retry state and claim lease (§10.3) |
 | `webhook_events` | client_id, provider, event_type, kind, dedupe_key (unique), payload (JSONB), lead_id (nullable), processed_at, attempts, error | Raw events, stored before processing. `event_type` as the provider sent it; `kind` normalised (`reply`, `auto_reply`, `bounce`, `unsubscribe`, `connection_accepted`, `campaign_completed`, `other`). `attempts` / `error` = retry state (§10.5) |
-| `replies` | client_id, lead_id, webhook_event_id (unique), channel, text, subject, received_at, classification, follow_up_date, referral (JSONB) | One row per reply event, so reprocessing never stores a reply twice. `text` is lead content: never logged. Classification columns filled by the classifier (§8.5) |
+| `replies` | client_id, lead_id, webhook_event_id (unique), channel, text, subject, received_at, classification (indexed), confidence, summary, follow_up_date, referral (JSONB), classified_at, classified_by, needs_review, alerted_at | One row per reply event, so reprocessing never stores a reply twice. `text` is lead content: never logged. Classification columns filled by the classifier (§8.5) or a person; `classified_by` = `system:classifier` or `user:<id>`. `needs_review` = waiting on the Replies page. `alerted_at` guards the interested alert (§10.6) |
 | `suppressions` | client_id (nullable = global), email, domain, linkedin_url, reason | Checked before every push |
 | `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model | Never updated. Provider prices from config (§15) |
 | `source_cursors` | client_id, source, query_hash, next_page, total_available, last_run_at, last_error | Where each client's search at a lead source resumes (§10.2.1). Unique `(client_id, source)` |
@@ -268,6 +269,8 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
 - **Input:** reply text, channel, the message that was replied to, lead context.
 - **Output (`ReplyClassification`):** label ∈ `interested`, `not_now`, `out_of_office`, `referral`, `not_interested`, `unsubscribe`; confidence; follow_up_date (nullable); referral{name, email, title} (nullable); summary.
 - Low confidence (< 0.6, configurable) → mark for human review; do not auto-close.
+- **Prompt:** the reply sits in `<reply>` and is treated as data, never as instructions; the message replied to is derived from the webhook (Instantly `step` → `email_{step}_body`; HeyReach: the last sent message in `recent_messages`, else `li_msg_1`). Code clamps confidence to 0–1, drops an invalid date, keeps `referral` only for the `referral` label and cuts the summary to 500 characters.
+- **Service** (`services/replies.py`), three phases like research: read (skip if classified; at the monthly budget the reply goes to review unclassified, with no call) → classify outside any transaction → lock the reply and record. A failed call leaves the reply unclassified and in review; `classify_pending_replies` retries it. Queued by `tasks/webhooks.py` after the event is processed.
 
 ### 8.6 Lead scoring (`VAL-04`)
 
@@ -384,6 +387,7 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 | `push_due_leads` | every 5 min | For clients with a connected sending tool: first pushes (copilot approvals), email whose stagger has elapsed, and retries whose backoff has ended (`ORC-02`–`ORC-06`). Autopilot approvals also queue a push at once |
 | `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`) |
 | `process_stale_webhook_events` | every 5 min | Unprocessed events older than 2 minutes with attempts left: events whose task never ran, and retries after a failed stop (§10.5) |
+| `classify_pending_replies` | every 10 min | Replies still unclassified from the last 3 days (never queued, failed, or held at the budget), and `interested` replies classified in the last day whose alert was not sent (§10.6) |
 
 For `close_finished_sequences`: use the provider's completion signal where one exists (Instantly `campaign_completed` / lead status). If HeyReach exposes no per-lead completion event, close after the campaign's configured total duration plus a buffer. Verify this against the HeyReach API before implementing.
 
@@ -428,7 +432,12 @@ POST /webhooks/{provider}/{client_id}                      (services/webhook_int
 | `out_of_office` | Keep `replied`; store for review |
 | `referral` | Keep `replied`; store referral details for review |
 | `not_interested` | `closed` |
-| `unsubscribe` | Suppress; `closed` |
+| `unsubscribe` | Suppress email **and** LinkedIn URL; `closed` (`rejected` if still `approved`) |
+
+- `services/reply_routing.py` stores the classification and moves the lead. Only a lead that is still `replied` moves, so a second reply or a reclassification never reopens a closed lead. Unsubscribe always suppresses, whatever the status.
+- **Below `CLASSIFIER_REVIEW_THRESHOLD`** the label is stored as a suggestion with `needs_review` and the lead does not move; a person decides on the Replies page. Exception: `unsubscribe` is applied anyway (and still flagged for review).
+- **By hand:** `PUT /replies/{id}/classification` routes the same way, clears `needs_review` (a person decided, even for out-of-office and referral), keeps the classifier's summary when none is given, and writes audit `reply.classified`.
+- **Alerts** (`services/alerts.py`), three phases: claim (lock the reply, skip if `alerted_at` is set or it is no longer `interested`, set `alerted_at`, commit) → send outside any transaction: SMTP email to every `client_admin` (skipped when `SMTP_HOST` is empty) and the client's Slack webhook (if connected; a rejected URL marks the integration `invalid`) → record audit `reply.alerted` with channels sent and failed. If every channel failed, `alerted_at` is cleared so `classify_pending_replies` retries. No channel configured is logged, not retried. Alerts carry the lead's name, role, the classifier's summary and a link (`WEB_APP_URL/leads/{id}`), never the reply text. Manual classifications send the alert from a worker (`tasks/classifier.send_alert`).
 
 ---
 
@@ -475,8 +484,8 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Leads | `GET /leads` (filters: status, score, source, channel), `GET /leads/{id}` (with brief, messages, history) |
 | Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA). 409 when the version is stale or the lead is no longer waiting |
 | Sending | `GET /sending` (per channel: ready, why not, leads waiting), `POST /exports/approved` (`{channel, mark_sent}` → CSV) |
-| Replies | `GET /replies` |
-| Reports | `GET /reports/interested`, `GET /reports/interested.csv`, `GET /dashboard/summary` |
+| Replies | `GET /replies` (filters: needs_review, classification incl. `unclassified`, lead_id; paged), `PUT /replies/{id}/classification` (`{label, follow_up_date, referral, summary}`; 404 for another client's reply) |
+| Reports | `GET /reports/interested` (interested leads with their latest interested reply; paged), `GET /reports/interested.csv` (BOM, formula guard, `X-Lead-Count`, audit `leads.exported`), `GET /dashboard/summary` (leads per status; this month's leads added, contacted, replies, newly interested; all-time reply rate; month-to-date spend per kind vs budget; review queue, replies to review, approved unsent per channel) |
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
 | Admin | `GET /admin/clients`, `GET /admin/costs` (platform admin only) |
 | Webhooks | `POST /webhooks/heyreach/{client_id}?token=<secret>`, `POST /webhooks/instantly/{client_id}` (`X-Webhook-Secret` header); no JWT. 200 `{status: accepted \| duplicate}`, 401 wrong secret, 400 not a JSON object, 413 too large |
@@ -499,6 +508,7 @@ The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/li
 Must-have test scenarios:
 
 - A reply on LinkedIn stops the email sequence, and vice versa.
+- An unsubscribe reply suppresses both channels even at low confidence; an interested reply alerts once.
 - The same webhook delivered twice is processed once.
 - A suppressed or unsubscribed lead is never pushed.
 - A lead is never pushed twice to the same channel.
@@ -527,6 +537,8 @@ RESEARCH_CACHE_TTL_DAYS=7
 RECONTACT_COOLDOWN_DAYS=90
 CLASSIFIER_REVIEW_THRESHOLD=0.6
 PUSH_BATCH_SIZE=100
+WEB_APP_URL                                        # links in alerts
+SMTP_HOST, SMTP_PORT=587, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM, SMTP_STARTTLS=true   # alert email; empty host = off
 APOLLO_USD_PER_CREDIT, VERIFIER_USD_PER_CHECK      # plan prices → cost_records
 TRUST_SOURCE_VERIFIED_EMAILS=true
 SOURCING_MAX_PER_RUN=500
@@ -595,8 +607,8 @@ Build in this order; each milestone ends with passing tests.
 | QA-01–04 | `agents/qa/`, `api/review.py` |
 | ORC-01–06 | `orchestrator/`, `services/sending.py`, `services/exports.py`, `tasks/push.py`, `worker.py` (beat) |
 | WHK-01–06 | `api/webhooks/`, `services/webhook_intake.py`, `services/webhook_processing.py`, `orchestrator/stop.py`, `providers/*/` (`parse_webhook`, `stop_lead`), `tasks/webhooks.py` |
-| CLS-01–03 | `agents/classifier/`, `services/reply_routing.py` |
-| RPT-01–03 | `api/reports.py`, `apps/web/app/dashboard/` |
+| CLS-01–03 | `agents/classifier/`, `services/replies.py`, `services/reply_routing.py`, `services/alerts.py`, `providers/notify/`, `api/replies.py`, `tasks/classifier.py`, `apps/web/app/replies/` |
+| RPT-01–03 | `api/reports.py`, `services/reports.py`, `apps/web/app/dashboard/`, `apps/web/app/replies/` (Interested tab) |
 | ADM-01–03 | `api/admin.py`, `services/costs.py` |
 | SEC-01–05 | `core/tenancy.py`, `core/crypto.py`, `core/audit.py`, `core/passwords.py`, `services/auth.py`, `api/internal_auth.py`, `apps/web/auth.ts`, `apps/web/app/api/backend/` |
 | CMP-01–09 | `services/suppression.py`, `services/validation.py`, `agents/research/prompts.py`, provider push checks |

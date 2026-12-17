@@ -385,11 +385,12 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 | `validate_new_leads` | every 10 min | Validate `new` leads: CSV uploads and leads waiting for an email check |
 | `research_qualified_leads` | every 15 min | Safety net: research `qualified` leads with no brief, and queue writing for briefs with no messages (both idle 30 min, so running tasks are not doubled) |
 | `push_due_leads` | every 5 min | For clients with a connected sending tool: first pushes (copilot approvals), email whose stagger has elapsed, and retries whose backoff has ended (`ORC-02`–`ORC-06`). Autopilot approvals also queue a push at once |
-| `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`) |
+| `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`; rule below) |
 | `process_stale_webhook_events` | every 5 min | Unprocessed events older than 2 minutes with attempts left: events whose task never ran, and retries after a failed stop (§10.5) |
 | `classify_pending_replies` | every 10 min | Replies still unclassified from the last 3 days (never queued, failed, or held at the budget), and `interested` replies classified in the last day whose alert was not sent (§10.6) |
+| `check_budgets` | hourly | Alert client admins at `BUDGET_WARNING_SHARE` and at the monthly budget (§12) |
 
-For `close_finished_sequences`: use the provider's completion signal where one exists (Instantly `campaign_completed` / lead status). If HeyReach exposes no per-lead completion event, close after the campaign's configured total duration plus a buffer. Verify this against the HeyReach API before implementing.
+`close_finished_sequences` (`orchestrator/close.py`): a channel the lead was sent on is *finished* when a `campaign_completed` webhook event matched to the lead arrived from that channel's tool, or `LINKEDIN_SEQUENCE_DAYS` (30) / `EMAIL_SEQUENCE_DAYS` (21) have passed since the push (sequence length plus a buffer; HeyReach has no documented per-lead completion event). The lead is closed (`sequence finished, no reply`, actor `system:sequences`) when every sent channel is finished **and** no channel is still waiting to be sent (the set has its variables, the lead has the identity, and push attempts are left). A reply moves the lead to `replied` first, so a lead that answered is never closed here. Still to confirm with a live account: whether Instantly's `campaign_completed` is per lead.
 
 ### 10.5 Webhook flow (`WHK-01`–`WHK-06`)
 
@@ -466,7 +467,15 @@ POST /webhooks/{provider}/{client_id}                      (services/webhook_int
 - All external calls: timeout, retry with exponential backoff + jitter, max attempts from config (`NFR-04`).
 - Celery tasks: `acks_late=True`, idempotent by design — check current status before acting; use DB unique constraints (`webhook_events.dedupe_key`, `message_sets` push timestamps) as the final guard (`NFR-05`).
 - One failed lead never fails a batch: catch per lead, record the error, continue.
-- Per-client concurrency limits and budgets checked before OpenAI or data-credit spend; at the budget cap, stop new work and alert (`NFR-07`).
+- Per-client concurrency limits and budgets checked before OpenAI or data-credit spend; at the budget cap, stop new work and alert (`NFR-07`). In the MVP the limits are per-run caps (`SOURCING_MAX_PER_RUN`, `VALIDATION_BATCH_SIZE`, `PUSH_BATCH_SIZE`, research and writing batches); there is no cap on tasks running at once.
+- **Budget:** `sourcing.budget_exhausted` (month-to-date `cost_records` ≥ `monthly_budget_usd`) is checked before sourcing, paid email checks, research, writing and classification; a run in flight can overshoot by its own cost. **Alerts** (`services/budget.py`, `check_budgets`): at `BUDGET_WARNING_SHARE` (0.8) and at the budget, once per level per calendar month (UTC), to the client admins by email and Slack (the same channels as interested alerts, `services/alerts.send`). The audit row `client.budget_alert` (details: month, level, spend, budget, channels) is the record a level was sent; if every channel failed no row is written and the next run retries.
+
+### 12.1 Monitoring
+
+- **Errors:** Sentry for the API and the worker (`core/monitoring.py`), only when `SENTRY_DSN` is set. Every `data_collection` category that could carry secrets or lead content is off (user info, cookies, headers, bodies, query parameters, OpenAI inputs/outputs, SQL values, stack-frame variables), and `scrub` removes them again from every event (request reduced to method + URL without query string; breadcrumbs reduced to category and level). Tracing off unless `SENTRY_TRACES_SAMPLE_RATE` > 0.
+- **Alert log lines:** `ALERT ...` at ERROR when a push or a webhook event gives up (Sentry event), at WARNING when a budget level is reached.
+- **Health:** `GET /health` (liveness) and `GET /health/ready` (database and Redis; 503 with the failing check's error type, never its message).
+- **Platform admin:** `GET /admin/clients` and `GET /admin/costs` (§13) for a cross-client view. Langfuse is configured but not wired in the MVP; LLM spend is in `cost_records`.
 
 ---
 
@@ -487,7 +496,8 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Replies | `GET /replies` (filters: needs_review, classification incl. `unclassified`, lead_id; paged), `PUT /replies/{id}/classification` (`{label, follow_up_date, referral, summary}`; 404 for another client's reply) |
 | Reports | `GET /reports/interested` (interested leads with their latest interested reply; paged), `GET /reports/interested.csv` (BOM, formula guard, `X-Lead-Count`, audit `leads.exported`), `GET /dashboard/summary` (leads per status; this month's leads added, contacted, replies, newly interested; all-time reply rate; month-to-date spend per kind vs budget; review queue, replies to review, approved unsent per channel) |
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
-| Admin | `GET /admin/clients`, `GET /admin/costs` (platform admin only) |
+| Admin | Platform admin only, cross-tenant (`system_session`, no lead content): `GET /admin/clients` (per client: mode, budget, month spend, leads per status, integration statuses, pushes given up / retrying, webhook events failed in 30 days / pending, last webhook, replies to review / unclassified, and a `problems` list), `GET /admin/costs?month=YYYY-MM` (spend per client and kind; default this month, UTC) |
+| Health (not under `/api/v1`) | `GET /health`, `GET /health/ready` (§12.1) |
 | Webhooks | `POST /webhooks/heyreach/{client_id}?token=<secret>`, `POST /webhooks/instantly/{client_id}` (`X-Webhook-Secret` header); no JWT. 200 `{status: accepted \| duplicate}`, 401 wrong secret, 400 not a JSON object, 413 too large |
 | Internal (not under `/api/v1`) | `POST /internal/auth/password`, `POST /internal/auth/google` (Next.js server only, `INTERNAL_API_KEY`; §11.1) |
 
@@ -502,7 +512,8 @@ The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/li
 | Unit | Status transitions, scoring, dedupe, QA deterministic checks, dedupe keys, URL normalisation | pytest |
 | Agent | Prompt → schema parsing with recorded OpenAI responses; no live calls in CI | pytest + fixtures |
 | Provider | Adapters against recorded HeyReach / Instantly payloads | pytest + `respx` |
-| Integration | Full pipeline with real Postgres + Redis and fake providers; webhook → stop other channel; tenant isolation | pytest + Docker Compose |
+| Integration | Full pipeline with real Postgres + Redis and fake providers (`test_end_to_end.py`: one lead from Apollo to the interested report); webhook → stop other channel; tenant isolation | pytest + Docker Compose |
+| Pilot | The same run against a pilot client's test campaigns with live keys, by hand (README, "Pilot run"), before the client goes live | live accounts |
 | Frontend | Components and key flows | Vitest + Playwright |
 
 Must-have test scenarios:
@@ -510,6 +521,7 @@ Must-have test scenarios:
 - A reply on LinkedIn stops the email sequence, and vice versa.
 - An unsubscribe reply suppresses both channels even at low confidence; an interested reply alerts once.
 - The same webhook delivered twice is processed once.
+- A lead with no reply is closed only when every sent channel has finished and none is waiting.
 - A suppressed or unsubscribed lead is never pushed.
 - A lead is never pushed twice to the same channel.
 - QA catches seeded factual errors (fact not in brief, wrong company name).
@@ -530,13 +542,15 @@ MODEL_RESEARCH, MODEL_WRITING, MODEL_QA, MODEL_CLASSIFIER, MODEL_ONBOARDING
 KMS_KEY_ID (or ENCRYPTION_KEY for local dev only)
 AUTH_JWKS_URL or AUTH_PUBLIC_KEY_PATH, AUTH_AUDIENCE, INTERNAL_API_KEY
 S3_BUCKET, S3_ENDPOINT
-SENTRY_DSN, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
+SENTRY_DSN, SENTRY_TRACES_SAMPLE_RATE=0, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
 EMAIL_STAGGER_DAYS=2
 LI_INVITE_MAX_CHARS=280
 RESEARCH_CACHE_TTL_DAYS=7
 RECONTACT_COOLDOWN_DAYS=90
 CLASSIFIER_REVIEW_THRESHOLD=0.6
 PUSH_BATCH_SIZE=100
+LINKEDIN_SEQUENCE_DAYS=30, EMAIL_SEQUENCE_DAYS=21     # a sent channel is finished after this (§10.4)
+BUDGET_WARNING_SHARE=0.8                           # early budget alert (§12)
 WEB_APP_URL                                        # links in alerts
 SMTP_HOST, SMTP_PORT=587, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM, SMTP_STARTTLS=true   # alert email; empty host = off
 APOLLO_USD_PER_CREDIT, VERIFIER_USD_PER_CHECK      # plan prices → cost_records
@@ -590,7 +604,7 @@ Build in this order; each milestone ends with passing tests.
 8. **Orchestrator** — HeyReach and Instantly adapters, push task, stagger, retry job.
 9. **Webhooks** — endpoints, dedupe, processing, cross-channel stop, bounce and unsubscribe handling.
 10. **Classifier and reporting** — classifier agent, reply routing, alerts, interested report + CSV, dashboard summary.
-11. **Hardening** — close-finished-sequences job, budgets and quotas, monitoring, end-to-end test with a pilot client's sandbox campaigns.
+11. **Hardening** — close-finished-sequences job, budgets and quotas, monitoring, end-to-end test with a pilot client's sandbox campaigns. Done except the live pilot run, which waits for HeyReach and Instantly keys and test campaigns (README, "Pilot run").
 
 ---
 
@@ -605,10 +619,11 @@ Build in this order; each milestone ends with passing tests.
 | RES-01–05 | `agents/research/`, `models/company_research_cache.py` |
 | WRT-01–05 | `agents/writing/` |
 | QA-01–04 | `agents/qa/`, `api/review.py` |
-| ORC-01–06 | `orchestrator/`, `services/sending.py`, `services/exports.py`, `tasks/push.py`, `worker.py` (beat) |
+| ORC-01–06 | `orchestrator/` (`close.py` for ORC-05), `services/sending.py`, `services/exports.py`, `tasks/push.py`, `tasks/scheduled.py`, `worker.py` (beat) |
 | WHK-01–06 | `api/webhooks/`, `services/webhook_intake.py`, `services/webhook_processing.py`, `orchestrator/stop.py`, `providers/*/` (`parse_webhook`, `stop_lead`), `tasks/webhooks.py` |
 | CLS-01–03 | `agents/classifier/`, `services/replies.py`, `services/reply_routing.py`, `services/alerts.py`, `providers/notify/`, `api/replies.py`, `tasks/classifier.py`, `apps/web/app/replies/` |
 | RPT-01–03 | `api/reports.py`, `services/reports.py`, `apps/web/app/dashboard/`, `apps/web/app/replies/` (Interested tab) |
-| ADM-01–03 | `api/admin.py`, `services/costs.py` |
+| ADM-01–03 | `api/admin.py`, `services/admin.py`, `services/costs.py`, `services/budget.py` |
+| NFR-07, monitoring | `services/budget.py`, `core/monitoring.py`, `main.py` (`/health/ready`) |
 | SEC-01–05 | `core/tenancy.py`, `core/crypto.py`, `core/audit.py`, `core/passwords.py`, `services/auth.py`, `api/internal_auth.py`, `apps/web/auth.ts`, `apps/web/app/api/backend/` |
 | CMP-01–09 | `services/suppression.py`, `services/validation.py`, `agents/research/prompts.py`, provider push checks |

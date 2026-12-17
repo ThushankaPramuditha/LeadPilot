@@ -12,7 +12,8 @@ Actions in use (keep names stable; reports filter on them):
     suppressions.imported, sourcing.run, auth.login, auth.login_failed,
     auth.password_changed, message_set.approved, message_set.rejected,
     message_set.edited, leads.pushed, leads.push_failed, leads.exported,
-    lead.stopped, lead.stop_by_hand, reply.classified, reply.alerted
+    lead.stopped, lead.stop_by_hand, reply.classified, reply.alerted,
+    client.budget_alert
 """
 
 from typing import Any

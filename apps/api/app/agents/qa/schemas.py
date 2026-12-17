@@ -1,0 +1,1 @@
+"""Pydantic output schema `QAResult`."""

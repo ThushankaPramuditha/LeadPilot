@@ -1,0 +1,54 @@
+"""Shared enums. LeadStatus is a contract (§6.1) — do not add values without updating it."""
+
+from enum import StrEnum
+
+
+class LeadStatus(StrEnum):
+    NEW = "new"
+    VERIFIED = "verified"
+    QUALIFIED = "qualified"
+    RESEARCHED = "researched"
+    APPROVED = "approved"
+    IN_SEQUENCE = "in_sequence"
+    REPLIED = "replied"
+    INTERESTED = "interested"
+    NOT_NOW = "not_now"
+    CLOSED = "closed"
+    REJECTED = "rejected"
+
+
+class ClientMode(StrEnum):
+    COPILOT = "copilot"
+    AUTOPILOT = "autopilot"
+
+
+class UserRole(StrEnum):
+    PLATFORM_ADMIN = "platform_admin"
+    CLIENT_ADMIN = "client_admin"
+    CLIENT_USER = "client_user"
+
+
+class Channel(StrEnum):
+    LINKEDIN = "linkedin"
+    EMAIL = "email"
+
+
+class EmailStatus(StrEnum):
+    VALID = "valid"
+    INVALID = "invalid"
+    RISKY = "risky"
+    UNKNOWN = "unknown"
+
+
+class IntegrationProvider(StrEnum):
+    HEYREACH = "heyreach"
+    INSTANTLY = "instantly"
+    APOLLO = "apollo"
+    VERIFIER = "verifier"
+
+
+class CostKind(StrEnum):
+    LLM_TOKENS = "llm_tokens"
+    WEB_SEARCH = "web_search"
+    DATA_CREDIT = "data_credit"
+    VERIFICATION = "verification"

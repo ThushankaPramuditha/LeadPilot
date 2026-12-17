@@ -1,0 +1,1 @@
+"""EmailVerifier adapter (vendor TBD)."""

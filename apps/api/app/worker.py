@@ -1,0 +1,34 @@
+"""Celery app + beat schedule (ARCHITECTURE.md §10.4)."""
+
+from celery import Celery
+
+from app.config import get_settings
+
+settings = get_settings()
+
+celery_app = Celery("leadpilot", broker=settings.redis_url, backend=settings.redis_url)
+celery_app.conf.update(
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+)
+celery_app.autodiscover_tasks(["app.tasks"])
+
+celery_app.conf.beat_schedule = {
+    "run_sourcing": {"task": "app.tasks.scheduled.run_sourcing", "schedule": 24 * 3600},
+    "push_due_email_leads": {
+        "task": "app.tasks.scheduled.push_due_email_leads",
+        "schedule": 15 * 60,
+    },
+    "close_finished_sequences": {
+        "task": "app.tasks.scheduled.close_finished_sequences",
+        "schedule": 3600,
+    },
+    "retry_failed_pushes": {"task": "app.tasks.scheduled.retry_failed_pushes", "schedule": 15 * 60},
+    "process_stale_webhook_events": {
+        "task": "app.tasks.scheduled.process_stale_webhook_events",
+        "schedule": 5 * 60,
+    },
+}
+
+app = celery_app  # `celery -A app.worker` looks for `app` / `celery`

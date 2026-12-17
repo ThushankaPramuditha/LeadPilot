@@ -1,0 +1,1 @@
+"""`integrations` table (§6)."""

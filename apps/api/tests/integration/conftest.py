@@ -95,11 +95,11 @@ class SeededTenant:
 
     @property
     def admin_headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {make_token(self.admin.auth_provider_id or '')}"}
+        return {"Authorization": f"Bearer {make_token(str(self.admin.id))}"}
 
     @property
     def member_headers(self) -> dict[str, str]:
-        return {"Authorization": f"Bearer {make_token(self.member.auth_provider_id or '')}"}
+        return {"Authorization": f"Bearer {make_token(str(self.member.id))}"}
 
 
 async def seed_tenant(name: str) -> SeededTenant:

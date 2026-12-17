@@ -60,14 +60,19 @@ async def test_every_api_route_requires_auth(api: AsyncClient) -> None:
 async def test_invalid_and_expired_tokens_rejected(
     api: AsyncClient, tenant_a: SeededTenant
 ) -> None:
-    sub = tenant_a.admin.auth_provider_id or ""
-    for token in ["not-a-jwt", make_token(sub, ttl=-10), make_token(sub, audience="other")]:
+    sub = str(tenant_a.admin.id)
+    for token in [
+        "not-a-jwt",
+        make_token(sub, ttl=-10),
+        make_token(sub, audience="other"),
+        make_token("not-a-user-id"),
+    ]:
         resp = await api.get("/api/v1/users", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 401
 
 
 async def test_valid_token_without_account_is_forbidden(api: AsyncClient) -> None:
-    headers = {"Authorization": f"Bearer {make_token('auth|stranger')}"}
+    headers = {"Authorization": f"Bearer {make_token(str(uuid.uuid4()))}"}
     assert (await api.get("/api/v1/users", headers=headers)).status_code == 403
 
 

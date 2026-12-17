@@ -26,6 +26,25 @@ python -m venv .venv
 .venv/Scripts/pytest            # integration tests use TEST_DATABASE_URL; skipped if unreachable
 ```
 
+### Sign-in (Auth.js)
+
+Users sign in to the web app with Google or email + password; there is no self sign-up.
+The Next.js server keeps the session and calls the API through `/api/backend/*`, adding a
+2-minute RS256 token (`sub` = user id) that the API verifies with `AUTH_PUBLIC_KEY_PATH`.
+
+```powershell
+cd apps/api
+.venv/Scripts/python scripts/dev_setup.py                     # key pair + Dev Company admin
+.venv/Scripts/python scripts/users.py set-password admin@dev.leadpilot.local
+.venv/Scripts/python scripts/users.py add you@company.com --client "Dev Company"
+copy ..\web\.env.example ..\web\.env.local                    # then fill in (see comments)
+cd ../web; npm install; npm run dev                           # http://localhost:3000/login
+```
+
+`INTERNAL_API_KEY` must match in `.env` and `apps/web/.env.local`. For Google, create an
+OAuth client (web application) with redirect URI
+`http://localhost:3000/api/auth/callback/google` and set `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`.
+
 ### With Docker
 
 ```bash

@@ -1,19 +1,31 @@
 import type { ReactNode } from "react";
 
+import { auth, signOut } from "@/auth";
 import { Nav } from "@/components/Nav";
 
 import "./globals.css";
 
 export const metadata = { title: "LeadPilot" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const session = await auth();
+
+  async function logout() {
+    "use server";
+    await signOut({ redirectTo: "/login" });
+  }
+
   return (
     <html lang="en">
       <body>
-        <div className="shell">
-          <Nav />
-          {children}
-        </div>
+        {session?.user?.id ? (
+          <div className="shell">
+            <Nav email={session.user.email ?? ""} logout={logout} />
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </body>
     </html>
   );

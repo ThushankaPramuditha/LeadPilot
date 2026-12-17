@@ -12,7 +12,6 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthError, TokenVerifier, get_token_verifier
@@ -50,9 +49,15 @@ async def get_tenant(
     except AuthError:
         raise _UNAUTHENTICATED from None
 
+    try:
+        user_id = UUID(str(claims["sub"]))
+    except ValueError:
+        raise _UNAUTHENTICATED from None
+
     # Cross-tenant lookup by design: we do not know the tenant until we find the user.
+    # The user is re-read on every request, so role changes and removals apply at once.
     async with system_session() as session:
-        user = await session.scalar(select(User).where(User.auth_provider_id == claims["sub"]))
+        user = await session.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No LeadPilot account for this login")
     return TenantContext(client_id=user.client_id, user_id=user.id, role=user.role)

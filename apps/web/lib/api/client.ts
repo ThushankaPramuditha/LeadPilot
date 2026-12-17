@@ -22,7 +22,10 @@ export type Campaign = Schemas["CampaignOut"];
 export type CampaignMappingIn = Schemas["CampaignMappingIn"];
 export type CampaignMappings = Schemas["CampaignMappingsOut"];
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export type Me = Schemas["MeOut"];
+
+// Same-origin proxy (app/api/backend): it adds the API token for the signed-in user.
+const BASE = "/api/backend";
 
 export class ApiError extends Error {
   constructor(
@@ -33,20 +36,15 @@ export class ApiError extends Error {
   }
 }
 
-// Until the auth provider is wired up, use the dev token from scripts/dev_setup.py.
-function authToken(): string | undefined {
-  return process.env.NEXT_PUBLIC_DEV_TOKEN || undefined;
-}
-
 function jsonBody(method: string, body: unknown): RequestInit {
   return { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = authToken();
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const resp = await fetch(`${API_URL}/api/v1${path}`, { ...init, headers });
+  const resp = await fetch(`${BASE}${path}`, init);
+  if (resp.status === 401 && typeof window !== "undefined") {
+    window.location.href = `/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`;
+  }
   if (!resp.ok) {
     let detail = resp.statusText;
     try {
@@ -57,6 +55,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(resp.status, detail);
   }
+  if (resp.status === 204) return undefined as T;
   return resp.json() as Promise<T>;
 }
 
@@ -87,6 +86,11 @@ export const api = {
     body.append("file", file);
     return request<UploadResult>("/uploads/leads", { method: "POST", body });
   },
+
+  // Account
+  me: () => request<Me>("/me"),
+  changePassword: (new_password: string, current_password?: string) =>
+    request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),
 
   // Onboarding and settings
   getClient: () => request<ClientOverview>("/client"),

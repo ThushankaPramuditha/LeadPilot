@@ -1,6 +1,8 @@
 """`users` table (§6)."""
 
-from sqlalchemy import String
+from datetime import datetime
+
+from sqlalchemy import DateTime, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantMixin, str_enum
@@ -14,5 +16,10 @@ class User(TenantMixin, Base):
     role: Mapped[UserRole] = mapped_column(
         str_enum(UserRole, "user_role"), default=UserRole.CLIENT_USER
     )
-    # Subject (`sub`) from the auth provider's JWT. Null until an invited user signs in.
+    # Linked Google account ("google|<google sub>"); set on first Google sign-in.
     auth_provider_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # Argon2id hash (core.passwords). NULL: the user signs in with Google only.
+    password_hash: Mapped[str | None] = mapped_column(Text)
+    # Lockout after repeated wrong passwords (services.auth).
+    failed_logins: Mapped[int] = mapped_column(default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

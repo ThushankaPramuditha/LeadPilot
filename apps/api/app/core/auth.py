@@ -1,9 +1,10 @@
 """JWT verification (ARCHITECTURE.md §3, §11).
 
-The frontend signs users in through the auth provider (Clerk or Auth.js) and sends
-the provider's JWT as ``Authorization: Bearer <token>``. We verify signature,
-expiry and audience against the provider's JWKS, then map ``sub`` to a ``users``
-row in ``core/tenancy.py``.
+Users sign in to the Next.js app with Auth.js (Google or email + password). For
+each API call the Next.js server mints a short-lived RS256 JWT whose ``sub`` is the
+user's id and sends it as ``Authorization: Bearer <token>``. We verify signature,
+expiry and audience with the web server's public key (``AUTH_PUBLIC_KEY_PATH``),
+then load the user in ``core/tenancy.py``.
 """
 
 from functools import lru_cache
@@ -70,8 +71,8 @@ def get_token_verifier() -> TokenVerifier:
     settings = get_settings()
     if settings.auth_jwks_url:
         return JWKSVerifier(settings.auth_jwks_url, settings.auth_audience)
-    if settings.app_env == "development" and settings.auth_dev_public_key_path:
-        with open(settings.auth_dev_public_key_path, "rb") as fh:
+    if settings.auth_public_key_path:
+        with open(settings.auth_public_key_path, "rb") as fh:
             public_key = serialization.load_pem_public_key(fh.read())
         return StaticKeyVerifier(public_key, settings.auth_audience)
-    raise RuntimeError("AUTH_JWKS_URL is not configured")
+    raise RuntimeError("Set AUTH_PUBLIC_KEY_PATH (or AUTH_JWKS_URL) to verify API tokens")

@@ -25,10 +25,14 @@ class Settings(BaseSettings):
 
     kms_key_id: str = ""
     encryption_key: str = ""  # local dev only
+    # API tokens are minted by the Next.js server (Auth.js session -> short-lived RS256
+    # JWT) and verified here with its public key. AUTH_JWKS_URL is the alternative for
+    # an external identity provider.
     auth_jwks_url: str = ""
+    auth_public_key_path: str = ""
     auth_audience: str = ""
-    # Development only: trust JWTs signed by this local key (see scripts/dev_setup.py).
-    auth_dev_public_key_path: str = ""
+    # Shared secret for the Next.js server's sign-in calls to /internal/auth/*.
+    internal_api_key: str = ""
 
     s3_bucket: str = ""
     s3_endpoint: str = ""

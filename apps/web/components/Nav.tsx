@@ -12,7 +12,7 @@ const LINKS = [
   { href: "/settings", label: "Settings" },
 ];
 
-export function Nav() {
+export function Nav({ email, logout }: { email: string; logout: () => Promise<void> }) {
   const pathname = usePathname();
   return (
     <nav className="nav">
@@ -26,6 +26,16 @@ export function Nav() {
           {link.label}
         </Link>
       ))}
+      <div className="nav-user">
+        <span className="small muted" title={email}>
+          {email}
+        </span>
+        <form action={logout}>
+          <button type="submit" className="link-button">
+            Sign out
+          </button>
+        </form>
+      </div>
     </nav>
   );
 }

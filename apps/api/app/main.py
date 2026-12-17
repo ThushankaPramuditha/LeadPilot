@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.internal_auth import router as internal_auth_router
 from app.api.router import api_router
 from app.api.webhooks import webhook_router
 from app.config import get_settings
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(api_router, prefix="/api/v1")
     app.include_router(webhook_router, prefix="/webhooks")
+    app.include_router(internal_auth_router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

@@ -1,18 +1,17 @@
-"""Local development login, until a real auth provider (Clerk / Auth.js) is wired up.
+"""Local development setup for sign-in.
 
-Creates (once) an RSA key pair in apps/api/.dev/, a "Dev Company" client and an admin
-user, then prints a 30-day token for the web app. Refuses to run unless APP_ENV is
-"development". Run from apps/api:
+Creates (once) the RSA key pair the Next.js server signs API tokens with
+(apps/api/.dev/, gitignored) and a "Dev Company" client with an admin user.
+Then set that user's password with ``scripts/users.py set-password``.
+Run from apps/api:
 
     .venv/Scripts/python scripts/dev_setup.py
 """
 
 import asyncio
 import sys
-import time
 from pathlib import Path
 
-import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
@@ -27,16 +26,13 @@ from app.models.enums import UserRole  # noqa: E402
 DEV_DIR = Path(__file__).resolve().parents[1] / ".dev"
 PRIVATE_KEY = DEV_DIR / "jwt_private.pem"
 PUBLIC_KEY = DEV_DIR / "jwt_public.pem"
-DEV_SUB = "dev|admin"
 DEV_EMAIL = "admin@dev.leadpilot.local"
 
 
-def ensure_keys() -> rsa.RSAPrivateKey:
+def ensure_keys() -> None:
     DEV_DIR.mkdir(exist_ok=True)
-    if PRIVATE_KEY.exists():
-        key = serialization.load_pem_private_key(PRIVATE_KEY.read_bytes(), password=None)
-        assert isinstance(key, rsa.RSAPrivateKey)
-        return key
+    if PRIVATE_KEY.exists() and PUBLIC_KEY.exists():
+        return
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     PRIVATE_KEY.write_bytes(
         key.private_bytes(
@@ -50,44 +46,30 @@ def ensure_keys() -> rsa.RSAPrivateKey:
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
         )
     )
-    return key
 
 
 async def ensure_user() -> User:
     async with system_session() as db:
-        user = await db.scalar(select(User).where(User.auth_provider_id == DEV_SUB))
+        user = await db.scalar(select(User).where(User.email == DEV_EMAIL))
         if user:
             return user
         client = Client(name="Dev Company")
         db.add(client)
         await db.flush()
-        user = User(
-            client_id=client.id,
-            email=DEV_EMAIL,
-            role=UserRole.CLIENT_ADMIN,
-            auth_provider_id=DEV_SUB,
-        )
+        user = User(client_id=client.id, email=DEV_EMAIL, role=UserRole.CLIENT_ADMIN)
         db.add(user)
         await db.commit()
         return user
 
 
 def main() -> None:
-    settings = get_settings()
-    if settings.app_env != "development":
-        sys.exit(f"Refusing to run: APP_ENV is {settings.app_env!r}, not 'development'")
-    key = ensure_keys()
+    if get_settings().app_env != "development":
+        sys.exit("Refusing to run: APP_ENV is not 'development'")
+    ensure_keys()
     user = asyncio.run(ensure_user())
-    claims = {"sub": DEV_SUB, "exp": int(time.time()) + 30 * 24 * 3600}
-    if settings.auth_audience:
-        claims["aud"] = settings.auth_audience
-    token = jwt.encode(claims, key, algorithm="RS256")
-
-    print(f"Dev user: {user.email} (client {user.client_id})\n")
-    print("1. In the root .env set:")
-    print(f"   AUTH_DEV_PUBLIC_KEY_PATH={PUBLIC_KEY.as_posix()}\n")
-    print("2. In apps/web/.env.local set:")
-    print(f"   NEXT_PUBLIC_DEV_TOKEN={token}")
+    print(f"Keys:     {PRIVATE_KEY.as_posix()} (web) / {PUBLIC_KEY.as_posix()} (api)")
+    print(f"Dev user: {user.email} (client {user.client_id})")
+    print("Next:     .venv/Scripts/python scripts/users.py set-password " + user.email)
 
 
 if __name__ == "__main__":

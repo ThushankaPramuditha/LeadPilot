@@ -8,6 +8,7 @@ from app.api import (
     client,
     integrations,
     leads,
+    me,
     onboarding,
     replies,
     reports,
@@ -29,4 +30,5 @@ api_router.include_router(review.router)
 api_router.include_router(replies.router)
 api_router.include_router(reports.router)
 api_router.include_router(users.router)
+api_router.include_router(me.router)
 api_router.include_router(admin.router)

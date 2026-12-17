@@ -71,7 +71,7 @@ Key principles:
 | Cache / rate limits | Redis |
 | AI | OpenAI API — Responses API, `web_search` tool, strict `json_schema` outputs |
 | File storage | S3-compatible storage |
-| Auth | Clerk or Auth.js in Next.js; JWT verified by FastAPI |
+| Auth | Auth.js (Google + email/password) in Next.js; short-lived RS256 JWT verified by FastAPI (§11.1) |
 | Secrets | Cloud KMS / secret manager (envelope encryption of client API keys) |
 | Monitoring | Sentry; Langfuse (or similar) for LLM tracing and cost |
 | Local dev | Docker Compose (Postgres, Redis, API, worker, beat, web) |
@@ -104,7 +104,8 @@ Monorepo:
 ├── Makefile                      # make dev | test | lint | check | migrate
 ├── apps/
 │   ├── web/                      # Next.js frontend
-│   │   ├── app/                  # routes: onboarding, leads, review, replies, dashboard, settings
+│   │   ├── app/                  # routes: login, onboarding, leads, review, replies, dashboard, settings
+│   │   │   └── api/              # auth/[...nextauth] (Auth.js), backend/[...path] (API proxy)
 │   │   ├── components/
 │   │   └── lib/api/              # typed client generated from the FastAPI OpenAPI schema
 │   └── api/                      # Python backend
@@ -131,9 +132,11 @@ Monorepo:
 │       │   │   ├── sources/      # apollo.py, csv_upload.py
 │       │   │   ├── linkedin/     # heyreach.py
 │       │   │   ├── email/        # instantly.py
-│       │   │   └── verification/ # email verification adapter
+│       │   │   ├── enrichment/   # linkedin_rapidapi.py (LinkedIn profile/company data)
+│       │   │   └── verification/ # verifier.py (MillionVerifier)
 │       │   ├── orchestrator/     # push, stagger, stop, close logic
 │       │   └── tasks/            # Celery task entry points (thin wrappers)
+│       ├── scripts/              # dev_setup.py, users.py, pipeline.py, export_openapi.py
 │       └── tests/
 │           ├── unit/
 │           ├── integration/      # real Postgres + Redis, mocked providers
@@ -162,11 +165,11 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `clients` | name, plan, mode (`copilot`/`autopilot`), offer, icp (JSONB), brand_voice, banned_phrases (JSONB), score_threshold, monthly_budget_usd | One per subscribing business |
-| `users` | client_id, email, role (`platform_admin`/`client_admin`/`client_user`), auth_provider_id | |
-| `integrations` | client_id, provider (`heyreach`/`instantly`/`apollo`/`verifier`), api_key_encrypted, webhook_secret_hash, status | Keys never returned by the API |
-| `campaign_mappings` | client_id, channel (`linkedin`/`email`), external_campaign_id, linkedin_account_id (nullable) | MVP: one cold campaign per channel per client |
-| `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null |
+| `clients` | name, plan, mode (`copilot`/`autopilot`), offer, icp (JSONB), brand_voice, banned_phrases (JSONB), score_threshold, monthly_budget_usd, daily_lead_quota | One per subscribing business. `daily_lead_quota` = new leads sourced per day; 0 (default) = sourcing off |
+| `users` | client_id, email, role (`platform_admin`/`client_admin`/`client_user`), auth_provider_id, password_hash, failed_logins, locked_until | No self sign-up. `auth_provider_id` = `google\|<sub>` once linked; `password_hash` is Argon2id (§11.1) |
+| `integrations` | client_id, provider (`heyreach`/`instantly`/`apollo`/`verifier`), api_key_encrypted, webhook_secret_hash, status (`pending`/`active`/`invalid`) | Keys never returned by the API. Set to `invalid` when the provider later rejects the saved key |
+| `campaign_mappings` | client_id, channel (`linkedin`/`email`), external_campaign_id, external_campaign_name, linkedin_account_id (nullable) | MVP: one cold campaign per channel per client. Name stored at mapping time so pages need no provider call |
+| `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)` |
 | `lead_status_history` | lead_id, from_status, to_status, reason, actor | Written on every transition |
 | `company_research_cache` | company_domain, notes, sources (JSONB), expires_at | Global, 7-day TTL (`RES-03`) |
 | `research_briefs` | lead_id, brief (JSONB), sources (JSONB), models (JSONB) | |
@@ -174,7 +177,9 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | `webhook_events` | client_id, provider, event_type, dedupe_key (unique), payload (JSONB), processed_at, error | Raw events |
 | `replies` | lead_id, channel, text, classification, follow_up_date, referral (JSONB) | |
 | `suppressions` | client_id (nullable = global), email, domain, linkedin_url, reason | Checked before every push |
-| `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model | |
+| `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model | Never updated. Provider prices from config (§15) |
+| `source_cursors` | client_id, source, query_hash, next_page, total_available, last_run_at, last_error | Where each client's search at a lead source resumes (§10.2.1). Unique `(client_id, source)` |
+| `audit_log` | client_id, user_id (nullable), actor, action, target_type, target_id, details (JSONB) | Append-only (a trigger blocks updates). `details` never holds secrets or message text (§11) |
 | `jobs_audit` | client_id, kind, ref_id, status, error | Optional operational log |
 
 ### 6.1 Lead status lifecycle
@@ -271,7 +276,11 @@ Defined in `providers/base.py` as `typing.Protocol` classes. Business code depen
 ```python
 class LeadSource(Protocol):
     name: str
-    async def search(self, client: ClientProfile, limit: int) -> list[RawLead]: ...
+    async def search(self, client: ClientProfile, limit: int, *,
+                     start_page: int = 1,
+                     exclude_refs: Collection[str] = ()) -> SourcingResult: ...
+    # SourcingResult: leads: list[RawLead], credits_used, next_page (None = exhausted),
+    # total_available, error, out_of_credits
 
 class EmailVerifier(Protocol):
     async def verify(self, emails: list[str]) -> dict[str, EmailStatus]: ...  # valid | invalid | risky | unknown
@@ -291,11 +300,15 @@ class EmailSender(Protocol):       # Instantly
 ```
 
 - `OutboundLead` carries identity fields plus `variables: dict[str, str]` (§10.1).
+- `LeadSource.search` skips people in `exclude_refs` (stable source ids, e.g. `apollo:<id>`) **before** any paid call, and resumes at `start_page`. If a paid call fails part-way it returns what was already paid for, with `error` set, rather than raising.
+- Adapters raise `ProviderAuthError` (key rejected), `ProviderUnavailable` (unreachable after retries), `ProviderOutOfCredits` (account empty) or `ProviderError` (other refusals), all from `providers/http.py`.
 - Adapters are created per client from `integrations` by `providers/factory.py`.
 - Each adapter has a fake implementation in `tests/fakes/` used by all non-provider tests.
 - **Before implementing an adapter, check the provider's current API docs** for endpoint paths, payload shapes, limits and webhook payloads, and save sample payloads in `tests/fixtures/`. Known constraints to verify:
   - HeyReach: custom field names must exactly match sequence variables; confirm accepted characters and length for long message text.
   - Instantly: API v2 with Bearer key; `custom_variables` on leads; webhooks require a qualifying plan; payloads have no event ID.
+  - Apollo: people search (`/mixed_people/api_search`) is free but returns no emails; enrichment (`/people/bulk_match`, max 10 per call) costs about one credit per person.
+  - MillionVerifier: single-check API takes the key in the query string (keep `httpx`/`httpcore` logging at WARNING); always HTTP 200, errors are in the `result`/`error` fields.
 
 ---
 
@@ -329,6 +342,14 @@ sourcing task (per source, per client, parallel)
 
 Each arrow is a Celery task that loads the lead by id, checks its current status, does one step and transitions it. Tasks are safe to retry (§12).
 
+#### 10.2.1 Sourcing and validation details
+
+- **Sourcing** (`services/sourcing.py`) runs per client: only with a complete profile, an `active` Apollo integration, budget left and `daily_lead_quota` not used up today (an explicit limit, e.g. from `scripts/pipeline.py`, replaces the quota). It reads the client's `source_cursors` row (reset when the ICP-derived search changes) and the source refs already stored, calls the source outside any DB transaction, then inserts `new` leads, a `data_credit` cost record, the new cursor and an audit row.
+- **Dedupe** happens when leads are created (`services/lead_intake.py`, shared by CSV upload and sourcing): a lead whose normalised email or LinkedIn URL already exists for the client is never stored.
+- **Validation** (`services/validation.py`) per batch of `new` leads: suppression → recontact cooldown → role mailbox check (`info@`, `sales@` … count as undeliverable) → paid email check only where needed (emails the source marked verified are trusted when `TRUST_SOURCE_VERIFIED_EMAILS`) → `verified` → score → `qualified` | `rejected`. Each lead is finished in its own transaction.
+- A lead whose email cannot be checked yet (no verifier, verifier down, out of credits, budget reached) **stays `new`** and is retried by `validate_new_leads`.
+- An undeliverable email with a LinkedIn URL continues as LinkedIn-only (`email_status = invalid`); with no usable channel the lead is rejected.
+
 ### 10.3 Push and stagger (orchestrator, `ORC-02`–`ORC-05`)
 
 - Re-check suppression immediately before every push (`CMP-04`).
@@ -342,7 +363,8 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 
 | Job | Frequency | Purpose |
 | --- | --- | --- |
-| `run_sourcing` | daily per client | Pull new leads within quota (`SRC-05`) |
+| `run_sourcing` | daily per client | Pull new leads within quota (`SRC-05`), then validate them |
+| `validate_new_leads` | every 10 min | Validate `new` leads: CSV uploads and leads waiting for an email check |
 | `push_due_email_leads` | every 15 min | Push leads whose email stagger has elapsed |
 | `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`) |
 | `retry_failed_pushes` | every 15 min | Retry with backoff; alert after repeated failures (`ORC-06`) |
@@ -388,12 +410,20 @@ Lead matching: Instantly by `lead_email`, HeyReach by LinkedIn profile URL (norm
 ## 11. Multi-tenancy and security
 
 - **Every request resolves a `TenantContext(client_id, user_id, role)`** from the JWT in `core/tenancy.py`. Services require it as an argument.
+- Background work for one client (sourcing, validation) uses `TenantContext.system(client_id)` (`user_id = None`, actor `system`) with `client_session(client_id)`, so RLS still applies. Only cross-tenant beat jobs and admin use `system_session()`.
 - **Every repository query filters by `client_id`.** PostgreSQL row-level security is enabled as a second layer, using `SET app.client_id` per session.
 - A test suite (`tests/integration/test_tenant_isolation.py`) creates two clients and asserts no cross-access for every router (`SEC-01`).
 - Client API keys: encrypted with envelope encryption (`core/crypto.py`); decrypted only inside `providers/factory.py`; never logged or returned (`SEC-02`).
 - Webhook secrets: stored as hashes; compared in constant time.
-- Audit log rows for logins, settings changes, approvals, exports and deletions (`SEC-05`).
+- Audit log rows (`audit_log`, written by `core/audit.record()` in the same transaction as the change) for logins, settings changes, imports, sourcing runs, approvals, exports and deletions (`SEC-05`). Action names in use are listed in `core/audit.py`.
 - Logs never contain API keys, full message bodies or reply text at `INFO` level.
+
+### 11.1 Sign-in (Auth.js)
+
+- Users sign in to the web app with Google or email + password. There is no self sign-up: accounts are created by an admin (`scripts/users.py` until invitations exist).
+- Auth.js runs in the Next.js server with a JWT session cookie (8 h). Sign-in decisions are made by the API through `POST /internal/auth/password` and `POST /internal/auth/google`, protected by the shared `INTERNAL_API_KEY` header and hidden from the OpenAPI schema.
+- Passwords: Argon2id, minimum 10 characters; 5 failed attempts lock the account for 15 minutes; unknown email, wrong password and locked account give the same answer. Google links on first sign-in to the user with the same verified email (`auth_provider_id = google|<sub>`).
+- The browser never holds an API token. It calls `/api/backend/*` on the Next.js server, which checks the session, refuses cross-site writes, and forwards to `/api/v1/*` with a 2-minute RS256 JWT (`sub` = user id, `aud` = `AUTH_AUDIENCE`). The API verifies it with `AUTH_PUBLIC_KEY_PATH` (or `AUTH_JWKS_URL` for an external identity provider).
 
 ---
 
@@ -412,9 +442,10 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 
 | Area | Endpoints |
 | --- | --- |
-| Onboarding | `POST /onboarding/draft` (website → draft), `PUT /client/profile`, `PUT /client/mode` |
+| Onboarding | `POST /onboarding/draft` (website → draft), `GET /client` (profile + setup status), `PUT /client/profile`, `PUT /client/mode` |
 | Integrations | `PUT /integrations/{provider}` (save + validate key), `GET /integrations`, `GET /integrations/{provider}/campaigns` |
-| Campaign mapping | `PUT /campaign-mappings` |
+| Campaign mapping | `GET /campaign-mappings`, `PUT /campaign-mappings` |
+| Account | `GET /me`, `PUT /me/password` |
 | Lists | `POST /uploads/leads` (CSV), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
 | Leads | `GET /leads` (filters: status, score, source, channel), `GET /leads/{id}` (with brief, messages, history) |
 | Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA) |
@@ -423,6 +454,7 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
 | Admin | `GET /admin/clients`, `GET /admin/costs` (platform admin only) |
 | Webhooks | `POST /webhooks/heyreach/{client_id}`, `POST /webhooks/instantly/{client_id}` (secret header, no JWT) |
+| Internal (not under `/api/v1`) | `POST /internal/auth/password`, `POST /internal/auth/google` (Next.js server only, `INTERNAL_API_KEY`; §11.1) |
 
 The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/lib/api/`). Regenerate it whenever API schemas change.
 
@@ -460,7 +492,7 @@ DATABASE_URL, REDIS_URL
 OPENAI_API_KEY
 MODEL_RESEARCH, MODEL_WRITING, MODEL_QA, MODEL_CLASSIFIER, MODEL_ONBOARDING
 KMS_KEY_ID (or ENCRYPTION_KEY for local dev only)
-AUTH_JWKS_URL, AUTH_AUDIENCE
+AUTH_JWKS_URL or AUTH_PUBLIC_KEY_PATH, AUTH_AUDIENCE, INTERNAL_API_KEY
 S3_BUCKET, S3_ENDPOINT
 SENTRY_DSN, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
 EMAIL_STAGGER_DAYS=2
@@ -469,7 +501,13 @@ RESEARCH_CACHE_TTL_DAYS=7
 RECONTACT_COOLDOWN_DAYS=90
 CLASSIFIER_REVIEW_THRESHOLD=0.6
 PUSH_BATCH_SIZE=100
+APOLLO_USD_PER_CREDIT, VERIFIER_USD_PER_CHECK      # plan prices → cost_records
+TRUST_SOURCE_VERIFIED_EMAILS=true
+SOURCING_MAX_PER_RUN=500
+VALIDATION_BATCH_SIZE=50
 ```
+
+The web app (`apps/web/.env.local`) needs `API_URL`, `INTERNAL_API_KEY`, `AUTH_SECRET`, `AUTH_API_PRIVATE_KEY_PATH` (or `AUTH_API_PRIVATE_KEY`), `AUTH_API_AUDIENCE`, and optionally `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`.
 
 Per-client settings (mode, score threshold, budgets, quotas) live in the database, not in environment variables.
 
@@ -524,8 +562,8 @@ Build in this order; each milestone ends with passing tests.
 | --- | --- |
 | ONB-01, ONB-03–07 | `api/onboarding.py`, `api/integrations.py`, `services/clients.py`, `apps/web/app/onboarding/` |
 | ONB-02 | `agents/onboarding/` |
-| SRC-01–03, SRC-05 | `providers/sources/`, `tasks/sourcing.py` |
-| VAL-01–05 | `services/validation.py`, `services/scoring.py`, `providers/verification/` |
+| SRC-01–03, SRC-05 | `providers/sources/`, `services/sourcing.py`, `tasks/sourcing.py` |
+| VAL-01–05 | `services/validation.py`, `services/lead_intake.py`, `services/scoring.py`, `providers/verification/` |
 | RES-01–05 | `agents/research/`, `models/company_research_cache.py` |
 | WRT-01–05 | `agents/writing/` |
 | QA-01–04 | `agents/qa/`, `api/review.py` |
@@ -534,5 +572,5 @@ Build in this order; each milestone ends with passing tests.
 | CLS-01–03 | `agents/classifier/`, `services/reply_routing.py` |
 | RPT-01–03 | `api/reports.py`, `apps/web/app/dashboard/` |
 | ADM-01–03 | `api/admin.py`, `services/costs.py` |
-| SEC-01–05 | `core/tenancy.py`, `core/crypto.py`, `core/audit.py` |
+| SEC-01–05 | `core/tenancy.py`, `core/crypto.py`, `core/audit.py`, `core/passwords.py`, `services/auth.py`, `api/internal_auth.py`, `apps/web/auth.ts`, `apps/web/app/api/backend/` |
 | CMP-01–09 | `services/suppression.py`, `services/validation.py`, `agents/research/prompts.py`, provider push checks |

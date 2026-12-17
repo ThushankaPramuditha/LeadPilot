@@ -3,13 +3,14 @@
 Call ``audit.record`` inside the service that makes the change, before its commit,
 so the change and its audit row commit together.
 
-Logins are recorded by the auth provider (Clerk / Auth.js), not here: the API only
-sees already-issued tokens.
+Sign-ins are recorded by ``services/auth.py``, which makes the sign-in decision
+for Auth.js (ARCHITECTURE.md §11.1).
 
 Actions in use (keep names stable; reports filter on them):
     client.profile_updated, client.mode_changed, integration.saved,
     campaign_mappings.updated, user.role_changed, leads.imported,
-    suppressions.imported, sourcing.run
+    suppressions.imported, sourcing.run, auth.login, auth.login_failed,
+    auth.password_changed
 """
 
 from typing import Any

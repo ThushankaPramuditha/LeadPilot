@@ -5,6 +5,7 @@ from uuid import UUID
 from app.services.sourcing import run_sourcing
 from app.services.validation import validate_leads
 from app.tasks import run
+from app.tasks.research import research_lead
 from app.worker import celery_app
 
 
@@ -17,6 +18,8 @@ def source_client(client_id: str) -> dict[str, object]:
             validated = await validate_leads(
                 UUID(client_id), sourced.created_ids, limit=len(sourced.created_ids)
             )
+        for lead_id in validated.qualified_ids if validated else []:
+            research_lead.delay(client_id, str(lead_id))
         return {
             "created": sourced.created,
             "skipped": sourced.skipped,

@@ -1208,6 +1208,38 @@
         "title": "ClientProfileUpdate",
         "description": "PUT /client/profile: the whole editable profile."
       },
+      "DoNotContactFlag": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "left_company",
+              "competitor",
+              "existing_customer",
+              "sensitive_situation",
+              "not_a_business_contact"
+            ],
+            "title": "Reason"
+          },
+          "evidence": {
+            "type": "string",
+            "title": "Evidence",
+            "description": "What in the notes shows this"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "Supporting URL from the notes, or ''"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "evidence",
+          "source_url"
+        ],
+        "title": "DoNotContactFlag"
+      },
       "DraftRequest": {
         "properties": {
           "website_url": {
@@ -1683,6 +1715,16 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "research": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2097,6 +2139,192 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "PersonContext": {
+        "properties": {
+          "role_focus": {
+            "type": "string",
+            "title": "Role Focus",
+            "description": "What this person is likely responsible for at work"
+          },
+          "public_activity": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Public Activity",
+            "description": "Professional public activity only: talks, posts, articles, interviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role_focus",
+          "public_activity"
+        ],
+        "title": "PersonContext"
+      },
+      "PersonalizationHook": {
+        "properties": {
+          "hook": {
+            "type": "string",
+            "title": "Hook",
+            "description": "A specific, verifiable detail an opening line could use"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "URL from the notes that supports this hook"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hook",
+          "source_url",
+          "confidence"
+        ],
+        "title": "PersonalizationHook"
+      },
+      "RecentEvent": {
+        "properties": {
+          "fact": {
+            "type": "string",
+            "title": "Fact",
+            "description": "One sentence, from the research notes"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date",
+            "description": "As specific as the source says (YYYY-MM-DD, YYYY-MM) or ''"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url",
+            "description": "URL from the notes that supports this fact"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fact",
+          "date",
+          "source_url"
+        ],
+        "title": "RecentEvent"
+      },
+      "ResearchBrief": {
+        "properties": {
+          "company_summary": {
+            "type": "string",
+            "title": "Company Summary"
+          },
+          "what_they_sell": {
+            "type": "string",
+            "title": "What They Sell"
+          },
+          "recent_events": {
+            "items": {
+              "$ref": "#/components/schemas/RecentEvent"
+            },
+            "type": "array",
+            "title": "Recent Events"
+          },
+          "hiring_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hiring Signals"
+          },
+          "tech_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tech Signals"
+          },
+          "person_context": {
+            "$ref": "#/components/schemas/PersonContext"
+          },
+          "likely_pain_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Likely Pain Points"
+          },
+          "personalization_hooks": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalizationHook"
+            },
+            "type": "array",
+            "title": "Personalization Hooks"
+          },
+          "icp_fit_score": {
+            "type": "integer",
+            "title": "Icp Fit Score",
+            "description": "0-100: how well this lead fits the client's ICP"
+          },
+          "icp_fit_reason": {
+            "type": "string",
+            "title": "Icp Fit Reason"
+          },
+          "do_not_contact_flags": {
+            "items": {
+              "$ref": "#/components/schemas/DoNotContactFlag"
+            },
+            "type": "array",
+            "title": "Do Not Contact Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "company_summary",
+          "what_they_sell",
+          "recent_events",
+          "hiring_signals",
+          "tech_signals",
+          "person_context",
+          "likely_pain_points",
+          "personalization_hooks",
+          "icp_fit_score",
+          "icp_fit_reason",
+          "do_not_contact_flags"
+        ],
+        "title": "ResearchBrief"
+      },
+      "ResearchOut": {
+        "properties": {
+          "brief": {
+            "$ref": "#/components/schemas/ResearchBrief"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceOut"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "brief",
+          "sources",
+          "created_at"
+        ],
+        "title": "ResearchOut"
       },
       "RowErrorOut": {
         "properties": {

@@ -1,9 +1,10 @@
 """Beat jobs (§10.4).
 
-run_sourcing, validate_new_leads, push_due_email_leads, close_finished_sequences,
-retry_failed_pushes, process_stale_webhook_events.
+run_sourcing, validate_new_leads, research_qualified_leads, push_due_email_leads,
+close_finished_sequences, retry_failed_pushes, process_stale_webhook_events.
 """
 
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy import distinct, select
@@ -13,7 +14,9 @@ from app.models.client import Client
 from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
+from app.services.research import leads_awaiting_research
 from app.tasks import run
+from app.tasks.research import research_lead
 from app.tasks.sourcing import source_client
 from app.tasks.validation import validate_client
 from app.worker import celery_app
@@ -57,3 +60,22 @@ def validate_new_leads() -> int:
     for client_id in ids:
         validate_client.delay(str(client_id))
     return len(ids)
+
+
+async def clients_with_qualified_leads() -> list[UUID]:
+    async with system_session() as db:
+        rows = await db.scalars(
+            select(distinct(Lead.client_id)).where(Lead.status == LeadStatus.QUALIFIED)
+        )
+        return list(rows)
+
+
+@celery_app.task(name="app.tasks.scheduled.research_qualified_leads")
+def research_qualified_leads() -> int:
+    """Safety net: qualified leads whose research failed or was never queued."""
+    queued = 0
+    for client_id in run(clients_with_qualified_leads()):
+        for lead_id in run(leads_awaiting_research(client_id, idle_for=timedelta(minutes=30))):
+            research_lead.delay(str(client_id), str(lead_id))
+            queued += 1
+    return queued

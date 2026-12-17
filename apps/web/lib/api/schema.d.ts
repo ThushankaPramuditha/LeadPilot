@@ -453,6 +453,24 @@ export interface components {
              */
             daily_lead_quota: number;
         };
+        /** DoNotContactFlag */
+        DoNotContactFlag: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "left_company" | "competitor" | "existing_customer" | "sensitive_situation" | "not_a_business_contact";
+            /**
+             * Evidence
+             * @description What in the notes shows this
+             */
+            evidence: string;
+            /**
+             * Source Url
+             * @description Supporting URL from the notes, or ''
+             */
+            source_url: string;
+        };
         /** DraftRequest */
         DraftRequest: {
             /**
@@ -621,6 +639,7 @@ export interface components {
             last_contacted_at: string | null;
             /** History */
             history: components["schemas"]["LeadHistoryOut"][];
+            research?: components["schemas"]["ResearchOut"] | null;
         };
         /** LeadHistoryOut */
         LeadHistoryOut: {
@@ -767,6 +786,93 @@ export interface components {
             current_password?: string | null;
             /** New Password */
             new_password: string;
+        };
+        /** PersonContext */
+        PersonContext: {
+            /**
+             * Role Focus
+             * @description What this person is likely responsible for at work
+             */
+            role_focus: string;
+            /**
+             * Public Activity
+             * @description Professional public activity only: talks, posts, articles, interviews
+             */
+            public_activity: string[];
+        };
+        /** PersonalizationHook */
+        PersonalizationHook: {
+            /**
+             * Hook
+             * @description A specific, verifiable detail an opening line could use
+             */
+            hook: string;
+            /**
+             * Source Url
+             * @description URL from the notes that supports this hook
+             */
+            source_url: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
+        };
+        /** RecentEvent */
+        RecentEvent: {
+            /**
+             * Fact
+             * @description One sentence, from the research notes
+             */
+            fact: string;
+            /**
+             * Date
+             * @description As specific as the source says (YYYY-MM-DD, YYYY-MM) or ''
+             */
+            date: string;
+            /**
+             * Source Url
+             * @description URL from the notes that supports this fact
+             */
+            source_url: string;
+        };
+        /** ResearchBrief */
+        ResearchBrief: {
+            /** Company Summary */
+            company_summary: string;
+            /** What They Sell */
+            what_they_sell: string;
+            /** Recent Events */
+            recent_events: components["schemas"]["RecentEvent"][];
+            /** Hiring Signals */
+            hiring_signals: string[];
+            /** Tech Signals */
+            tech_signals: string[];
+            person_context: components["schemas"]["PersonContext"];
+            /** Likely Pain Points */
+            likely_pain_points: string[];
+            /** Personalization Hooks */
+            personalization_hooks: components["schemas"]["PersonalizationHook"][];
+            /**
+             * Icp Fit Score
+             * @description 0-100: how well this lead fits the client's ICP
+             */
+            icp_fit_score: number;
+            /** Icp Fit Reason */
+            icp_fit_reason: string;
+            /** Do Not Contact Flags */
+            do_not_contact_flags: components["schemas"]["DoNotContactFlag"][];
+        };
+        /** ResearchOut */
+        ResearchOut: {
+            brief: components["schemas"]["ResearchBrief"];
+            /** Sources */
+            sources: components["schemas"]["SourceOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** RowErrorOut */
         RowErrorOut: {

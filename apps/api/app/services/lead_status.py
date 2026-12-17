@@ -5,6 +5,8 @@
 the caller owns the transaction.
 """
 
+from datetime import UTC, datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidTransition
@@ -48,6 +50,9 @@ async def transition(
         to_status=to,
         reason=reason,
         actor=actor,
+        # Wall-clock time, not the transaction's now(): two moves in one transaction
+        # (new -> verified -> qualified) must keep their order in the timeline.
+        created_at=datetime.now(UTC),
     )
     lead.status = to
     lead.status_reason = reason

@@ -27,6 +27,7 @@ from app.models import (
     Integration,
     Lead,
     LeadStatusHistory,
+    ResearchBriefRecord,
     SourceCursor,
     Suppression,
     User,
@@ -298,6 +299,20 @@ async def test_integrations_and_mappings_are_tenant_scoped(
     assert (await api.get("/api/v1/integrations/heyreach/campaigns", headers=h)).status_code == 404
     setup = (await api.get("/api/v1/client", headers=h)).json()["setup"]
     assert setup["integrations"] == {} and not setup["linkedin_mapped"]
+
+
+async def test_rls_hides_research_briefs(tenant_a: SeededTenant, tenant_b: SeededTenant) -> None:
+    async with system_session() as session:
+        lead = Lead(client_id=tenant_b.client.id, email="x@b.example", source=LeadSourceKind.CSV)
+        session.add(lead)
+        await session.flush()
+        session.add(ResearchBriefRecord(client_id=tenant_b.client.id, lead_id=lead.id, brief={}))
+        await session.commit()
+    async with tenant_session(_ctx(tenant_a)) as session:
+        assert (await session.scalars(select(ResearchBriefRecord))).all() == []
+        session.add(ResearchBriefRecord(client_id=tenant_b.client.id, lead_id=lead.id, brief={}))
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await session.commit()
 
 
 async def test_rls_hides_new_tables(

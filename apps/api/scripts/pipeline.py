@@ -3,12 +3,15 @@
     .venv/Scripts/python scripts/pipeline.py connect-dev-keys --client "Dev Company"
     .venv/Scripts/python scripts/pipeline.py source --client "Dev Company" [--limit 10]
     .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"
+    .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" [--limit 3]
 
 ``connect-dev-keys`` saves DEV_APOLLO_API_KEY and DEV_VERIFIER_API_KEY from .env as
 the client's integrations (each key is checked with the provider first).
 ``source`` spends Apollo credits: about one per new person. ``--limit`` sets the
 run's size (ignoring the daily quota); without it the remaining daily quota applies.
 New leads are then validated: one MillionVerifier credit per email still unverified.
+``research`` writes briefs for `qualified` leads (OpenAI with web search, roughly
+$0.05-0.15 per lead; company notes are reused for 7 days). ``--limit`` defaults to 3.
 """
 
 import argparse
@@ -28,6 +31,7 @@ from app.core.tenancy import TenantContext  # noqa: E402
 from app.models import Client  # noqa: E402
 from app.models.enums import IntegrationProvider  # noqa: E402
 from app.services import integrations  # noqa: E402
+from app.services.research import leads_awaiting_research, research_lead  # noqa: E402
 from app.services.sourcing import run_sourcing  # noqa: E402
 from app.services.validation import validate_leads  # noqa: E402
 
@@ -91,19 +95,33 @@ async def validate(name: str) -> None:
     await _validate(await _client_id(name))
 
 
+async def research(name: str, limit: int) -> None:
+    client_id = await _client_id(name)
+    lead_ids = await leads_awaiting_research(client_id, limit)
+    if not lead_ids:
+        sys.exit("No qualified leads waiting for research")
+    for lead_id in lead_ids:
+        result = await research_lead(client_id, lead_id)
+        print(f"{lead_id}: {result.outcome}" + (f" ({result.reason})" if result.reason else ""))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("connect-dev-keys", "source", "validate"):
+    for command in ("connect-dev-keys", "source", "validate", "research"):
         p = sub.add_parser(command)
         p.add_argument("--client", required=True, help="client name")
         if command == "source":
             p.add_argument("--limit", type=int, help="most new leads to pull this run")
+        if command == "research":
+            p.add_argument("--limit", type=int, default=3, help="most leads to research")
     args = parser.parse_args()
     if args.command == "connect-dev-keys":
         asyncio.run(connect_dev_keys(args.client))
     elif args.command == "source":
         asyncio.run(source(args.client, args.limit))
+    elif args.command == "research":
+        asyncio.run(research(args.client, args.limit))
     else:
         asyncio.run(validate(args.client))
 

@@ -5,6 +5,7 @@ import type { components } from "./schema";
 type Schemas = components["schemas"];
 export type Lead = Schemas["LeadOut"];
 export type LeadDetail = Schemas["LeadDetail"];
+export type Research = Schemas["ResearchOut"];
 export type LeadPage = Schemas["LeadPage"];
 export type LeadStatus = Schemas["LeadStatus"];
 export type LeadSource = Schemas["LeadSourceKind"];

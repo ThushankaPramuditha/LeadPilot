@@ -35,7 +35,7 @@ async def list_leads(
 
 @router.get("/{lead_id}", response_model=LeadDetail)
 async def get_lead(lead_id: UUID, ctx: Tenant, db: TenantDB) -> LeadDetail:
-    lead, history = await leads_service.get_lead(db, ctx, lead_id)
+    lead, history, brief = await leads_service.get_lead(db, ctx, lead_id)
     return LeadDetail.model_validate(
         {
             **LeadOut.model_validate(lead).model_dump(),
@@ -47,5 +47,10 @@ async def get_lead(lead_id: UUID, ctx: Tenant, db: TenantDB) -> LeadDetail:
             "rejected_reason": lead.rejected_reason,
             "last_contacted_at": lead.last_contacted_at,
             "history": [LeadHistoryOut.model_validate(h) for h in history],
+            "research": (
+                {"brief": brief.brief, "sources": brief.sources, "created_at": brief.created_at}
+                if brief
+                else None
+            ),
         }
     )

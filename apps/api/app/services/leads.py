@@ -12,6 +12,7 @@ from app.core.tenancy import TenantContext
 from app.models.enums import Channel, LeadSourceKind, LeadStatus
 from app.models.lead import Lead
 from app.models.lead_status_history import LeadStatusHistory
+from app.models.research_brief import ResearchBriefRecord
 
 
 @dataclass(frozen=True)
@@ -49,7 +50,7 @@ async def list_leads(
 
 async def get_lead(
     db: AsyncSession, ctx: TenantContext, lead_id: uuid.UUID
-) -> tuple[Lead, Sequence[LeadStatusHistory]]:
+) -> tuple[Lead, Sequence[LeadStatusHistory], ResearchBriefRecord | None]:
     lead = await db.scalar(select(Lead).where(Lead.id == lead_id, Lead.client_id == ctx.client_id))
     if lead is None:
         raise NotFound("Lead not found")
@@ -58,4 +59,9 @@ async def get_lead(
         .where(LeadStatusHistory.lead_id == lead.id, LeadStatusHistory.client_id == ctx.client_id)
         .order_by(LeadStatusHistory.created_at, LeadStatusHistory.id)
     )
-    return lead, history.all()
+    brief = await db.scalar(
+        select(ResearchBriefRecord).where(
+            ResearchBriefRecord.lead_id == lead.id, ResearchBriefRecord.client_id == ctx.client_id
+        )
+    )
+    return lead, history.all(), brief

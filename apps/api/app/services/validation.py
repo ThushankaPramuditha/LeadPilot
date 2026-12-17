@@ -92,6 +92,7 @@ class ValidationRun:
     client_id: UUID
     verified: int = 0
     qualified: int = 0
+    qualified_ids: list[UUID] = field(default_factory=list)
     rejected: int = 0
     deferred: int = 0  # left `new` for a later run
     checks: int = 0  # paid email checks made
@@ -229,6 +230,7 @@ async def _finish(
             actor,
         )
         run.qualified += 1
+        run.qualified_ids.append(lead.id)
     else:
         await transition(
             db,

@@ -56,11 +56,16 @@ cd apps/api
 .venv/Scripts/python scripts/pipeline.py connect-dev-keys --client "Dev Company"  # DEV_*_API_KEY from .env
 .venv/Scripts/python scripts/pipeline.py source --client "Dev Company" --limit 5   # spends ~5 Apollo credits
 .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"           # CSV uploads, deferred leads
+.venv/Scripts/python scripts/pipeline.py research --client "Dev Company" --limit 3 # briefs for qualified leads
 ```
 
 Apollo search is free; enrichment (email, LinkedIn URL) costs about one credit per new
 person, so people already stored are skipped first. Emails Apollo marks verified skip
 the paid MillionVerifier check (`TRUST_SOURCE_VERIFIED_EMAILS`).
+
+Qualified leads are then researched (OpenAI web search on the company and the person,
+then a structured brief, roughly $0.05-0.15 per lead). Company notes are cached per
+domain for 7 days and shared by all clients. The brief appears on the lead's page.
 
 ### With Docker
 

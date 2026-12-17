@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 
+import { ResearchBrief } from "@/components/ResearchBrief";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api, ApiError, type LeadDetail } from "@/lib/api/client";
 import { formatDate, fullName, STATUS_LABELS } from "@/lib/format";
@@ -94,6 +95,8 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           </ol>
         </section>
       </div>
+
+      {lead.research && <ResearchBrief research={lead.research} />}
     </main>
   );
 }

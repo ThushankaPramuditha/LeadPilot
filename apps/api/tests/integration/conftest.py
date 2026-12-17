@@ -74,7 +74,7 @@ async def database_url() -> AsyncIterator[str]:
 @pytest.fixture(autouse=True)
 async def clean_db(database_url: str) -> None:
     async with core_db.system_session() as session:
-        await session.execute(text("TRUNCATE clients CASCADE"))
+        await session.execute(text("TRUNCATE clients, company_research_cache CASCADE"))
         await session.commit()
 
 

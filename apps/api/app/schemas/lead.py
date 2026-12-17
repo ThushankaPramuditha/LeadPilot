@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.agents.research.schemas import ResearchBrief
 from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
 
 
@@ -45,6 +46,17 @@ class LeadHistoryOut(BaseModel):
     created_at: datetime
 
 
+class SourceOut(BaseModel):
+    url: str
+    title: str
+
+
+class ResearchOut(BaseModel):
+    brief: ResearchBrief
+    sources: list[SourceOut]
+    created_at: datetime
+
+
 class LeadDetail(LeadOut):
     seniority: str | None
     industry: str | None
@@ -54,4 +66,5 @@ class LeadDetail(LeadOut):
     rejected_reason: str | None
     last_contacted_at: datetime | None
     history: list[LeadHistoryOut]
-    # research brief and message sets are added in milestones 6-7
+    research: ResearchOut | None = None
+    # message sets are added in milestone 7

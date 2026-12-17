@@ -32,7 +32,7 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
           {email}
         </span>
         <form action={logout}>
-          <button type="submit" className="link-button">
+          <button type="submit" className="button secondary sign-out">
             Sign out
           </button>
         </form>

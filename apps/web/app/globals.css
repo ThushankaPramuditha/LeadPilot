@@ -113,9 +113,12 @@ textarea { padding: 0.4rem 0.5rem; border: 1px solid var(--border); border-radiu
 .narrow-form { max-width: 360px; }
 .wide-button { width: 100%; padding: 0.55rem; }
 .divider { text-align: center; color: var(--muted); font-size: 0.8rem; }
-.nav { display: flex; flex-direction: column; }
+/* The sidebar stays in view on long pages, so Sign out is always reachable. */
+.nav { display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .nav-user { margin-top: auto; padding: 1rem 0.5rem 0; display: flex; flex-direction: column; gap: 0.25rem; overflow: hidden; }
 .nav-user span { overflow: hidden; text-overflow: ellipsis; }
+.nav-user { border-top: 1px solid var(--border); padding-top: 0.75rem; gap: 0.5rem; }
+.sign-out { width: 100%; }
 .link-button { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 0.85rem; text-align: left; }
 
 .research { margin-top: 1rem; display: flex; flex-direction: column; gap: 0.6rem; }

@@ -14,64 +14,16 @@ from app.core.db import system_session
 from app.models import AuditLog, Client, Integration, Lead, Reply, Suppression
 from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
 from app.orchestrator.stop import process_webhook_event
-from app.providers import factory
 from app.providers.factory import encrypt_api_key
 from app.providers.http import ProviderUnavailable
 from app.services import alerts
 from app.services.alerts import alert_interested
 from app.services.replies import classify, pending_replies, replies_for_event
 from tests.fakes.llm import FakeOpenAI, error_body, structured_response
-from tests.integration.conftest import FakeProviders, SeededTenant
+from tests.integration.conftest import FakeMailer, FakeProviders, FakeSlack, SeededTenant
 from tests.integration.test_webhooks import payload, post, sent_lead
 
 HOOK = "https://hooks.slack.com/services/T000/B000/XXXX"
-
-
-class FakeMailer:
-    def __init__(self, *, configured: bool = True, error: Exception | None = None) -> None:
-        self._configured = configured
-        self.error = error
-        self.sent: list[tuple[list[str], str, str]] = []
-
-    def configured(self) -> bool:
-        return self._configured
-
-    async def send(self, to: list[str], subject: str, body: str) -> None:
-        if self.error:
-            raise self.error
-        self.sent.append((to, subject, body))
-
-
-class FakeSlack:
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-        self.error: Exception | None = None
-
-    async def send(self, text: str) -> None:
-        if self.error:
-            raise self.error
-        self.sent.append(text)
-
-
-@pytest.fixture
-def mailer(monkeypatch: pytest.MonkeyPatch) -> FakeMailer:
-    fake = FakeMailer()
-    monkeypatch.setattr(alerts, "SmtpMailer", lambda: fake)
-    return fake
-
-
-@pytest.fixture
-def slack(monkeypatch: pytest.MonkeyPatch) -> FakeSlack:
-    fake = FakeSlack()
-    monkeypatch.setitem(factory.BUILDERS, IntegrationProvider.SLACK, lambda url: fake)
-    return fake
-
-
-@pytest.fixture
-def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[UUID, UUID]]:
-    calls: list[tuple[UUID, UUID]] = []
-    monkeypatch.setattr("app.api.webhooks.common.enqueue", lambda c, e: calls.append((c, e)))
-    return calls
 
 
 @pytest.fixture

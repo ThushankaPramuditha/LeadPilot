@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     s3_bucket: str = ""
     s3_endpoint: str = ""
     sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.0  # performance tracing off by default
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
 
@@ -57,6 +58,12 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_starttls: bool = True
     push_batch_size: int = 100
+    # A sent channel counts as finished this many days after the push (sequence length
+    # plus a buffer) when the tool sends no completion event (close_finished_sequences).
+    linkedin_sequence_days: int = 30
+    email_sequence_days: int = 21
+    # Spend share of the monthly budget that triggers the early-warning alert.
+    budget_warning_share: float = 0.8
 
     # Sourcing and validation (milestone 5). Prices turn provider usage into cost_records;
     # set them to your plans' rates (quantities are recorded either way).

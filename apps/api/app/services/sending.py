@@ -44,6 +44,7 @@ PROVIDER_LABEL = {
     IntegrationProvider.INSTANTLY: "Instantly",
 }
 SENDABLE = (LeadStatus.APPROVED, LeadStatus.IN_SEQUENCE)
+MAX_PUSH_ATTEMPTS = 5  # then the set stops being pushed (ORC-06)
 
 
 def pushed_column(channel: Channel) -> Any:

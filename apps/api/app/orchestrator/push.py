@@ -37,6 +37,7 @@ from app.providers.base import OutboundLead, PushResult
 from app.providers.http import ProviderAuthError, ProviderError
 from app.services.sending import (
     CHANNEL_PROVIDER,
+    MAX_PUSH_ATTEMPTS,
     PROVIDER_LABEL,
     ChannelSetup,
     channel_setups,
@@ -51,7 +52,6 @@ log = logging.getLogger(__name__)
 
 ACTOR = "system:orchestrator"
 CLAIM = timedelta(minutes=15)
-MAX_PUSH_ATTEMPTS = 5
 MAX_BATCHES = 50  # per channel per run; the next run continues
 
 

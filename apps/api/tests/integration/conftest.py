@@ -9,6 +9,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from uuid import UUID
 
 import pytest
 from alembic import command
@@ -174,3 +175,59 @@ def providers(monkeypatch: pytest.MonkeyPatch) -> FakeProviders:
         lambda k: FakeVerifier(k, fakes.verifier),
     )
     return fakes
+
+
+# ---------------------------------------------------------------- alerts, webhook queue
+
+
+class FakeMailer:
+    """Stands in for ``SmtpMailer``; ``sent`` keeps (to, subject, body)."""
+
+    def __init__(self, *, configured: bool = True, error: Exception | None = None) -> None:
+        self._configured = configured
+        self.error = error
+        self.sent: list[tuple[list[str], str, str]] = []
+
+    def configured(self) -> bool:
+        return self._configured
+
+    async def send(self, to: list[str], subject: str, body: str) -> None:
+        if self.error:
+            raise self.error
+        self.sent.append((to, subject, body))
+
+
+class FakeSlack:
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.error: Exception | None = None
+
+    async def send(self, text: str) -> None:
+        if self.error:
+            raise self.error
+        self.sent.append(text)
+
+
+@pytest.fixture
+def mailer(monkeypatch: pytest.MonkeyPatch) -> FakeMailer:
+    fake = FakeMailer()
+    monkeypatch.setattr("app.services.alerts.SmtpMailer", lambda: fake)
+    monkeypatch.setattr("app.services.budget.SmtpMailer", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def slack(monkeypatch: pytest.MonkeyPatch) -> FakeSlack:
+    from app.providers import factory
+
+    fake = FakeSlack()
+    monkeypatch.setitem(factory.BUILDERS, IntegrationProvider.SLACK, lambda url: fake)
+    return fake
+
+
+@pytest.fixture
+def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[UUID, UUID]]:
+    """Webhook events the endpoint would queue; tests process them directly."""
+    calls: list[tuple[UUID, UUID]] = []
+    monkeypatch.setattr("app.api.webhooks.common.enqueue", lambda c, e: calls.append((c, e)))
+    return calls

@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core import audit
@@ -51,7 +52,7 @@ class AlertContent:
     slack: str
 
 
-def _slack_escape(text: str) -> str:
+def slack_escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -68,10 +69,68 @@ def content(lead: Lead, reply: Reply) -> AlertContent:
         f"Open the lead: {link}\n"
     )
     slack = (
-        f":tada: *{_slack_escape(who)}* replied on {channel} and is interested.\n"
-        f">{_slack_escape(summary)}\n<{link}|Open the lead>"
+        f":tada: *{slack_escape(who)}* replied on {channel} and is interested.\n"
+        f">{slack_escape(summary)}\n<{link}|Open the lead>"
     )
     return AlertContent(f"Interested reply: {name}", body, slack)
+
+
+@dataclass(frozen=True)
+class Recipients:
+    admins: list[str]
+    slack: Integration | None
+
+
+async def recipients(db: AsyncSession, client_id: UUID) -> Recipients:
+    """The client's admins' emails and its active Slack integration."""
+    admins = list(
+        await db.scalars(
+            select(User.email).where(
+                User.client_id == client_id, User.role == UserRole.CLIENT_ADMIN
+            )
+        )
+    )
+    slack = await db.scalar(
+        select(Integration).where(
+            Integration.client_id == client_id,
+            Integration.provider == IntegrationProvider.SLACK,
+            Integration.status == IntegrationStatus.ACTIVE,
+        )
+    )
+    return Recipients(admins, slack)
+
+
+async def send(
+    client_id: UUID, to: Recipients, message: AlertContent, mailer: SmtpMailer
+) -> tuple[list[str], list[str]]:
+    """Email the admins and post to Slack, outside any transaction: (sent, failed).
+
+    A Slack URL Slack rejects marks the integration ``invalid``.
+    """
+    sent: list[str] = []
+    failed: list[str] = []
+    if to.admins and mailer.configured():
+        try:
+            await mailer.send(to.admins, message.subject, message.body)
+            sent.append("email")
+        except ProviderError as exc:
+            log.warning("alert email failed client=%s: %s", client_id, exc)
+            failed.append("email")
+    if to.slack is not None:
+        try:
+            await factory.slack_for(to.slack).send(message.slack)
+            sent.append("slack")
+        except ProviderAuthError:
+            failed.append("slack")
+            async with client_session(client_id) as db:
+                row = await db.get(Integration, to.slack.id)
+                if row is not None:
+                    row.status = IntegrationStatus.INVALID
+                    await db.commit()
+        except ProviderError as exc:
+            log.warning("alert slack failed client=%s: %s", client_id, exc)
+            failed.append("slack")
+    return sent, failed
 
 
 async def alert_interested(
@@ -95,48 +154,14 @@ async def alert_interested(
             return AlertRun(reply_id, "skipped")
         lead = await db.get(Lead, reply.lead_id)
         assert lead is not None
-        admins = list(
-            await db.scalars(
-                select(User.email).where(
-                    User.client_id == client_id, User.role == UserRole.CLIENT_ADMIN
-                )
-            )
-        )
-        slack = await db.scalar(
-            select(Integration).where(
-                Integration.client_id == client_id,
-                Integration.provider == IntegrationProvider.SLACK,
-                Integration.status == IntegrationStatus.ACTIVE,
-            )
-        )
+        to = await recipients(db, client_id)
         message = content(lead, reply)
         reply.alerted_at = now
         await db.commit()
 
     # 2. send, outside any transaction
-    run = AlertRun(reply_id, "sent")
-    if admins and mailer.configured():
-        try:
-            await mailer.send(admins, message.subject, message.body)
-            run.sent.append("email")
-        except ProviderError as exc:
-            log.warning("alert email failed client=%s: %s", client_id, exc)
-            run.failed.append("email")
-    if slack is not None:
-        try:
-            await factory.slack_for(slack).send(message.slack)
-            run.sent.append("slack")
-        except ProviderAuthError:
-            run.failed.append("slack")
-            async with client_session(client_id) as db:
-                row = await db.get(Integration, slack.id)
-                if row is not None:
-                    row.status = IntegrationStatus.INVALID
-                    await db.commit()
-        except ProviderError as exc:
-            log.warning("alert slack failed client=%s: %s", client_id, exc)
-            run.failed.append("slack")
-
+    sent, failed = await send(client_id, to, message, mailer)
+    run = AlertRun(reply_id, "sent", sent, failed)
     if not run.sent:
         run.outcome = "failed" if run.failed else "no_channel"
     if run.outcome == "no_channel":

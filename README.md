@@ -118,6 +118,49 @@ link built from `WEB_APP_URL`, never the reply text. The dashboard shows this mo
 numbers, spend against the budget and what is waiting; the Replies page has the
 interested report and its CSV.
 
+### Running it (budgets, closing, monitoring)
+
+- **Budgets**: every paid step checks the client's monthly budget first and stops at
+  the cap. `check_budgets` (hourly) alerts the client's admins, by the same email and
+  Slack channels, once at `BUDGET_WARNING_SHARE` (80%) and once when the budget is
+  reached, per calendar month (UTC).
+- **Finished sequences**: `close_finished_sequences` (hourly) closes `in_sequence`
+  leads with no reply once every channel they were sent on has finished: a matching
+  `campaign_completed` webhook, or `LINKEDIN_SEQUENCE_DAYS` / `EMAIL_SEQUENCE_DAYS`
+  after the push. Set these to your sequences' length plus a few days. A lead with a
+  channel still waiting to be sent stays open.
+- **Health**: `GET /health` (the process answers) and `GET /health/ready` (database and
+  Redis; 503 otherwise) for the load balancer or uptime checks.
+- **Errors**: set `SENTRY_DSN` to send errors from the API and the worker to Sentry. No
+  request bodies, headers, query strings, prompts, SQL values or local variables are
+  sent. `ALERT ...` log lines (a push or webhook gave up) arrive as Sentry events.
+- **Platform admin**: `GET /api/v1/admin/clients` lists every client with its problems
+  (rejected keys, pushes or webhook events that gave up, budget reached) and what is
+  waiting; `GET /api/v1/admin/costs?month=YYYY-MM` gives spend per client and kind.
+  Only `platform_admin` users can call them (`scripts/users.py` sets roles).
+
+### Pilot run (sandbox campaigns)
+
+`tests/integration/test_end_to_end.py` runs one lead through every step with fake
+providers. Before a pilot client goes live, repeat it for real against **test
+campaigns** (not their live ones), with 2–3 leads whose addresses you control:
+
+1. Create a sandbox client, set its profile, a low `monthly_budget_usd` (e.g. 10) and
+   copilot mode. Connect Apollo, MillionVerifier, HeyReach, Instantly and Slack.
+2. Map a HeyReach and an Instantly **test** campaign that use the `li_*` / `email_*`
+   variables (§10.1 of ARCHITECTURE.md), and set both tools' webhooks as shown in
+   Onboarding. `PUBLIC_API_URL` must be reachable from the internet (e.g. a tunnel).
+3. Import the test leads by CSV (`/leads` → Upload), then run each step and check it:
+   `pipeline.py validate --client "<name>"`, then
+   `pipeline.py research|write --client "<name>" --lead <id>`; approve in Review;
+   `pipeline.py push --client "<name>"`; confirm the leads appear in both campaigns.
+4. Reply from a test inbox: the reply should appear under Replies, the LinkedIn step
+   should stop in HeyReach within 5 minutes, and an interested reply should alert.
+5. Save the real webhook payloads (reply, bounce, unsubscribe, connection accepted,
+   campaign completed) into `apps/api/tests/fixtures/` in place of the documented
+   samples, and confirm the open points in ARCHITECTURE.md §9 (HeyReach payloads and
+   DRAFT campaigns, Instantly lead removal keeps the thread).
+
 ### With Docker
 
 ```bash

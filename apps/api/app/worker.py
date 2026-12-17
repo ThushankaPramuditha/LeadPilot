@@ -4,8 +4,10 @@ from celery import Celery
 
 from app.config import get_settings
 from app.core.logging import configure_logging
+from app.core.monitoring import init_sentry
 
 configure_logging()
+init_sentry("worker")
 
 settings = get_settings()
 
@@ -38,6 +40,8 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.scheduled.classify_pending_replies",
         "schedule": 10 * 60,
     },
+    # Alerts at 80% / 100% of the monthly budget (NFR-07).
+    "check_budgets": {"task": "app.tasks.scheduled.check_budgets", "schedule": 3600},
 }
 
 app = celery_app  # `celery -A app.worker` looks for `app` / `celery`

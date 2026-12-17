@@ -479,6 +479,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clients
+         * @description Every client with its pipeline health: failing pushes and webhooks, rejected keys,
+         *     spend against budget, replies waiting.
+         */
+        get: operations["clients_api_v1_admin_clients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Costs
+         * @description Spend per client and kind for a month (``YYYY-MM``, default this month, UTC).
+         */
+        get: operations["costs_api_v1_admin_costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/heyreach/{client_id}": {
         parameters: {
             query?: never;
@@ -520,8 +561,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description Liveness: the process answers.
+         */
         get: operations["health_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready
+         * @description Readiness: the database and Redis answer. 503 otherwise.
+         */
+        get: operations["ready_health_ready_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -648,6 +712,67 @@ export interface components {
              */
             summary: string;
         };
+        /** ClientCostsOut */
+        ClientCostsOut: {
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Name */
+            name: string;
+            /** By Kind */
+            by_kind: {
+                [key: string]: string;
+            };
+            /** Total */
+            total: string;
+        };
+        /** ClientHealthOut */
+        ClientHealthOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Mode */
+            mode: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Budget */
+            budget: string | null;
+            /** Spend Month */
+            spend_month: string;
+            /** Leads */
+            leads: {
+                [key: string]: number;
+            };
+            /** Integrations */
+            integrations: {
+                [key: string]: string;
+            };
+            /** Pushes Given Up */
+            pushes_given_up: number;
+            /** Pushes Retrying */
+            pushes_retrying: number;
+            /** Webhook Events Failed */
+            webhook_events_failed: number;
+            /** Webhook Events Pending */
+            webhook_events_pending: number;
+            /** Last Webhook At */
+            last_webhook_at: string | null;
+            /** Replies To Review */
+            replies_to_review: number;
+            /** Replies Unclassified */
+            replies_unclassified: number;
+            /** Problems */
+            problems: string[];
+        };
         /**
          * ClientMode
          * @enum {string}
@@ -715,6 +840,15 @@ export interface components {
              * @default 0
              */
             daily_lead_quota: number;
+        };
+        /** CostsOut */
+        CostsOut: {
+            /** Month */
+            month: string;
+            /** Clients */
+            clients: components["schemas"]["ClientCostsOut"][];
+            /** Total */
+            total: string;
         };
         /** DashboardSummary */
         DashboardSummary: {
@@ -2318,6 +2452,57 @@ export interface operations {
             };
         };
     };
+    clients_api_v1_admin_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientHealthOut"][];
+                };
+            };
+        };
+    };
+    costs_api_v1_admin_costs_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     heyreach_webhook_webhooks_heyreach__client_id__post: {
         parameters: {
             query?: never;
@@ -2398,6 +2583,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    ready_health_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

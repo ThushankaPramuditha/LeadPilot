@@ -1,7 +1,8 @@
 """Beat jobs (§10.4).
 
 run_sourcing, validate_new_leads, research_qualified_leads, push_due_leads,
-close_finished_sequences, process_stale_webhook_events, classify_pending_replies.
+close_finished_sequences, process_stale_webhook_events, classify_pending_replies,
+check_budgets.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -16,7 +17,9 @@ from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
 from app.models.webhook_event import WebhookEvent
+from app.orchestrator.close import clients_in_sequence, close_finished
 from app.orchestrator.stop import MAX_EVENT_ATTEMPTS
+from app.services.budget import check_budget, clients_with_budgets
 from app.services.messages import leads_awaiting_messages
 from app.services.replies import pending_replies
 from app.services.research import leads_awaiting_research
@@ -158,3 +161,22 @@ def classify_pending_replies() -> int:
     for client_id, reply_id in to_alert:
         send_alert.delay(str(client_id), str(reply_id))
     return len(to_classify) + len(to_alert)
+
+
+@celery_app.task(name="app.tasks.scheduled.close_finished_sequences")
+def close_finished_sequences() -> int:
+    """Close `in_sequence` leads whose sequences ended with no reply (ORC-05)."""
+    closed = 0
+    for client_id in run(clients_in_sequence()):
+        closed += run(close_finished(client_id)).closed
+    return closed
+
+
+@celery_app.task(name="app.tasks.scheduled.check_budgets")
+def check_budgets() -> int:
+    """Alert client admins at 80% and 100% of the monthly budget (NFR-07)."""
+    alerted = 0
+    for client_id in run(clients_with_budgets()):
+        if run(check_budget(client_id)).outcome in ("sent", "no_channel"):
+            alerted += 1
+    return alerted

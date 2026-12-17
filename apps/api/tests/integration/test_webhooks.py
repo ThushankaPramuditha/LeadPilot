@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
@@ -35,13 +34,6 @@ SECRET = "whsec-test-a"
 def payload(name: str, **changes: Any) -> dict[str, Any]:
     data: dict[str, Any] = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
     return {**data, **changes}
-
-
-@pytest.fixture
-def queued(monkeypatch: pytest.MonkeyPatch) -> list[tuple[UUID, UUID]]:
-    calls: list[tuple[UUID, UUID]] = []
-    monkeypatch.setattr("app.api.webhooks.common.enqueue", lambda c, e: calls.append((c, e)))
-    return calls
 
 
 async def with_secrets(t: SeededTenant, secret: str = SECRET) -> None:

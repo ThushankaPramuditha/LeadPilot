@@ -1389,6 +1389,93 @@
         ]
       }
     },
+    "/api/v1/admin/clients": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Clients",
+        "description": "Every client with its pipeline health: failing pushes and webhooks, rejected keys,\nspend against budget, replies waiting.",
+        "operationId": "clients_api_v1_admin_clients_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClientHealthOut"
+                  },
+                  "type": "array",
+                  "title": "Response Clients Api V1 Admin Clients Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/costs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Costs",
+        "description": "Spend per client and kind for a month (``YYYY-MM``, default this month, UTC).",
+        "operationId": "costs_api_v1_admin_costs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webhooks/heyreach/{client_id}": {
       "post": {
         "tags": [
@@ -1478,6 +1565,7 @@
     "/health": {
       "get": {
         "summary": "Health",
+        "description": "Liveness: the process answers.",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -1491,6 +1579,23 @@
                   "type": "object",
                   "title": "Response Health Health Get"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "summary": "Ready",
+        "description": "Readiness: the database and Redis answer. 503 otherwise.",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -1798,6 +1903,152 @@
         ],
         "title": "ClassifyIn"
       },
+      "ClientCostsOut": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Client Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "By Kind"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "name",
+          "by_kind",
+          "total"
+        ],
+        "title": "ClientCostsOut"
+      },
+      "ClientHealthOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "spend_month": {
+            "type": "string",
+            "title": "Spend Month"
+          },
+          "leads": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Leads"
+          },
+          "integrations": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Integrations"
+          },
+          "pushes_given_up": {
+            "type": "integer",
+            "title": "Pushes Given Up"
+          },
+          "pushes_retrying": {
+            "type": "integer",
+            "title": "Pushes Retrying"
+          },
+          "webhook_events_failed": {
+            "type": "integer",
+            "title": "Webhook Events Failed"
+          },
+          "webhook_events_pending": {
+            "type": "integer",
+            "title": "Webhook Events Pending"
+          },
+          "last_webhook_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Webhook At"
+          },
+          "replies_to_review": {
+            "type": "integer",
+            "title": "Replies To Review"
+          },
+          "replies_unclassified": {
+            "type": "integer",
+            "title": "Replies Unclassified"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "created_at",
+          "budget",
+          "spend_month",
+          "leads",
+          "integrations",
+          "pushes_given_up",
+          "pushes_retrying",
+          "webhook_events_failed",
+          "webhook_events_pending",
+          "last_webhook_at",
+          "replies_to_review",
+          "replies_unclassified",
+          "problems"
+        ],
+        "title": "ClientHealthOut"
+      },
       "ClientMode": {
         "type": "string",
         "enum": [
@@ -1971,6 +2222,32 @@
         ],
         "title": "ClientProfileUpdate",
         "description": "PUT /client/profile: the whole editable profile."
+      },
+      "CostsOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/ClientCostsOut"
+            },
+            "type": "array",
+            "title": "Clients"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "clients",
+          "total"
+        ],
+        "title": "CostsOut"
       },
       "DashboardSummary": {
         "properties": {

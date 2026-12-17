@@ -28,9 +28,10 @@ from app.models.enums import (
     LeadStatus,
     SuppressionReason,
 )
-from app.orchestrator.push import MAX_PUSH_ATTEMPTS, push_client
+from app.orchestrator.push import push_client
 from app.providers.factory import encrypt_api_key
 from app.providers.http import ProviderUnavailable
+from app.services.sending import MAX_PUSH_ATTEMPTS
 from app.tasks.scheduled import clients_with_unsent_leads
 from tests.fakes.messages import flat
 from tests.integration.conftest import FakeProviders, SeededTenant

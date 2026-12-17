@@ -26,6 +26,18 @@ class InvalidTransition(DomainError):
     status_code = 409
 
 
+class Unprocessable(DomainError):
+    """The request is well-formed but cannot be done (e.g. a key the provider rejects)."""
+
+    status_code = 422
+
+
+class UpstreamUnavailable(DomainError):
+    """An external service (OpenAI, a provider) failed or could not be reached."""
+
+    status_code = 502
+
+
 async def _domain_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)
     return JSONResponse({"detail": str(exc) or type(exc).__name__}, status_code=exc.status_code)

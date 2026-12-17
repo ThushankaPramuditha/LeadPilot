@@ -10,6 +10,17 @@ export type LeadStatus = Schemas["LeadStatus"];
 export type LeadSource = Schemas["LeadSourceKind"];
 export type Channel = Schemas["Channel"];
 export type UploadResult = Schemas["UploadResult"];
+export type ClientOverview = Schemas["ClientOverview"];
+export type ClientProfileUpdate = Schemas["ClientProfileUpdate"];
+export type ClientMode = Schemas["ClientMode"];
+export type IcpProfile = Schemas["IcpProfile"];
+export type DraftResponse = Schemas["DraftResponse"];
+export type IntegrationOut = Schemas["IntegrationOut"];
+export type IntegrationSaved = Schemas["IntegrationSaved"];
+export type IntegrationProvider = Schemas["IntegrationProvider"];
+export type Campaign = Schemas["CampaignOut"];
+export type CampaignMappingIn = Schemas["CampaignMappingIn"];
+export type CampaignMappings = Schemas["CampaignMappingsOut"];
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -25,6 +36,10 @@ export class ApiError extends Error {
 // Until the auth provider is wired up, use the dev token from scripts/dev_setup.py.
 function authToken(): string | undefined {
   return process.env.NEXT_PUBLIC_DEV_TOKEN || undefined;
+}
+
+function jsonBody(method: string, body: unknown): RequestInit {
+  return { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -72,4 +87,20 @@ export const api = {
     body.append("file", file);
     return request<UploadResult>("/uploads/leads", { method: "POST", body });
   },
+
+  // Onboarding and settings
+  getClient: () => request<ClientOverview>("/client"),
+  updateProfile: (profile: ClientProfileUpdate) =>
+    request<ClientOverview>("/client/profile", jsonBody("PUT", profile)),
+  setMode: (mode: ClientMode) => request<ClientOverview>("/client/mode", jsonBody("PUT", { mode })),
+  draftProfile: (website_url: string) =>
+    request<DraftResponse>("/onboarding/draft", jsonBody("POST", { website_url })),
+  listIntegrations: () => request<IntegrationOut[]>("/integrations"),
+  saveIntegration: (provider: IntegrationProvider, api_key: string) =>
+    request<IntegrationSaved>(`/integrations/${provider}`, jsonBody("PUT", { api_key })),
+  listCampaigns: (provider: IntegrationProvider) =>
+    request<Campaign[]>(`/integrations/${provider}/campaigns`),
+  getMappings: () => request<CampaignMappings>("/campaign-mappings"),
+  saveMappings: (mappings: CampaignMappingIn[]) =>
+    request<CampaignMappings>("/campaign-mappings", jsonBody("PUT", { mappings })),
 };

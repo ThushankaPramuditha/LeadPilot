@@ -12,12 +12,14 @@ from app.agents.llm import (
     LLMError,
     LLMIncomplete,
     LLMRefusal,
+    LLMUnavailable,
     MemoryCostTracker,
     Source,
     call_structured,
     call_web_research,
     get_client,
 )
+from app.agents.llm.retry import MAX_ATTEMPTS
 from app.config import get_settings
 from app.models.enums import CostKind
 from tests.fakes.llm import FakeOpenAI, error_body, load_response, structured_response
@@ -124,26 +126,34 @@ async def test_retries_rate_limit_then_succeeds() -> None:
 
 
 async def test_bad_request_is_not_retried() -> None:
-    import openai
-
     fake = FakeOpenAI().reply(error_body("bad schema", type_="invalid_request_error"), 400)
-    with pytest.raises(openai.BadRequestError):
+    with pytest.raises(LLMError, match="rejected the request") as info:
         await call_structured(
             "gpt-5-mini", "p", Fit, "icp_fit", costs=MemoryCostTracker(), client=fake.client
         )
+    assert not isinstance(info.value, LLMUnavailable)
     assert len(fake.requests) == 1
 
 
 async def test_exhausted_quota_is_not_retried() -> None:
-    import openai
-
     body = error_body("quota", code="insufficient_quota", type_="insufficient_quota")
     fake = FakeOpenAI().reply(body, 429, {"retry-after": "0"})
-    with pytest.raises(openai.RateLimitError):
+    with pytest.raises(LLMError, match="RateLimitError"):
         await call_structured(
             "gpt-5-mini", "p", Fit, "icp_fit", costs=MemoryCostTracker(), client=fake.client
         )
     assert len(fake.requests) == 1
+
+
+async def test_persistent_server_errors_raise_unavailable() -> None:
+    fake = FakeOpenAI()
+    for _ in range(MAX_ATTEMPTS):
+        fake.reply(error_body("down"), 503, {"retry-after": "0"})
+    with pytest.raises(LLMUnavailable):
+        await call_structured(
+            "gpt-5-mini", "p", Fit, "icp_fit", costs=MemoryCostTracker(), client=fake.client
+        )
+    assert fake.pending == 0
 
 
 # ---------------------------------------------------------------- call_web_research

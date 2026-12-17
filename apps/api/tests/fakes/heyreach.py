@@ -1,1 +1,32 @@
-"""Fake heyreach."""
+"""Fake HeyReach adapter (LinkedInSender)."""
+
+from app.providers.base import ExternalCampaign, OutboundLead, PushResult
+from app.providers.http import ProviderAuthError, ProviderUnavailable
+from tests.fakes.providers import FakeProviderState
+
+
+class FakeHeyReach:
+    name = "heyreach"
+
+    def __init__(self, api_key: str, state: FakeProviderState) -> None:
+        self.api_key = api_key
+        self.state = state
+
+    async def check_credentials(self) -> bool:
+        return self.state.check(self.api_key)
+
+    async def list_campaigns(self) -> list[ExternalCampaign]:
+        self.state.calls.append("list_campaigns")
+        if self.state.unavailable:
+            raise ProviderUnavailable(self.name, "fake outage")
+        if self.state.revoked or self.api_key not in self.state.valid_keys:
+            raise ProviderAuthError(self.name, "HTTP 401", 401)
+        return list(self.state.campaigns)
+
+    async def add_leads(
+        self, campaign_id: str, account_id: str | None, leads: list[OutboundLead]
+    ) -> PushResult:
+        raise NotImplementedError
+
+    async def stop_lead(self, campaign_id: str, linkedin_url: str) -> None:
+        raise NotImplementedError

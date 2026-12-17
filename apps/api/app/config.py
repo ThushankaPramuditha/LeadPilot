@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     app_env: str = "development"  # development | test | production
     cors_origins: list[str] = ["http://localhost:3000"]
+    # Public base URL of this API, used to show clients their webhook URLs.
+    public_api_url: str = "http://localhost:8000"
 
     database_url: str = "postgresql+asyncpg://leadpilot:leadpilot@localhost:5432/leadpilot"
     redis_url: str = "redis://localhost:6379/0"

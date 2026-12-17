@@ -21,8 +21,22 @@ class PushResult(BaseModel): ...
 
 
 class ExternalCampaign(BaseModel):
+    """A campaign in HeyReach or Instantly, as listed for campaign mapping."""
+
     id: str
     name: str
+    status: str | None = None  # provider's status, normalised to lowercase words
+    account_ids: list[str] = []  # HeyReach: LinkedIn sender accounts on the campaign
+
+
+class CredentialCheck(Protocol):
+    async def check_credentials(self) -> bool:
+        """True if the key works, False if the provider rejects it.
+
+        Raises ``ProviderUnavailable`` when the provider cannot be reached, and
+        ``ProviderError`` when it refuses for another reason (e.g. no paid plan).
+        """
+        ...
 
 
 class LeadSource(Protocol):
@@ -33,6 +47,10 @@ class LeadSource(Protocol):
 
 class EmailVerifier(Protocol):
     async def verify(self, emails: list[str]) -> dict[str, EmailStatus]: ...
+
+
+class CampaignSource(Protocol):
+    async def list_campaigns(self) -> list[ExternalCampaign]: ...
 
 
 class LinkedInSender(Protocol):  # HeyReach

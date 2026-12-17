@@ -21,7 +21,11 @@ from app.config import get_settings
 from app.core import db as core_db
 from app.core.auth import get_token_verifier
 from app.models import Client, User
-from app.models.enums import UserRole
+from app.models.enums import IntegrationProvider, UserRole
+from tests.fakes.heyreach import FakeHeyReach
+from tests.fakes.instantly import FakeInstantly
+from tests.fakes.lead_source import FakeApollo
+from tests.fakes.providers import FakeProviderState
 from tests.jwt_helpers import make_token, test_verifier
 
 API_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -129,3 +133,34 @@ async def tenant_a() -> SeededTenant:
 @pytest.fixture
 async def tenant_b() -> SeededTenant:
     return await seed_tenant("Globex")
+
+
+@dataclass
+class FakeProviders:
+    heyreach: FakeProviderState
+    instantly: FakeProviderState
+    apollo: FakeProviderState
+
+
+@pytest.fixture
+def providers(monkeypatch: pytest.MonkeyPatch) -> FakeProviders:
+    """Replace real adapters with fakes. Valid keys: hr-good-key, in-good-key, ap-good-key."""
+    from app.providers import factory
+
+    fakes = FakeProviders(
+        heyreach=FakeProviderState("heyreach", valid_keys={"hr-good-key"}),
+        instantly=FakeProviderState("instantly", valid_keys={"in-good-key"}),
+        apollo=FakeProviderState("apollo", valid_keys={"ap-good-key"}),
+    )
+    monkeypatch.setitem(
+        factory.BUILDERS, IntegrationProvider.HEYREACH, lambda k: FakeHeyReach(k, fakes.heyreach)
+    )
+    monkeypatch.setitem(
+        factory.BUILDERS,
+        IntegrationProvider.INSTANTLY,
+        lambda k: FakeInstantly(k, fakes.instantly),
+    )
+    monkeypatch.setitem(
+        factory.BUILDERS, IntegrationProvider.APOLLO, lambda k: FakeApollo(k, fakes.apollo)
+    )
+    return fakes

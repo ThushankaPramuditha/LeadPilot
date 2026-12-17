@@ -1,0 +1,119 @@
+"use client";
+
+import { useState } from "react";
+
+import {
+  api,
+  ApiError,
+  type IntegrationOut,
+  type IntegrationProvider,
+  type IntegrationSaved,
+} from "@/lib/api/client";
+
+const PROVIDERS: { id: IntegrationProvider; label: string; help: string }[] = [
+  { id: "heyreach", label: "HeyReach", help: "LinkedIn sending. Use an API key from your HeyReach account." },
+  { id: "instantly", label: "Instantly", help: "Email sending. Use an API v2 key with campaign and lead access." },
+  { id: "apollo", label: "Apollo", help: "Lead sourcing. Use an API key from your Apollo account." },
+];
+
+function ProviderRow({
+  provider,
+  label,
+  help,
+  current,
+  onSaved,
+}: {
+  provider: IntegrationProvider;
+  label: string;
+  help: string;
+  current?: IntegrationOut;
+  onSaved: () => void;
+}) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<IntegrationSaved | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      setSaved(await api.saveIntegration(provider, key.trim()));
+      setKey("");
+      onSaved();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Saving failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const webhookUrl = saved?.webhook_url ?? current?.webhook_url;
+  return (
+    <div className="integration">
+      <div className="integration-head">
+        <strong>{label}</strong>
+        <span className={`badge badge-int-${current?.status ?? "none"}`}>
+          {current?.status ?? "not connected"}
+        </span>
+        <span className="muted small">{help}</span>
+      </div>
+      <div className="draft-row">
+        <input
+          type="password"
+          autoComplete="off"
+          placeholder={current ? "Paste a new key to replace the saved one" : "Paste API key"}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          disabled={busy}
+        />
+        <button className="button" onClick={save} disabled={busy || key.trim().length < 8}>
+          {busy ? "Checking…" : current ? "Replace key" : "Connect"}
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {webhookUrl && (
+        <p className="small">
+          Webhook URL: <code>{webhookUrl}</code>
+        </p>
+      )}
+      {saved?.webhook_secret && (
+        <div className="secret">
+          <strong>Webhook secret: copy it now, it is shown only once.</strong>
+          <code>{saved.webhook_secret}</code>
+          <span className="small muted">
+            Add it in {label}&apos;s webhook settings as the secret header value.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function IntegrationsSection({
+  integrations,
+  onChanged,
+}: {
+  integrations: IntegrationOut[];
+  onChanged: () => void;
+}) {
+  const byProvider = new Map(integrations.map((i) => [i.provider, i]));
+  return (
+    <section className="card section">
+      <h2>2. Connect your tools</h2>
+      <p className="muted small">
+        Keys are checked with the provider, then stored encrypted. They are never shown again.
+      </p>
+      {PROVIDERS.map((p) => (
+        <ProviderRow
+          key={p.id}
+          provider={p.id}
+          label={p.label}
+          help={p.help}
+          current={byProvider.get(p.id)}
+          onSaved={onChanged}
+        />
+      ))}
+    </section>
+  );
+}

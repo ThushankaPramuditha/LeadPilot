@@ -73,3 +73,34 @@ tbody tr:hover { background: #fafbfc; }
 .fields dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.9rem; }
 .timeline li { border-left: 2px solid var(--border); padding-left: 0.75rem; }
+
+/* onboarding */
+.narrow { max-width: 960px; }
+.section { display: flex; flex-direction: column; gap: 0.75rem; }
+.section h2 { margin: 0; }
+.small { font-size: 0.85rem; margin: 0; }
+.hint { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+.ok { color: #1d7a43; }
+textarea { padding: 0.4rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; font: inherit; resize: vertical; }
+.draft-row { display: flex; gap: 0.5rem; }
+.draft-row input { flex: 1; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem 1rem; }
+.form-grid label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; font-weight: 600; }
+.form-grid .wide { grid-column: 1 / -1; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.actions { display: flex; align-items: center; gap: 0.75rem; }
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; font-size: 0.9rem; color: var(--muted); }
+.checklist .done { color: #1d7a43; font-weight: 600; }
+.integration { border-top: 1px solid var(--border); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.integration-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.badge-int-active { background: #e3f6ea; color: #1d7a43; }
+.badge-int-invalid { background: #fdeceb; color: #a8322a; }
+.secret { background: #fff8e6; border: 1px solid #f3d28b; border-radius: 6px; padding: 0.6rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.secret code, code { overflow-wrap: anywhere; font-size: 0.85rem; }
+.mapping-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.mapping { border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.var { background: #f3f4f6; border-radius: 4px; padding: 0 0.25rem; margin-right: 0.25rem; display: inline-block; margin-bottom: 0.2rem; }
+.mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.mode { display: flex; flex-direction: column; gap: 0.25rem; text-align: left; padding: 0.75rem; background: var(--surface); }
+.mode.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.mode span { color: var(--muted); font-size: 0.875rem; }

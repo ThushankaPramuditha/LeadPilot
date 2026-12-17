@@ -11,6 +11,7 @@ When adding a router, add its cross-tenant read and write cases here.
 
 import re
 import uuid
+from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
@@ -19,9 +20,19 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.db import get_sessionmaker, system_session, tenant_session
 from app.core.tenancy import TenantContext
-from app.models import Client, Integration, Lead, LeadStatusHistory, Suppression, User
-from app.models.enums import IntegrationProvider, SuppressionReason, UserRole
-from tests.integration.conftest import SeededTenant
+from app.models import (
+    CampaignMapping,
+    Client,
+    CostRecord,
+    Integration,
+    Lead,
+    LeadStatusHistory,
+    Suppression,
+    User,
+)
+from app.models.enums import Channel, CostKind, IntegrationProvider, SuppressionReason, UserRole
+from app.providers.base import ExternalCampaign
+from tests.integration.conftest import FakeProviders, SeededTenant
 from tests.jwt_helpers import make_token
 
 
@@ -232,3 +243,78 @@ async def test_rls_lead_tables_hide_other_tenant(
     async with tenant_session(_ctx(tenant_a)) as session:
         assert (await session.scalars(select(Lead))).all() == []
         assert (await session.scalars(select(LeadStatusHistory))).all() == []
+
+
+# ---------------------------------------------------------------- client, integrations, mappings
+
+
+async def test_client_profile_is_tenant_scoped(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    body = {"name": "Renamed by A", "offer": "x"}
+    resp = await api.put("/api/v1/client/profile", json=body, headers=tenant_a.admin_headers)
+    assert resp.status_code == 200
+    assert resp.json()["profile"]["id"] == str(tenant_a.client.id)
+
+    b_view = (await api.get("/api/v1/client", headers=tenant_b.admin_headers)).json()
+    assert b_view["profile"]["name"] == "Globex"
+
+
+async def test_integrations_and_mappings_are_tenant_scoped(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant, providers: FakeProviders
+) -> None:
+    providers.heyreach.campaigns = [ExternalCampaign(id="235", name="B's", account_ids=["9"])]
+    # Only B connects HeyReach and maps a campaign.
+    saved = await api.put(
+        "/api/v1/integrations/heyreach",
+        json={"api_key": "hr-good-key"},
+        headers=tenant_b.admin_headers,
+    )
+    assert saved.status_code == 200
+    mapped = await api.put(
+        "/api/v1/campaign-mappings",
+        json={"mappings": [{"channel": "linkedin", "external_campaign_id": "235"}]},
+        headers=tenant_b.admin_headers,
+    )
+    assert mapped.status_code == 200
+
+    h = tenant_a.admin_headers
+    assert (await api.get("/api/v1/integrations", headers=h)).json() == []
+    assert (await api.get("/api/v1/campaign-mappings", headers=h)).json()["mappings"] == []
+    # A cannot use B's saved key to list campaigns.
+    assert (await api.get("/api/v1/integrations/heyreach/campaigns", headers=h)).status_code == 404
+    setup = (await api.get("/api/v1/client", headers=h)).json()["setup"]
+    assert setup["integrations"] == {} and not setup["linkedin_mapped"]
+
+
+async def test_rls_hides_new_tables(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with system_session() as session:
+        session.add_all(
+            [
+                CampaignMapping(
+                    client_id=tenant_b.client.id,
+                    channel=Channel.EMAIL,
+                    external_campaign_id="b-campaign",
+                ),
+                CostRecord(
+                    client_id=tenant_b.client.id,
+                    kind=CostKind.LLM_TOKENS,
+                    quantity=10,
+                    cost_usd=Decimal("0.01"),
+                ),
+            ]
+        )
+        await session.commit()
+
+    async with tenant_session(_ctx(tenant_a)) as session:
+        assert (await session.scalars(select(CampaignMapping))).all() == []
+        assert (await session.scalars(select(CostRecord))).all() == []
+        session.add(
+            CampaignMapping(
+                client_id=tenant_b.client.id, channel=Channel.LINKEDIN, external_campaign_id="x"
+            )
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await session.commit()

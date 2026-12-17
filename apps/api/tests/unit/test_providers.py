@@ -1,0 +1,154 @@
+"""Provider adapters against recorded-style payloads (respx; no network)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from app.providers.email.instantly import BASE_URL as IN
+from app.providers.email.instantly import InstantlyClient
+from app.providers.http import ProviderError, ProviderHTTP, ProviderUnavailable
+from app.providers.linkedin.heyreach import BASE_URL as HR
+from app.providers.linkedin.heyreach import HeyReachClient
+from app.providers.sources.apollo import BASE_URL as AP
+from app.providers.sources.apollo import ApolloClient
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def fixture(path: str) -> Any:
+    return json.loads((FIXTURES / path).read_text(encoding="utf-8"))
+
+
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+def _fast_http(provider: str, base: str, headers: dict[str, str]) -> ProviderHTTP:
+    return ProviderHTTP(provider, base, headers, attempts=3, sleep=_no_sleep)
+
+
+# ---------------------------------------------------------------- HeyReach
+
+
+@respx.mock
+async def test_heyreach_check_credentials_sends_key_header() -> None:
+    route = respx.get(f"{HR}/auth/CheckApiKey").respond(200)
+    assert await HeyReachClient("hr-key-123").check_credentials() is True
+    assert route.calls.last.request.headers["X-API-KEY"] == "hr-key-123"
+
+
+@respx.mock
+async def test_heyreach_rejected_key_returns_false() -> None:
+    respx.get(f"{HR}/auth/CheckApiKey").respond(401, json={"title": "Unauthorized"})
+    assert await HeyReachClient("bad").check_credentials() is False
+
+
+@respx.mock
+async def test_heyreach_list_campaigns_maps_fields() -> None:
+    route = respx.post(f"{HR}/campaign/GetAll").respond(
+        200, json=fixture("heyreach/campaigns_page.json")
+    )
+    campaigns = await HeyReachClient("k").list_campaigns()
+
+    assert [(c.id, c.name, c.status, c.account_ids) for c in campaigns] == [
+        ("235", "Q1 founders outreach", "in_progress", ["123"]),
+        ("236", "Agency owners", None, ["123", "456"]),
+    ]
+    body = json.loads(route.calls.last.request.content)
+    assert body == {"offset": 0, "limit": 100, "keyword": "", "statuses": [], "accountIds": []}
+
+
+@respx.mock
+async def test_heyreach_list_campaigns_pages_until_short_page() -> None:
+    def page(request: httpx.Request) -> httpx.Response:
+        offset = json.loads(request.content)["offset"]
+        count = 100 if offset == 0 else 3
+        items = [{"id": offset + i, "name": f"c{offset + i}"} for i in range(count)]
+        return httpx.Response(200, json={"totalCount": "103", "items": items})
+
+    route = respx.post(f"{HR}/campaign/GetAll").mock(side_effect=page)
+    campaigns = await HeyReachClient("k").list_campaigns()
+    assert len(campaigns) == 103 and route.call_count == 2
+
+
+@respx.mock
+async def test_heyreach_retries_429_then_gives_up() -> None:
+    route = respx.get(f"{HR}/auth/CheckApiKey").respond(429, headers={"retry-after": "1"})
+    client = HeyReachClient("k", http=_fast_http("heyreach", HR, {"X-API-KEY": "k"}))
+    with pytest.raises(ProviderUnavailable):
+        await client.check_credentials()
+    assert route.call_count == 3
+
+
+@respx.mock
+async def test_heyreach_recovers_after_server_error() -> None:
+    route = respx.get(f"{HR}/auth/CheckApiKey")
+    route.side_effect = [httpx.Response(502), httpx.ConnectError("boom"), httpx.Response(200)]
+    client = HeyReachClient("k", http=_fast_http("heyreach", HR, {"X-API-KEY": "k"}))
+    assert await client.check_credentials() is True
+    assert route.call_count == 3
+
+
+# ---------------------------------------------------------------- Instantly
+
+
+@respx.mock
+async def test_instantly_check_uses_bearer_and_limit_one() -> None:
+    route = respx.get(f"{IN}/campaigns").respond(200, json={"items": []})
+    assert await InstantlyClient("in-key-456").check_credentials() is True
+    request = route.calls.last.request
+    assert request.headers["Authorization"] == "Bearer in-key-456"
+    assert request.url.params["limit"] == "1"
+
+
+@respx.mock
+async def test_instantly_bad_key_and_unpaid_workspace() -> None:
+    respx.get(f"{IN}/campaigns").respond(
+        401, json={"statusCode": 401, "error": "Unauthorized", "message": "Invalid API key"}
+    )
+    assert await InstantlyClient("bad").check_credentials() is False
+
+    respx.get(f"{IN}/campaigns").respond(
+        402, json={"statusCode": 402, "message": "Workspace has no active paid plan"}
+    )
+    with pytest.raises(ProviderError, match="no active paid plan") as info:
+        await InstantlyClient("k").check_credentials()
+    assert info.value.status_code == 402
+
+
+@respx.mock
+async def test_instantly_list_campaigns_follows_cursor() -> None:
+    def page(request: httpx.Request) -> httpx.Response:
+        after = request.url.params.get("starting_after")
+        name = "instantly/campaigns_page2.json" if after else "instantly/campaigns_page1.json"
+        return httpx.Response(200, json=fixture(name))
+
+    route = respx.get(f"{IN}/campaigns").mock(side_effect=page)
+    campaigns = await InstantlyClient("k").list_campaigns()
+
+    assert [(c.name, c.status) for c in campaigns] == [
+        ("Cold - SaaS founders", "active"),
+        ("Cold - agencies", "draft"),
+    ]
+    assert route.call_count == 2
+    assert route.calls[1].request.url.params["starting_after"] == campaigns[0].id
+
+
+# ---------------------------------------------------------------- Apollo
+
+
+@respx.mock
+async def test_apollo_health_check() -> None:
+    route = respx.get(f"{AP}/auth/health").respond(200, json=fixture("apollo/auth_health.json"))
+    assert await ApolloClient("ap-key").check_credentials() is True
+    assert route.calls.last.request.headers["x-api-key"] == "ap-key"
+
+    respx.get(f"{AP}/auth/health").respond(200, json={"healthy": True, "is_logged_in": False})
+    assert await ApolloClient("ap-key").check_credentials() is False
+
+    respx.get(f"{AP}/auth/health").respond(401, json={"error": "Invalid access credentials."})
+    assert await ApolloClient("ap-key").check_credentials() is False

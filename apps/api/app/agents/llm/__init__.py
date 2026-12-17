@@ -1,9 +1,11 @@
 """Shared OpenAI layer (§7). Agents import from here, never from ``openai`` directly."""
 
 from app.agents.llm.client import (
+    LLMClient,
     LLMError,
     LLMIncomplete,
     LLMRefusal,
+    LLMUnavailable,
     Source,
     WebResearchResult,
     call_structured,
@@ -16,8 +18,10 @@ __all__ = [
     "CostEntry",
     "CostTracker",
     "LLMError",
+    "LLMClient",
     "LLMIncomplete",
     "LLMRefusal",
+    "LLMUnavailable",
     "MemoryCostTracker",
     "Source",
     "WebResearchResult",

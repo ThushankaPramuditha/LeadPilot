@@ -1,0 +1,13 @@
+{
+  "items": [
+    {
+      "id": "0199a1b2-0000-7000-8000-000000000001",
+      "name": "Cold - SaaS founders",
+      "status": 1,
+      "campaign_schedule": {"schedules": []},
+      "timestamp_created": "2026-11-01T09:00:00.000Z",
+      "timestamp_updated": "2026-11-10T09:00:00.000Z"
+    }
+  ],
+  "next_starting_after": "0199a1b2-0000-7000-8000-000000000001"
+}

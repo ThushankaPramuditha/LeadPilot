@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "0199a1b2-0000-7000-8000-000000000002",
+      "name": "Cold - agencies",
+      "status": 0,
+      "campaign_schedule": {"schedules": []},
+      "timestamp_created": "2026-11-03T09:00:00.000Z",
+      "timestamp_updated": "2026-11-03T09:00:00.000Z"
+    }
+  ]
+}

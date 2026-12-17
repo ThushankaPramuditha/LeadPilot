@@ -7,6 +7,8 @@
 
 Never combine the two in one call: research first, then structure in a second call.
 
+OpenAI's own exceptions never escape: failures surface as ``LLMError`` subclasses.
+
 Every call reports its token and web-search cost to the ``CostTracker`` passed in,
 even when the answer is then rejected (refusal, truncation, invalid JSON): the
 tokens were still billed. Model names always come from config, never literals.
@@ -22,16 +24,19 @@ import weakref
 from dataclasses import dataclass
 from typing import Any
 
+import openai
 from openai import AsyncOpenAI
 from openai.lib._pydantic import to_strict_json_schema  # the SDK's own strict-mode converter
 from openai.types.responses import Response
 from pydantic import BaseModel, ValidationError
 
 from app.agents.llm.costs import CostTracker, TokenUsage, entries_for_call
-from app.agents.llm.retry import with_retries
+from app.agents.llm.retry import is_retryable, with_retries
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
+
+LLMClient = AsyncOpenAI  # agents type their ``client`` argument with this, not openai
 
 STRUCTURED_TIMEOUT_S = 120.0
 WEB_RESEARCH_TIMEOUT_S = 300.0  # searches with reasoning can take minutes
@@ -39,6 +44,10 @@ WEB_RESEARCH_TIMEOUT_S = 300.0  # searches with reasoning can take minutes
 
 class LLMError(Exception):
     """The call completed but produced no usable answer."""
+
+
+class LLMUnavailable(LLMError):
+    """OpenAI could not be reached, or kept failing (rate limit, 5xx) after retries."""
 
 
 class LLMRefusal(LLMError):
@@ -148,10 +157,15 @@ async def _create(
 ) -> Response:
     """Send one request (with retries) and record its cost before anything can fail."""
     started = time.monotonic()
-    resp: Response = await with_retries(
-        lambda: client.responses.create(model=model, **params),
-        label=f"openai:{name}",
-    )
+    try:
+        resp: Response = await with_retries(
+            lambda: client.responses.create(model=model, **params),
+            label=f"openai:{name}",
+        )
+    except openai.APIError as exc:  # callers only ever see LLMError subclasses
+        if is_retryable(exc):
+            raise LLMUnavailable(f"{name}: OpenAI unavailable ({type(exc).__name__})") from exc
+        raise LLMError(f"{name}: OpenAI rejected the request ({type(exc).__name__})") from exc
     usage = _usage(resp)
     searches = _web_search_count(resp)
     await costs.record(entries_for_call(resp.model or model, usage, searches))

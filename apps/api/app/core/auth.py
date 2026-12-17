@@ -10,6 +10,7 @@ from functools import lru_cache
 from typing import Any, Protocol
 
 import jwt
+from cryptography.hazmat.primitives import serialization
 
 from app.config import get_settings
 
@@ -67,6 +68,10 @@ class StaticKeyVerifier:
 @lru_cache
 def get_token_verifier() -> TokenVerifier:
     settings = get_settings()
-    if not settings.auth_jwks_url:
-        raise RuntimeError("AUTH_JWKS_URL is not configured")
-    return JWKSVerifier(settings.auth_jwks_url, settings.auth_audience)
+    if settings.auth_jwks_url:
+        return JWKSVerifier(settings.auth_jwks_url, settings.auth_audience)
+    if settings.app_env == "development" and settings.auth_dev_public_key_path:
+        with open(settings.auth_dev_public_key_path, "rb") as fh:
+            public_key = serialization.load_pem_public_key(fh.read())
+        return StaticKeyVerifier(public_key, settings.auth_audience)
+    raise RuntimeError("AUTH_JWKS_URL is not configured")

@@ -58,3 +58,15 @@ class CostKind(StrEnum):
     WEB_SEARCH = "web_search"
     DATA_CREDIT = "data_credit"
     VERIFICATION = "verification"
+
+
+class LeadSourceKind(StrEnum):
+    APOLLO = "apollo"
+    CSV = "csv"
+
+
+class SuppressionReason(StrEnum):
+    CUSTOMER = "customer"  # existing customer
+    COMPETITOR = "competitor"
+    DO_NOT_CONTACT = "do_not_contact"
+    UNSUBSCRIBED = "unsubscribed"

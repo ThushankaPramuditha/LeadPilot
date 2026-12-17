@@ -19,8 +19,8 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.db import get_sessionmaker, system_session, tenant_session
 from app.core.tenancy import TenantContext
-from app.models import Client, Integration, User
-from app.models.enums import IntegrationProvider, UserRole
+from app.models import Client, Integration, Lead, LeadStatusHistory, Suppression, User
+from app.models.enums import IntegrationProvider, SuppressionReason, UserRole
 from tests.integration.conftest import SeededTenant
 from tests.jwt_helpers import make_token
 
@@ -168,3 +168,67 @@ async def test_session_without_tenant_sees_nothing(
     async with get_sessionmaker()() as session:  # no tenant, no bypass
         assert await session.scalar(select(func.count()).select_from(User)) == 0
         assert await session.scalar(select(func.count()).select_from(Client)) == 0
+
+
+# ---------------------------------------------------------------- leads, uploads, suppressions
+
+_CSV = b"email,first_name\nsame@shared.com,Pat\n"
+
+
+async def _upload(api: AsyncClient, t: SeededTenant) -> None:
+    resp = await api.post(
+        "/api/v1/uploads/leads",
+        files={"file": ("l.csv", _CSV, "text/csv")},
+        headers=t.admin_headers,
+    )
+    assert resp.status_code == 200 and resp.json()["created"] == 1
+
+
+async def test_leads_list_and_detail_are_tenant_scoped(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    await _upload(api, tenant_a)
+    await _upload(api, tenant_b)
+    a_items = (await api.get("/api/v1/leads", headers=tenant_a.admin_headers)).json()["items"]
+    b_items = (await api.get("/api/v1/leads", headers=tenant_b.admin_headers)).json()["items"]
+    assert len(a_items) == len(b_items) == 1
+    assert a_items[0]["id"] != b_items[0]["id"]
+
+    resp = await api.get(f"/api/v1/leads/{b_items[0]['id']}", headers=tenant_a.admin_headers)
+    assert resp.status_code == 404
+
+
+async def test_rls_suppressions_global_readable_but_not_writable(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    async with system_session() as session:
+        session.add_all(
+            [
+                Suppression(
+                    client_id=None, email="g@x.com", reason=SuppressionReason.DO_NOT_CONTACT
+                ),
+                Suppression(
+                    client_id=tenant_b.client.id, email="b@x.com", reason=SuppressionReason.CUSTOMER
+                ),
+            ]
+        )
+        await session.commit()
+
+    async with tenant_session(_ctx(tenant_a)) as session:
+        visible = {s.email for s in (await session.scalars(select(Suppression))).all()}
+        assert visible == {"g@x.com"}  # global yes, tenant B no
+
+        session.add(
+            Suppression(client_id=None, email="new@x.com", reason=SuppressionReason.DO_NOT_CONTACT)
+        )
+        with pytest.raises(DBAPIError, match="row-level security"):
+            await session.commit()
+
+
+async def test_rls_lead_tables_hide_other_tenant(
+    api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
+    await _upload(api, tenant_b)
+    async with tenant_session(_ctx(tenant_a)) as session:
+        assert (await session.scalars(select(Lead))).all() == []
+        assert (await session.scalars(select(LeadStatusHistory))).all() == []

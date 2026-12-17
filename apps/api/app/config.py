@@ -8,6 +8,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../../.env"), extra="ignore")
 
+    app_env: str = "development"  # development | test | production
+    cors_origins: list[str] = ["http://localhost:3000"]
+
     database_url: str = "postgresql+asyncpg://leadpilot:leadpilot@localhost:5432/leadpilot"
     redis_url: str = "redis://localhost:6379/0"
 
@@ -22,6 +25,8 @@ class Settings(BaseSettings):
     encryption_key: str = ""  # local dev only
     auth_jwks_url: str = ""
     auth_audience: str = ""
+    # Development only: trust JWTs signed by this local key (see scripts/dev_setup.py).
+    auth_dev_public_key_path: str = ""
 
     s3_bucket: str = ""
     s3_endpoint: str = ""

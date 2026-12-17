@@ -1,1 +1,57 @@
-"""API schemas for lead."""
+"""API schemas for leads."""
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
+
+
+class LeadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    first_name: str | None
+    last_name: str | None
+    title: str | None
+    company_name: str | None
+    company_domain: str | None
+    email: str | None
+    email_status: EmailStatus
+    linkedin_url: str | None
+    source: LeadSourceKind
+    icp_score: int | None
+    status: LeadStatus
+    status_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class LeadPage(BaseModel):
+    items: list[LeadOut]
+    total: int
+    limit: int
+    offset: int
+
+
+class LeadHistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    from_status: LeadStatus | None
+    to_status: LeadStatus
+    reason: str | None
+    actor: str
+    created_at: datetime
+
+
+class LeadDetail(LeadOut):
+    seniority: str | None
+    industry: str | None
+    company_size: int | None
+    location: str | None
+    source_ref: str | None
+    rejected_reason: str | None
+    last_contacted_at: datetime | None
+    history: list[LeadHistoryOut]
+    # research brief and message sets are added in milestones 6-7

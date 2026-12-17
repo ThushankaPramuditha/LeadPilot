@@ -29,3 +29,15 @@ def disable_tenant_rls_sql(table: str) -> list[str]:
         f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY",
         f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY",
     ]
+
+
+def enable_tenant_rls_with_global_sql(table: str, column: str = "client_id") -> list[str]:
+    """Like enable_tenant_rls_sql, but rows with a NULL tenant column are global:
+    every tenant can read them, only system sessions can write them."""
+    write = _PREDICATE.format(column=column)
+    read = f"{write} OR {column} IS NULL"
+    return [
+        f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY",
+        f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY",
+        f"CREATE POLICY tenant_isolation ON {table} USING ({read}) WITH CHECK ({write})",
+    ]

@@ -1,3 +1,8 @@
-export default function RepliesPage() {
-  return <h1>Replies</h1>;
+export default function Page() {
+  return (
+    <main className="page">
+      <h1>Replies</h1>
+      <p className="muted">Coming in a later milestone.</p>
+    </main>
+  );
 }

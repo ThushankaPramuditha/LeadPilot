@@ -6,3 +6,4 @@ import os
 os.environ.setdefault("ENCRYPTION_KEY", "test-only-key-0123456789abcdefghijklmnop")
 os.environ.setdefault("AUTH_AUDIENCE", "leadpilot-test")
 os.environ.setdefault("OPENAI_API_KEY", "sk-test-not-real")
+os.environ["APP_ENV"] = "test"  # never trust the dev login key in tests

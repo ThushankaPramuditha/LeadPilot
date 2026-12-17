@@ -16,8 +16,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   }
 
   return (
-    <html lang="en">
-      <body>
+    // Browser extensions (Grammarly, etc.) add attributes to <html>/<body> before React
+    // loads; this only silences attribute mismatches on these two tags, not their children.
+    <html lang="en" suppressHydrationWarning>
+      <body suppressHydrationWarning>
         {session?.user?.id ? (
           <div className="shell">
             <Nav email={session.user.email ?? ""} logout={logout} />

@@ -323,6 +323,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Replies */
+        get: operations["list_replies_api_v1_replies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/replies/{reply_id}/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Classify
+         * @description Set the label by hand. The lead moves as for an automatic classification.
+         */
+        put: operations["classify_api_v1_replies__reply_id__classification_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/interested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Interested */
+        get: operations["interested_api_v1_reports_interested_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/interested.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Interested Csv */
+        get: operations["interested_csv_api_v1_reports_interested_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard Summary */
+        get: operations["dashboard_summary_api_v1_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -544,6 +632,22 @@ export interface components {
              */
             waiting: number;
         };
+        /** ClassifyIn */
+        ClassifyIn: {
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "interested" | "not_now" | "out_of_office" | "referral" | "not_interested" | "unsubscribe";
+            /** Follow Up Date */
+            follow_up_date?: string | null;
+            referral?: components["schemas"]["ReferralIn"] | null;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+        };
         /**
          * ClientMode
          * @enum {string}
@@ -611,6 +715,44 @@ export interface components {
              * @default 0
              */
             daily_lead_quota: number;
+        };
+        /** DashboardSummary */
+        DashboardSummary: {
+            /** Funnel */
+            funnel: {
+                [key: string]: number;
+            };
+            /**
+             * Month Start
+             * Format: date-time
+             */
+            month_start: string;
+            /** Sourced */
+            sourced: number;
+            /** Contacted */
+            contacted: number;
+            /** Replies */
+            replies: number;
+            /** Interested */
+            interested: number;
+            /** Reply Rate */
+            reply_rate: number | null;
+            /** Spend */
+            spend: {
+                [key: string]: string;
+            };
+            /** Spend Total */
+            spend_total: string;
+            /** Budget */
+            budget: string | null;
+            /** Review Queue */
+            review_queue: number;
+            /** Replies To Review */
+            replies_to_review: number;
+            /** Unsent */
+            unsent: {
+                [key: string]: number;
+            };
         };
         /** DoNotContactFlag */
         DoNotContactFlag: {
@@ -731,7 +873,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -764,6 +906,22 @@ export interface components {
          * @enum {string}
          */
         IntegrationStatus: "pending" | "active" | "invalid";
+        /** InterestedItem */
+        InterestedItem: {
+            lead: components["schemas"]["ReviewLead"];
+            reply: components["schemas"]["ReplyOut"] | null;
+        };
+        /** InterestedPage */
+        InterestedPage: {
+            /** Items */
+            items: components["schemas"]["InterestedItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
         /** LeadDetail */
         LeadDetail: {
             /**
@@ -1089,6 +1247,15 @@ export interface components {
              */
             source_url: string;
         };
+        /** ReferralIn */
+        ReferralIn: {
+            /** Name */
+            name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Title */
+            title?: string | null;
+        };
         /** RejectIn */
         RejectIn: {
             /**
@@ -1096,6 +1263,65 @@ export interface components {
              * @default
              */
             reason: string;
+        };
+        /** ReplyItem */
+        ReplyItem: {
+            reply: components["schemas"]["ReplyOut"];
+            lead: components["schemas"]["ReviewLead"];
+        };
+        /** ReplyOut */
+        ReplyOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lead Id
+             * Format: uuid
+             */
+            lead_id: string;
+            channel: components["schemas"]["Channel"];
+            /** Text */
+            text: string;
+            /** Subject */
+            subject: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Classification */
+            classification: string | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Summary */
+            summary: string | null;
+            /** Follow Up Date */
+            follow_up_date: string | null;
+            /** Referral */
+            referral: {
+                [key: string]: unknown;
+            } | null;
+            /** Classified At */
+            classified_at: string | null;
+            /** Classified By */
+            classified_by: string | null;
+            /** Needs Review */
+            needs_review: boolean;
+            /** Alerted At */
+            alerted_at: string | null;
+        };
+        /** ReplyPage */
+        ReplyPage: {
+            /** Items */
+            items: components["schemas"]["ReplyItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
         };
         /** ResearchBrief */
         ResearchBrief: {
@@ -1840,6 +2066,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_replies_api_v1_replies_get: {
+        parameters: {
+            query?: {
+                needs_review?: boolean | null;
+                classification?: ("interested" | "not_now" | "out_of_office" | "referral" | "not_interested" | "unsubscribe") | "unclassified" | null;
+                lead_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classify_api_v1_replies__reply_id__classification_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reply_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassifyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    interested_api_v1_reports_interested_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterestedPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    interested_csv_api_v1_reports_interested_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV of interested leads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+        };
+    };
+    dashboard_summary_api_v1_dashboard_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
                 };
             };
         };

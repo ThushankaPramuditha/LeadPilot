@@ -29,6 +29,13 @@ export type ReviewItem = Schemas["ReviewItem"];
 export type ReviewPage = Schemas["ReviewPage"];
 export type QAIssue = Schemas["QAIssue"];
 export type ChannelStatus = Schemas["ChannelStatusOut"];
+export type Reply = Schemas["ReplyOut"];
+export type ReplyItem = Schemas["ReplyItem"];
+export type ReplyPage = Schemas["ReplyPage"];
+export type ClassifyIn = Schemas["ClassifyIn"];
+export type ReplyLabel = ClassifyIn["label"];
+export type InterestedPage = Schemas["InterestedPage"];
+export type DashboardSummary = Schemas["DashboardSummary"];
 
 export interface CsvExport {
   blob: Blob;
@@ -71,9 +78,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-/** POST that returns a file (the CSV hand-off), with the lead count from a header. */
-async function download(path: string, body: unknown): Promise<CsvExport> {
-  const resp = await fetch(`${BASE}${path}`, jsonBody("POST", body));
+/** A file download (CSV), with the lead count from a header. POST when there is a body. */
+async function download(path: string, body?: unknown): Promise<CsvExport> {
+  const resp = await fetch(`${BASE}${path}`, body === undefined ? {} : jsonBody("POST", body));
   if (!resp.ok) {
     let detail = resp.statusText;
     try {
@@ -102,7 +109,15 @@ export interface LeadQuery {
   offset?: number;
 }
 
-function toSearch(query: LeadQuery): string {
+export interface ReplyQuery {
+  needs_review?: boolean;
+  classification?: ReplyLabel | "unclassified";
+  lead_id?: string;
+  limit?: number;
+  offset?: number;
+}
+
+function toSearch(query: LeadQuery | ReplyQuery): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "") continue;
@@ -133,6 +148,13 @@ export const api = {
   sendingStatus: () => request<ChannelStatus[]>("/sending"),
   exportApproved: (channel: Channel, mark_sent: boolean) =>
     download("/exports/approved", { channel, mark_sent }),
+  listReplies: (query: ReplyQuery = {}) => request<ReplyPage>(`/replies${toSearch(query)}`),
+  classifyReply: (id: string, body: ClassifyIn) =>
+    request<Reply>(`/replies/${encodeURIComponent(id)}/classification`, jsonBody("PUT", body)),
+  interested: (offset = 0, limit = 20) =>
+    request<InterestedPage>(`/reports/interested?offset=${offset}&limit=${limit}`),
+  exportInterested: () => download("/reports/interested.csv"),
+  dashboard: () => request<DashboardSummary>("/dashboard/summary"),
   me: () => request<Me>("/me"),
   changePassword: (new_password: string, current_password?: string) =>
     request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),

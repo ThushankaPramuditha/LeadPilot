@@ -946,6 +946,296 @@
         ]
       }
     },
+    "/api/v1/replies": {
+      "get": {
+        "tags": [
+          "replies"
+        ],
+        "summary": "List Replies",
+        "operationId": "list_replies_api_v1_replies_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "needs_review",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Needs Review"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "interested",
+                    "not_now",
+                    "out_of_office",
+                    "referral",
+                    "not_interested",
+                    "unsubscribe"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "const": "unclassified",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Classification"
+            }
+          },
+          {
+            "name": "lead_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lead Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/replies/{reply_id}/classification": {
+      "put": {
+        "tags": [
+          "replies"
+        ],
+        "summary": "Classify",
+        "description": "Set the label by hand. The lead moves as for an automatic classification.",
+        "operationId": "classify_api_v1_replies__reply_id__classification_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reply_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Reply Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassifyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/interested": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Interested",
+        "operationId": "interested_api_v1_reports_interested_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestedPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/interested.csv": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Interested Csv",
+        "operationId": "interested_csv_api_v1_reports_interested_csv_get",
+        "responses": {
+          "200": {
+            "description": "CSV of interested leads",
+            "content": {
+              "text/csv": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Dashboard Summary",
+        "operationId": "dashboard_summary_api_v1_dashboard_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -1459,6 +1749,55 @@
         ],
         "title": "ChannelStatusOut"
       },
+      "ClassifyIn": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "interested",
+              "not_now",
+              "out_of_office",
+              "referral",
+              "not_interested",
+              "unsubscribe"
+            ],
+            "title": "Label"
+          },
+          "follow_up_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up Date"
+          },
+          "referral": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReferralIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Summary",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "title": "ClassifyIn"
+      },
       "ClientMode": {
         "type": "string",
         "enum": [
@@ -1632,6 +1971,103 @@
         ],
         "title": "ClientProfileUpdate",
         "description": "PUT /client/profile: the whole editable profile."
+      },
+      "DashboardSummary": {
+        "properties": {
+          "funnel": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Funnel"
+          },
+          "month_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Month Start"
+          },
+          "sourced": {
+            "type": "integer",
+            "title": "Sourced"
+          },
+          "contacted": {
+            "type": "integer",
+            "title": "Contacted"
+          },
+          "replies": {
+            "type": "integer",
+            "title": "Replies"
+          },
+          "interested": {
+            "type": "integer",
+            "title": "Interested"
+          },
+          "reply_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Rate"
+          },
+          "spend": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Spend"
+          },
+          "spend_total": {
+            "type": "string",
+            "title": "Spend Total"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "review_queue": {
+            "type": "integer",
+            "title": "Review Queue"
+          },
+          "replies_to_review": {
+            "type": "integer",
+            "title": "Replies To Review"
+          },
+          "unsent": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Unsent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funnel",
+          "month_start",
+          "sourced",
+          "contacted",
+          "replies",
+          "interested",
+          "reply_rate",
+          "spend",
+          "spend_total",
+          "budget",
+          "review_queue",
+          "replies_to_review",
+          "unsent"
+        ],
+        "title": "DashboardSummary"
       },
       "DoNotContactFlag": {
         "properties": {
@@ -1885,7 +2321,8 @@
           "heyreach",
           "instantly",
           "apollo",
-          "verifier"
+          "verifier",
+          "slack"
         ],
         "title": "IntegrationProvider"
       },
@@ -1965,6 +2402,60 @@
           "invalid"
         ],
         "title": "IntegrationStatus"
+      },
+      "InterestedItem": {
+        "properties": {
+          "lead": {
+            "$ref": "#/components/schemas/ReviewLead"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "lead",
+          "reply"
+        ],
+        "title": "InterestedItem"
+      },
+      "InterestedPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InterestedItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "InterestedPage"
       },
       "LeadDetail": {
         "properties": {
@@ -2845,6 +3336,48 @@
         ],
         "title": "RecentEvent"
       },
+      "ReferralIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 320
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "title": "ReferralIn"
+      },
       "RejectIn": {
         "properties": {
           "reason": {
@@ -2856,6 +3389,205 @@
         },
         "type": "object",
         "title": "RejectIn"
+      },
+      "ReplyItem": {
+        "properties": {
+          "reply": {
+            "$ref": "#/components/schemas/ReplyOut"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/ReviewLead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reply",
+          "lead"
+        ],
+        "title": "ReplyItem"
+      },
+      "ReplyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lead_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lead Id"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Received At"
+          },
+          "classification": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "follow_up_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up Date"
+          },
+          "referral": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referral"
+          },
+          "classified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classified At"
+          },
+          "classified_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classified By"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "title": "Needs Review"
+          },
+          "alerted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alerted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "lead_id",
+          "channel",
+          "text",
+          "subject",
+          "received_at",
+          "classification",
+          "confidence",
+          "summary",
+          "follow_up_date",
+          "referral",
+          "classified_at",
+          "classified_by",
+          "needs_review",
+          "alerted_at"
+        ],
+        "title": "ReplyOut"
+      },
+      "ReplyPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReplyItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ReplyPage"
       },
       "ResearchBrief": {
         "properties": {

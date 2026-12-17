@@ -34,6 +34,10 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.scheduled.process_stale_webhook_events",
         "schedule": 5 * 60,
     },
+    "classify_pending_replies": {
+        "task": "app.tasks.scheduled.classify_pending_replies",
+        "schedule": 10 * 60,
+    },
 }
 
 app = celery_app  # `celery -A app.worker` looks for `app` / `celery`

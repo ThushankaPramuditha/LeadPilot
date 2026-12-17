@@ -10,7 +10,7 @@ import {
   type IntegrationSaved,
 } from "@/lib/api/client";
 
-const PROVIDERS: { id: IntegrationProvider; label: string; help: string }[] = [
+const PROVIDERS: { id: IntegrationProvider; label: string; help: string; keyName?: string }[] = [
   { id: "heyreach", label: "HeyReach", help: "LinkedIn sending. Use an API key from your HeyReach account." },
   { id: "instantly", label: "Instantly", help: "Email sending. Use an API v2 key with campaign and lead access." },
   { id: "apollo", label: "Apollo", help: "Lead sourcing. Use an API key from your Apollo account." },
@@ -18,6 +18,14 @@ const PROVIDERS: { id: IntegrationProvider; label: string; help: string }[] = [
     id: "verifier",
     label: "MillionVerifier",
     help: "Email verification before sending. Use the API key from your MillionVerifier account.",
+  },
+  {
+    id: "slack",
+    label: "Slack (optional)",
+    help:
+      "Interested-lead alerts. Create an incoming webhook for a channel in Slack and paste its " +
+      "URL (https://hooks.slack.com/...). A test message is posted when you connect.",
+    keyName: "webhook URL",
   },
 ];
 
@@ -31,12 +39,14 @@ function ProviderRow({
   provider,
   label,
   help,
+  keyName = "API key",
   current,
   onSaved,
 }: {
   provider: IntegrationProvider;
   label: string;
   help: string;
+  keyName?: string;
   current?: IntegrationOut;
   onSaved: () => void;
 }) {
@@ -73,13 +83,13 @@ function ProviderRow({
         <input
           type="password"
           autoComplete="off"
-          placeholder={current ? "Paste a new key to replace the saved one" : "Paste API key"}
+          placeholder={current ? `Paste a new ${keyName} to replace the saved one` : `Paste ${keyName}`}
           value={key}
           onChange={(e) => setKey(e.target.value)}
           disabled={busy}
         />
         <button className="button" onClick={save} disabled={busy || key.trim().length < 8}>
-          {busy ? "Checking…" : current ? "Replace key" : "Connect"}
+          {busy ? "Checking…" : current ? `Replace ${keyName}` : "Connect"}
         </button>
       </div>
       {error && <p className="error">{error}</p>}
@@ -136,6 +146,7 @@ export function IntegrationsSection({
           provider={p.id}
           label={p.label}
           help={p.help}
+          keyName={p.keyName}
           current={byProvider.get(p.id)}
           onSaved={onChanged}
         />

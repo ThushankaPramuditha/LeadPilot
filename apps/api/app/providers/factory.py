@@ -25,6 +25,7 @@ from app.providers.base import (
 from app.providers.email.instantly import InstantlyClient
 from app.providers.http import ProviderError
 from app.providers.linkedin.heyreach import HeyReachClient
+from app.providers.notify.slack import SlackWebhook
 from app.providers.sources.apollo import ApolloClient
 from app.providers.verification.verifier import MillionVerifierClient
 
@@ -33,6 +34,7 @@ BUILDERS: dict[IntegrationProvider, Callable[[str], object]] = {
     IntegrationProvider.INSTANTLY: InstantlyClient,
     IntegrationProvider.APOLLO: ApolloClient,
     IntegrationProvider.VERIFIER: MillionVerifierClient,
+    IntegrationProvider.SLACK: SlackWebhook,
 }
 
 # Providers whose campaigns are mapped to a channel.
@@ -93,3 +95,8 @@ def lead_source_for(integration: Integration) -> LeadSource:
 def verifier_for(integration: Integration) -> EmailVerifier:
     assert integration.provider == IntegrationProvider.VERIFIER
     return cast(EmailVerifier, _build(integration.provider, _decrypted(integration)))
+
+
+def slack_for(integration: Integration) -> SlackWebhook:
+    assert integration.provider == IntegrationProvider.SLACK
+    return cast(SlackWebhook, _build(integration.provider, _decrypted(integration)))

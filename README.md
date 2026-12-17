@@ -101,6 +101,23 @@ marks the email invalid; an unsubscribe adds a suppression and closes the lead. 
 sent by CSV cannot be stopped automatically: the audit log records `lead.stop_by_hand`.
 `PUBLIC_API_URL` must be the API's public address for the webhook URL to be right.
 
+Each reply is then classified (`MODEL_CLASSIFIER`): `interested` → the lead becomes
+interested and the client's admins are alerted; `not_now` → not now (with a follow-up
+date); `not_interested` → closed; `unsubscribe` → suppressed on both channels and
+closed; out-of-office and referral replies stay `replied` and wait on the Replies
+page. Below `CLASSIFIER_REVIEW_THRESHOLD` the label is only a suggestion and the reply
+waits for a person (an unsubscribe is applied anyway). `classify_pending_replies`
+retries failed classifications and alerts every 10 minutes.
+
+Alerts go by email to every `client_admin` (set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`; with no `SMTP_HOST` email is skipped)
+and, if the client connected one, to Slack: create an incoming webhook in Slack
+(<https://api.slack.com/messaging/webhooks>) and paste its `https://hooks.slack.com/...`
+URL under Slack in Onboarding. Alerts carry the lead's name, a one-line summary and a
+link built from `WEB_APP_URL`, never the reply text. The dashboard shows this month's
+numbers, spend against the budget and what is waiting; the Replies page has the
+interested report and its CSV.
+
 ### With Docker
 
 ```bash

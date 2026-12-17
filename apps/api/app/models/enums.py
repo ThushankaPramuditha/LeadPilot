@@ -45,6 +45,7 @@ class IntegrationProvider(StrEnum):
     INSTANTLY = "instantly"
     APOLLO = "apollo"
     VERIFIER = "verifier"
+    SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
 
 class IntegrationStatus(StrEnum):

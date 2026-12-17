@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     # Public base URL of this API, used to show clients their webhook URLs.
     public_api_url: str = "http://localhost:8000"
+    # The web app's address, for links in alerts.
+    web_app_url: str = "http://localhost:3000"
 
     database_url: str = "postgresql+asyncpg://leadpilot:leadpilot@localhost:5432/leadpilot"
     redis_url: str = "redis://localhost:6379/0"
@@ -46,6 +48,14 @@ class Settings(BaseSettings):
     research_cache_ttl_days: int = 7
     recontact_cooldown_days: int = 90
     classifier_review_threshold: float = 0.6
+
+    # Alert email (CLS-03). Empty SMTP_HOST = email alerts off; Slack is per client.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
     push_batch_size: int = 100
 
     # Sourcing and validation (milestone 5). Prices turn provider usage into cost_records;

@@ -1,7 +1,7 @@
 """Beat jobs (§10.4).
 
 run_sourcing, validate_new_leads, research_qualified_leads, push_due_leads,
-close_finished_sequences, process_stale_webhook_events.
+close_finished_sequences, process_stale_webhook_events, classify_pending_replies.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -18,8 +18,10 @@ from app.models.message_set import MessageSet
 from app.models.webhook_event import WebhookEvent
 from app.orchestrator.stop import MAX_EVENT_ATTEMPTS
 from app.services.messages import leads_awaiting_messages
+from app.services.replies import pending_replies
 from app.services.research import leads_awaiting_research
 from app.tasks import run
+from app.tasks.classifier import classify_reply, send_alert
 from app.tasks.push import push_client
 from app.tasks.research import research_lead
 from app.tasks.sourcing import source_client
@@ -145,3 +147,14 @@ def process_stale_webhook_events() -> int:
     for client_id, event_id in events:
         process_webhook_event.delay(str(client_id), str(event_id))
     return len(events)
+
+
+@celery_app.task(name="app.tasks.scheduled.classify_pending_replies")
+def classify_pending_replies() -> int:
+    """Safety net: replies never classified (or failed), and interested alerts not sent."""
+    to_classify, to_alert = run(pending_replies())
+    for client_id, reply_id in to_classify:
+        classify_reply.delay(str(client_id), str(reply_id))
+    for client_id, reply_id in to_alert:
+        send_alert.delay(str(client_id), str(reply_id))
+    return len(to_classify) + len(to_alert)

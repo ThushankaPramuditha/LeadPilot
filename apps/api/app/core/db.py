@@ -82,6 +82,13 @@ async def tenant_session(ctx: "TenantContext") -> AsyncIterator[AsyncSession]:
 
 
 @asynccontextmanager
+async def client_session(client_id: UUID) -> AsyncIterator[AsyncSession]:
+    """Session restricted by RLS to one client, for background work with no signed-in user."""
+    async with _new_session(**{_CLIENT_ID: client_id}) as session:
+        yield session
+
+
+@asynccontextmanager
 async def system_session() -> AsyncIterator[AsyncSession]:
     """Session that bypasses RLS. Callers must still scope queries deliberately."""
     async with _new_session(**{_BYPASS: True}) as session:

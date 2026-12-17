@@ -1,1 +1,128 @@
-"""Token and web-search cost recording into cost_records (ADM-02)."""
+"""What an OpenAI call cost, and where to send it (ADM-02).
+
+The LLM layer turns each response's usage into ``CostEntry`` rows and hands them to a
+``CostTracker``. Agents stay free of database code: the calling task passes a
+tracker (``services.costs.DbCostTracker`` in production, ``MemoryCostTracker`` in
+tests), and the tracker decides where the rows go.
+"""
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Protocol
+
+from app.models.enums import CostKind
+
+log = logging.getLogger(__name__)
+
+_MILLION = Decimal(1_000_000)
+
+
+@dataclass(frozen=True)
+class ModelPrice:
+    """USD per million tokens."""
+
+    input: Decimal
+    cached_input: Decimal
+    output: Decimal
+
+
+def _price(input_: str, cached: str, output: str) -> ModelPrice:
+    return ModelPrice(Decimal(input_), Decimal(cached), Decimal(output))
+
+
+# OpenAI list prices. CHECK AGAINST https://openai.com/api/pricing BEFORE RELYING ON
+# REPORTED SPEND: they change, and an unknown model is recorded at $0 (with a warning).
+# Keys are model-name prefixes; the longest match wins, so dated snapshots
+# ("gpt-5-mini-2025-08-07") resolve to their family.
+PRICES: dict[str, ModelPrice] = {
+    "gpt-5": _price("1.25", "0.125", "10.00"),
+    "gpt-5-mini": _price("0.25", "0.025", "2.00"),
+    "gpt-5-nano": _price("0.05", "0.005", "0.40"),
+    "gpt-4.1": _price("2.00", "0.50", "8.00"),
+    "gpt-4.1-mini": _price("0.40", "0.10", "1.60"),
+    "gpt-4o": _price("2.50", "1.25", "10.00"),
+    "gpt-4o-mini": _price("0.15", "0.075", "0.60"),
+}
+WEB_SEARCH_USD_PER_CALL = Decimal("0.01")
+
+_warned_models: set[str] = set()
+
+
+def price_for(model: str) -> ModelPrice | None:
+    for prefix in sorted(PRICES, key=len, reverse=True):
+        if model == prefix or model.startswith(prefix + "-"):
+            return PRICES[prefix]
+    return None
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    input_tokens: int
+    cached_input_tokens: int
+    output_tokens: int  # includes reasoning tokens
+
+    @property
+    def total(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+
+@dataclass(frozen=True)
+class CostEntry:
+    kind: CostKind
+    quantity: int
+    cost_usd: Decimal
+    model: str | None = None
+
+
+def token_cost(model: str, usage: TokenUsage) -> Decimal:
+    price = price_for(model)
+    if price is None:
+        if model not in _warned_models:
+            _warned_models.add(model)
+            log.warning("No price for model %r; recording its token cost as $0", model)
+        return Decimal(0)
+    uncached = max(usage.input_tokens - usage.cached_input_tokens, 0)
+    total = (
+        uncached * price.input
+        + usage.cached_input_tokens * price.cached_input
+        + usage.output_tokens * price.output
+    ) / _MILLION
+    return total.quantize(Decimal("0.000001"))
+
+
+def entries_for_call(model: str, usage: TokenUsage | None, web_searches: int) -> list[CostEntry]:
+    entries: list[CostEntry] = []
+    if usage is not None and usage.total > 0:
+        entries.append(CostEntry(CostKind.LLM_TOKENS, usage.total, token_cost(model, usage), model))
+    if web_searches > 0:
+        entries.append(
+            CostEntry(
+                CostKind.WEB_SEARCH,
+                web_searches,
+                web_searches * WEB_SEARCH_USD_PER_CALL,
+                model,
+            )
+        )
+    return entries
+
+
+class CostTracker(Protocol):
+    """Receives the cost of every OpenAI call. Must not raise on normal operation."""
+
+    async def record(self, entries: Sequence[CostEntry]) -> None: ...
+
+
+@dataclass
+class MemoryCostTracker:
+    """Collects entries in memory. For tests and for callers that persist in bulk."""
+
+    entries: list[CostEntry] = field(default_factory=list)
+
+    async def record(self, entries: Sequence[CostEntry]) -> None:
+        self.entries.extend(entries)
+
+    @property
+    def total_usd(self) -> Decimal:
+        return sum((e.cost_usd for e in self.entries), Decimal(0))

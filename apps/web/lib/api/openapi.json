@@ -874,6 +874,78 @@
         }
       }
     },
+    "/api/v1/sending": {
+      "get": {
+        "tags": [
+          "sending"
+        ],
+        "summary": "Sending Status",
+        "operationId": "sending_status_api_v1_sending_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelStatusOut"
+                  },
+                  "type": "array",
+                  "title": "Response Sending Status Api V1 Sending Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/exports/approved": {
+      "post": {
+        "tags": [
+          "sending"
+        ],
+        "summary": "Export Approved",
+        "operationId": "export_approved_api_v1_exports_approved_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "CSV of approved leads",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -1260,6 +1332,47 @@
         ],
         "title": "Channel"
       },
+      "ChannelStatusOut": {
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready",
+            "description": "Approved leads are pushed automatically"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why automatic sending is off"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "description": "Approved leads not yet sent on this channel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel",
+          "provider",
+          "ready",
+          "problem",
+          "waiting"
+        ],
+        "title": "ChannelStatusOut"
+      },
       "ClientMode": {
         "type": "string",
         "enum": [
@@ -1529,6 +1642,24 @@
           "unknown"
         ],
         "title": "EmailStatus"
+      },
+      "ExportIn": {
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/Channel"
+          },
+          "mark_sent": {
+            "type": "boolean",
+            "title": "Mark Sent",
+            "description": "Record the leads as sent by hand, so they are never pushed again",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "title": "ExportIn"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2553,6 +2684,15 @@
             "type": "string",
             "title": "Detail",
             "description": "What is wrong, specifically, so a writer can fix it"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "suggestion"
+            ],
+            "title": "Severity",
+            "default": "blocker"
           }
         },
         "type": "object",

@@ -3,7 +3,7 @@
 import json
 
 from app.agents.llm import MemoryCostTracker
-from app.agents.qa import review_messages
+from app.agents.qa import QAResult, review_messages
 from app.agents.research.schemas import ResearchBrief
 from app.agents.writing import (
     ALL_VARIABLES,
@@ -70,8 +70,13 @@ async def test_qa_skips_llm_when_code_checks_fail() -> None:
 
 async def test_qa_llm_review_decides_and_drops_unknown_variables() -> None:
     issues = [
-        {"variable": "email_1_body", "type": "unsupported_fact", "detail": "No source for 5 SDRs"},
-        {"variable": "made_up_var", "type": "other", "detail": "ignored"},
+        {
+            "variable": "email_1_body",
+            "type": "unsupported_fact",
+            "detail": "No source for 5 SDRs",
+            "severity": "blocker",
+        },
+        {"variable": "made_up_var", "type": "other", "detail": "ignored", "severity": "blocker"},
     ]
     fake = FakeOpenAI().reply(structured_response({"issues": issues}))
     result = await review_messages(
@@ -86,3 +91,32 @@ async def test_qa_llm_review_decides_and_drops_unknown_variables() -> None:
         flat(), ALL_VARIABLES, LEAD, SELLER, BRIEF, costs=MemoryCostTracker(), client=clean.client
     )
     assert ok.passed and ok.issues == []
+    schema = fake.requests[0]["text"]["format"]["schema"]
+    assert "severity" in json.dumps(schema)
+
+
+async def test_qa_suggestions_alone_do_not_fail() -> None:
+    issues = [
+        {
+            "variable": "email_3_body",
+            "type": "other",
+            "detail": "softer close",
+            "severity": "suggestion",
+        }
+    ]
+    fake = FakeOpenAI().reply(structured_response({"issues": issues}))
+    result = await review_messages(
+        flat(), ALL_VARIABLES, LEAD, SELLER, BRIEF, costs=MemoryCostTracker(), client=fake.client
+    )
+    assert result.passed and [i.severity for i in result.issues] == ["suggestion"]
+
+
+def test_stored_results_without_severity_count_as_blockers() -> None:
+    old = QAResult.model_validate(
+        {
+            "passed": False,
+            "stage": "llm",
+            "issues": [{"variable": "", "type": "other", "detail": "x"}],
+        }
+    )
+    assert old.issues[0].severity == "blocker"

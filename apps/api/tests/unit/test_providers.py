@@ -8,8 +8,9 @@ import httpx
 import pytest
 import respx
 
+from app.providers.base import OutboundLead
 from app.providers.email.instantly import BASE_URL as IN
-from app.providers.email.instantly import InstantlyClient
+from app.providers.email.instantly import InstantlyClient, idempotency_key
 from app.providers.http import ProviderError, ProviderHTTP, ProviderUnavailable
 from app.providers.linkedin.heyreach import BASE_URL as HR
 from app.providers.linkedin.heyreach import HeyReachClient
@@ -152,3 +153,77 @@ async def test_apollo_health_check() -> None:
 
     respx.get(f"{AP}/auth/health").respond(401, json={"error": "Invalid access credentials."})
     assert await ApolloClient("ap-key").check_credentials() is False
+
+
+# ---------------------------------------------------------------- pushing (milestone 8)
+
+ANA = OutboundLead(
+    ref="set-1",
+    first_name="Ana",
+    last_name="Perez",
+    title="VP of Sales",
+    company_name="Northwind",
+    email="ana@northwind.example",
+    linkedin_url="https://www.linkedin.com/in/ana-perez",
+    variables={"li_invite": "Hi Ana", "li_msg_1": "Thanks for connecting"},
+)
+
+
+@respx.mock
+async def test_heyreach_add_leads_v2_body_and_counts() -> None:
+    route = respx.post(f"{HR}/campaign/AddLeadsToCampaignV2").respond(
+        200, json=fixture("heyreach/add_leads_v2.json")
+    )
+    result = await HeyReachClient("k").add_leads(
+        "235", "77", [ANA, ANA.model_copy(update={"ref": "set-2"})]
+    )
+
+    assert (result.added, result.updated, result.failed) == (1, 1, 0)
+    body = json.loads(route.calls.last.request.content)
+    assert body["campaignId"] == 235 and body["resumePausedCampaign"] is False
+    pair = body["accountLeadPairs"][0]
+    assert pair["linkedInAccountId"] == 77
+    lead = pair["lead"]
+    assert lead["profileUrl"] == "https://www.linkedin.com/in/ana-perez"
+    assert lead["position"] == "VP of Sales" and lead["summary"] == ""
+    assert lead["customUserFields"] == [
+        {"name": "li_invite", "value": "Hi Ana"},
+        {"name": "li_msg_1", "value": "Thanks for connecting"},
+    ]
+
+
+async def test_heyreach_add_leads_needs_a_numeric_sender_account() -> None:
+    with pytest.raises(ProviderError, match="sender account"):
+        await HeyReachClient("k").add_leads("235", None, [ANA])
+    with pytest.raises(ProviderError, match="not a HeyReach id"):
+        await HeyReachClient("k").add_leads("235", "abc", [ANA])
+
+
+@respx.mock
+async def test_instantly_add_leads_body_counts_and_idempotency() -> None:
+    route = respx.post(f"{IN}/leads/add").respond(200, json=fixture("instantly/leads_add.json"))
+    email_ana = ANA.model_copy(
+        update={"variables": {"email_1_subject": "Northwind", "email_1_body": "Hi"}}
+    )
+    result = await InstantlyClient("k").add_leads("camp-uuid", [email_ana])
+
+    assert (result.added, result.skipped, result.failed) == (1, 1, 0)
+    body = json.loads(route.calls.last.request.content)
+    assert body["campaign_id"] == "camp-uuid" and body["skip_if_in_campaign"] is True
+    assert body["idempotency_key"] == idempotency_key("camp-uuid", [email_ana])
+    assert len(body["idempotency_key"]) <= 128
+    [lead] = body["leads"]
+    assert lead["email"] == "ana@northwind.example" and lead["job_title"] == "VP of Sales"
+    assert lead["custom_variables"] == {"email_1_subject": "Northwind", "email_1_body": "Hi"}
+    assert "linkedin_url" not in lead  # the item schema allows no extra fields
+
+
+def test_instantly_idempotency_key_ignores_order() -> None:
+    a, b = ANA, ANA.model_copy(update={"ref": "set-2"})
+    assert idempotency_key("c", [a, b]) == idempotency_key("c", [b, a])
+    assert idempotency_key("c", [a]) != idempotency_key("c", [b])
+
+
+async def test_instantly_add_leads_requires_email() -> None:
+    with pytest.raises(ValueError, match="needs an email"):
+        await InstantlyClient("k").add_leads("c", [ANA.model_copy(update={"email": None})])

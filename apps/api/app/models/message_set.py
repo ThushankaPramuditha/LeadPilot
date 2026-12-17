@@ -2,14 +2,17 @@
 
 Every write, rewrite and human edit adds a version; a row is never edited after it is
 approved. ``variables`` is the flat §10.1 dict; ``qa_result`` a ``QAResult`` dump.
-Push timestamps are filled by the orchestrator (milestone 8) and guard double pushes.
+Push timestamps are filled by the orchestrator (or by a CSV hand-off, ``*_via`` =
+``csv``) and guard double pushes. ``push_*`` columns hold the retry state: a claim
+lease so two workers never push the same set at once, the failure count, the last
+error and when to try again.
 """
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,7 +21,17 @@ from app.models.base import Base, TenantMixin
 
 class MessageSet(TenantMixin, Base):
     __tablename__ = "message_sets"
-    __table_args__ = (UniqueConstraint("lead_id", "version"),)
+    __table_args__ = (
+        UniqueConstraint("lead_id", "version"),
+        Index(
+            "ix_message_sets_unpushed",
+            "client_id",
+            postgresql_where=text(
+                "approved_at IS NOT NULL"
+                " AND (pushed_linkedin_at IS NULL OR pushed_email_at IS NULL)"
+            ),
+        ),
+    )
 
     lead_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("leads.id", ondelete="CASCADE"), index=True
@@ -32,3 +45,9 @@ class MessageSet(TenantMixin, Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pushed_linkedin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pushed_email_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pushed_linkedin_via: Mapped[str | None] = mapped_column(String(20))  # heyreach | csv
+    pushed_email_via: Mapped[str | None] = mapped_column(String(20))  # instantly | csv
+    push_attempts: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    push_error: Mapped[str | None] = mapped_column(String(500))
+    next_push_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    push_claimed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -172,8 +172,8 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)` |
 | `lead_status_history` | lead_id, from_status, to_status, reason, actor | Written on every transition |
 | `company_research_cache` | company_domain, notes, sources (JSONB), expires_at | Global, 7-day TTL (`RES-03`) |
-| `research_briefs` | lead_id, brief (JSONB), sources (JSONB), models (JSONB) | |
-| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, approved_by, approved_at, pushed_linkedin_at, pushed_email_at | Never updated in place after approval; new version instead |
+| `research_briefs` | lead_id (unique), brief (JSONB), sources (JSONB), models (JSONB) | One brief per lead. Kept when the lead is rejected on a do-not-contact flag |
+| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_email_at, pushed_email_via, push_attempts, push_error, next_push_at, push_claimed_until | Every write, rewrite and human edit adds a version; never updated in place after approval. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `push_*` = retry state and claim lease (§10.3) |
 | `webhook_events` | client_id, provider, event_type, dedupe_key (unique), payload (JSONB), processed_at, error | Raw events |
 | `replies` | lead_id, channel, text, classification, follow_up_date, referral (JSONB) | |
 | `suppressions` | client_id (nullable = global), email, domain, linkedin_url, reason | Checked before every push |
@@ -194,13 +194,14 @@ Statuses (enum `LeadStatus`):
 | `new` | `rejected` | Duplicate, suppressed, existing customer, competitor, or contacted in last 90 days |
 | `verified` | `qualified` | `icp_score >= client.score_threshold` |
 | `verified` | `rejected` | Score below threshold |
-| `qualified` | `researched` | Research brief and message set created |
-| `qualified` | `rejected` | Research flags do-not-contact |
-| `researched` | `approved` | QA passed (autopilot) or QA passed + client approved (copilot) |
-| `researched` | `rejected` | QA failed twice and reviewer rejected |
-| `approved` | `in_sequence` | Pushed to at least one channel |
+| `qualified` | `researched` | Message set created. A research brief alone keeps the lead `qualified` until its messages exist |
+| `qualified` | `rejected` | Research raises any do-not-contact flag (closed set, §8.2) |
+| `researched` | `approved` | Autopilot and QA passed, or a reviewer approves (copilot, or QA failed twice). A reviewer may approve a version with QA issues |
+| `researched` | `rejected` | Reviewer rejects |
+| `approved` | `in_sequence` | Sent on at least one channel (pushed, or handed off by CSV) |
+| `approved` | `rejected` | Suppressed when re-checked just before sending (`CMP-04`) |
 | `in_sequence` | `replied` | Reply webhook on any channel |
-| `in_sequence` | `closed` | Sequences finished with no reply, bounce on only channel, or unsubscribe |
+| `in_sequence` | `closed` | Sequences finished with no reply, bounce on only channel, unsubscribe, or suppressed before the second channel was sent |
 | `replied` | `interested` / `not_now` / `closed` | Reply classification |
 
 Rules:
@@ -241,21 +242,26 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
 - **Input:** `Lead`, `ClientProfile`.
 - **Output (`ResearchBrief`):** company_summary, what_they_sell, recent_events[{fact, date, source_url}], hiring_signals[], tech_signals[], person_context{role_focus, public_activity[]}, likely_pain_points[], personalization_hooks[{hook, source_url, confidence}], icp_fit_score, icp_fit_reason, do_not_contact_flags[].
 - **Calls:** company research (cached per domain, 7 days) and person research in parallel → structuring call.
-- **Rules:** professional information only (`CMP-02`); drop any hook whose `source_url` was not returned by the search (`RES-05`).
+- **Rules:** professional information only (`CMP-02`); drop any hook or event whose `source_url` was not returned by the search (`RES-05`; URLs compared without tracking parameters, case or trailing slash).
+- **Do-not-contact flags** are a closed set: `left_company`, `competitor`, `existing_customer`, `sensitive_situation`, `not_a_business_contact`. Any flag rejects the lead; the brief is kept.
+- One brief per lead. Company notes are shared across clients through the global cache.
 - Reference implementation: `research_agent.py` (port into `agents/research/`).
 
 ### 8.3 Writing agent (`WRT-01`–`WRT-05`)
 
 - **Input:** `ResearchBrief`, `ClientProfile`, available channels for the lead.
-- **Output (`MessageVariables`):** exactly the variables in §10.1, for the channels the lead has.
+- **Output (`MessageVariables`):** exactly the variables in §10.1, for the channels the lead has. The model fills `MessageDraft` (one optional group per channel, strict JSON); `flatten()` turns it into the flat dict that is stored and pushed.
+- **Channels:** LinkedIn when the lead has a LinkedIn URL; email when it has an email whose status is not `invalid`.
 - **Rules:** use only facts in the brief; follow brand voice and banned phrases; LinkedIn and email openers must differ; `li_invite` within LinkedIn's connection-note limit (configurable, default 280 characters to leave margin).
 
 ### 8.4 QA agent (`QA-01`–`QA-04`)
 
 - **Input:** `MessageVariables`, `ResearchBrief`, `ClientProfile`.
-- **Output (`QAResult`):** passed (bool), issues[{variable, type, detail}], where type ∈ `unsupported_fact`, `wrong_name`, `placeholder`, `too_long`, `banned_claim`, `off_brand`, `other`.
+- **Output (`QAResult`):** passed (bool), stage (`checks` / `llm`: where it stopped), issues[{variable, type, detail, severity}], where type ∈ `unsupported_fact`, `wrong_name`, `placeholder`, `too_long`, `banned_claim`, `off_brand`, `other` and severity ∈ `blocker`, `suggestion`.
+- **Passing:** no blockers. Suggestions (style and wording) are shown to reviewers but never fail QA or trigger a rewrite. Code checks only report blockers. General statements about the seller's offer, or challenges described as common, are not unsupported facts; presenting a guess about the lead's situation as known is.
 - **Rules:** separate call and prompt from the writing agent. Deterministic checks run first in code (length limits, `{{` leftovers, lead name and company present where expected, banned phrases); the LLM check runs only if those pass.
-- **Flow:** fail → writing agent rewrites once with the issues → QA again → second fail goes to the human review queue.
+- **Flow:** fail → writing agent rewrites once with the issues → QA again → second fail goes to the human review queue (even on autopilot). Every attempt is stored as a message-set version.
+- **Review queue** (`services/review.py`): `researched` leads, latest version only. Any member of the client may approve, edit or reject. Edits create a new version and re-run QA. Acting on a stale version, or on a lead that is no longer waiting, returns 409.
 
 ### 8.5 Reply classifier (`CLS-01`–`CLS-03`)
 
@@ -299,14 +305,15 @@ class EmailSender(Protocol):       # Instantly
     async def check_credentials(self) -> bool: ...
 ```
 
-- `OutboundLead` carries identity fields plus `variables: dict[str, str]` (§10.1).
+- `OutboundLead` carries `ref` (the message-set id), identity fields (name, title, company, email, LinkedIn URL, location) plus `variables: dict[str, str]`: only the pushed channel's variables (§10.1).
+- `PushResult` holds the provider's counts for one batch (added, updated, skipped, failed). A batch that returns at all was accepted; leads already in the campaign count as skipped.
 - `LeadSource.search` skips people in `exclude_refs` (stable source ids, e.g. `apollo:<id>`) **before** any paid call, and resumes at `start_page`. If a paid call fails part-way it returns what was already paid for, with `error` set, rather than raising.
 - Adapters raise `ProviderAuthError` (key rejected), `ProviderUnavailable` (unreachable after retries), `ProviderOutOfCredits` (account empty) or `ProviderError` (other refusals), all from `providers/http.py`.
 - Adapters are created per client from `integrations` by `providers/factory.py`.
 - Each adapter has a fake implementation in `tests/fakes/` used by all non-provider tests.
 - **Before implementing an adapter, check the provider's current API docs** for endpoint paths, payload shapes, limits and webhook payloads, and save sample payloads in `tests/fixtures/`. Known constraints to verify:
-  - HeyReach: custom field names must exactly match sequence variables; confirm accepted characters and length for long message text.
-  - Instantly: API v2 with Bearer key; `custom_variables` on leads; webhooks require a qualifying plan; payloads have no event ID.
+  - HeyReach: `POST /campaign/AddLeadsToCampaignV2`, at most 100 leads per call, each paired with an integer LinkedIn sender account id (`campaign_mappings.linkedin_account_id`). `customUserFields` names may contain only letters, digits and `_`; custom field names must exactly match sequence variables. `StopLeadInCampaign` needs the lead's HeyReach `leadMemberId` (milestone 9). Still to confirm with a live account: the answer for a DRAFT campaign.
+  - Instantly: API v2 with Bearer key; `POST /leads/add` (up to 1000 per call) with `custom_variables`, `skip_if_in_campaign` and an `idempotency_key` derived from the batch's refs; webhooks require a qualifying plan; payloads have no event ID. Which call stops one lead's sequence is not clearly documented: confirm in milestone 9.
   - Apollo: people search (`/mixed_people/api_search`) is free but returns no emails; enrichment (`/people/bulk_match`, max 10 per call) costs about one credit per person.
   - MillionVerifier: single-check API takes the key in the query string (keep `httpx`/`httpcore` logging at WARNING); always HTTP 200, errors are in the `result`/`error` fields.
 
@@ -334,11 +341,13 @@ Defined once in `agents/writing/schemas.py` and imported everywhere else. Client
 ```
 sourcing task (per source, per client, parallel)
   → validation task: dedupe → suppression → verify email → score   [new → verified → qualified | rejected]
-  → research task                                                   [qualified → researched | rejected]
-  → writing task → qa task (→ rewrite once → qa)                     [message_set created]
+  → research task (brief; then queues writing)                      [qualified | rejected]
+  → writing task: write → qa (→ rewrite once → qa)                   [qualified → researched]
   → copilot: wait for approval | autopilot: approve                 [researched → approved]
-  → push task                                                       [approved → in_sequence]
+  → push task (or CSV hand-off)                                     [approved → in_sequence]
 ```
+
+Every step is also a function that runs on its own for one client or one lead (`scripts/pipeline.py source | validate | research | write | push | export`, `--lead <id>`). Only the push step needs HeyReach or Instantly.
 
 Each arrow is a Celery task that loads the lead by id, checks its current status, does one step and transitions it. Tasks are safe to retry (§12).
 
@@ -350,14 +359,18 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 - A lead whose email cannot be checked yet (no verifier, verifier down, out of credits, budget reached) **stays `new`** and is retried by `validate_new_leads`.
 - An undeliverable email with a LinkedIn URL continues as LinkedIn-only (`email_status = invalid`); with no usable channel the lead is rejected.
 
-### 10.3 Push and stagger (orchestrator, `ORC-02`–`ORC-05`)
+### 10.3 Push and stagger (orchestrator, `ORC-02`–`ORC-06`)
 
-- Re-check suppression immediately before every push (`CMP-04`).
+- A message set is **pending** on a channel when it is approved, the lead is `approved` or `in_sequence`, the set has that channel's variables, the lead has the channel's identity, and nothing was sent there yet (`services/sending.py`).
+- A channel is **ready** when its tool is connected with an `active` key and a campaign is mapped (LinkedIn also needs a sender account). Until then its leads wait; nothing earlier in the pipeline needs the sending tools.
+- Re-check suppression immediately before every push (`CMP-04`): a suppressed lead is rejected (or closed if already `in_sequence`), not sent.
 - Lead with a LinkedIn URL → push to HeyReach on day 0.
-- Lead with a valid email → push to Instantly after `EMAIL_STAGGER_DAYS` (default 2) via a scheduled task.
-- Lead with only one channel → that channel only, no delay.
-- Batch up to 100 leads per provider call; respect per-client rate limits in Redis.
-- Record `pushed_linkedin_at` / `pushed_email_at`. Never push the same message set to the same channel twice.
+- Lead with a valid email → push to Instantly `EMAIL_STAGGER_DAYS` (default 2) after LinkedIn was sent. No delay when the lead has only one channel or the client's LinkedIn is not ready (unless LinkedIn was already sent by hand, which starts the clock).
+- Batch up to `PUSH_BATCH_SIZE` (100) leads per provider call.
+- Three phases (`orchestrator/push.py`): claim the batch (`FOR UPDATE SKIP LOCKED`, 15-minute lease in `push_claimed_until`) → push outside any transaction → record. Record `pushed_<channel>_at` / `_via`. Never push the same message set to the same channel twice.
+- Failure: count an attempt, retry after backoff (15 min doubling, max 12 h), give up after 5 attempts with an error-level alert log (milestone 10 adds real alerts). A rejected key marks the integration `invalid`, counts no attempt and pauses the channel until a new key is saved.
+- **CSV hand-off** (`services/exports.py`, `POST /exports/approved`): one channel per file, identity columns plus the §10.1 variables, formula-guarded. A plain download changes nothing; `mark_sent` records the leads as sent by hand (`_via = csv`, lead → `in_sequence`) so they are never pushed later. Both are audited.
+- Per-client provider rate limits in Redis: not needed at MVP volume (a few batch calls per run); revisit in hardening.
 
 ### 10.4 Scheduled jobs (Celery Beat)
 
@@ -365,9 +378,9 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 | --- | --- | --- |
 | `run_sourcing` | daily per client | Pull new leads within quota (`SRC-05`), then validate them |
 | `validate_new_leads` | every 10 min | Validate `new` leads: CSV uploads and leads waiting for an email check |
-| `push_due_email_leads` | every 15 min | Push leads whose email stagger has elapsed |
+| `research_qualified_leads` | every 15 min | Safety net: research `qualified` leads with no brief, and queue writing for briefs with no messages (both idle 30 min, so running tasks are not doubled) |
+| `push_due_leads` | every 5 min | For clients with a connected sending tool: first pushes (copilot approvals), email whose stagger has elapsed, and retries whose backoff has ended (`ORC-02`–`ORC-06`). Autopilot approvals also queue a push at once |
 | `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`) |
-| `retry_failed_pushes` | every 15 min | Retry with backoff; alert after repeated failures (`ORC-06`) |
 | `process_stale_webhook_events` | every 5 min | Safety net for events not yet processed |
 
 For `close_finished_sequences`: use the provider's completion signal where one exists (Instantly `campaign_completed` / lead status). If HeyReach exposes no per-lead completion event, close after the campaign's configured total duration plus a buffer. Verify this against the HeyReach API before implementing.
@@ -448,7 +461,8 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Account | `GET /me`, `PUT /me/password` |
 | Lists | `POST /uploads/leads` (CSV), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
 | Leads | `GET /leads` (filters: status, score, source, channel), `GET /leads/{id}` (with brief, messages, history) |
-| Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA) |
+| Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA). 409 when the version is stale or the lead is no longer waiting |
+| Sending | `GET /sending` (per channel: ready, why not, leads waiting), `POST /exports/approved` (`{channel, mark_sent}` → CSV) |
 | Replies | `GET /replies` |
 | Reports | `GET /reports/interested`, `GET /reports/interested.csv`, `GET /dashboard/summary` |
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
@@ -567,7 +581,7 @@ Build in this order; each milestone ends with passing tests.
 | RES-01–05 | `agents/research/`, `models/company_research_cache.py` |
 | WRT-01–05 | `agents/writing/` |
 | QA-01–04 | `agents/qa/`, `api/review.py` |
-| ORC-01–06 | `orchestrator/`, `tasks/push.py`, `worker.py` (beat) |
+| ORC-01–06 | `orchestrator/`, `services/sending.py`, `services/exports.py`, `tasks/push.py`, `worker.py` (beat) |
 | WHK-01–06 | `api/webhooks/`, `services/webhook_processing.py` |
 | CLS-01–03 | `agents/classifier/`, `services/reply_routing.py` |
 | RPT-01–03 | `api/reports.py`, `apps/web/app/dashboard/` |

@@ -13,6 +13,7 @@ from app.api import (
     replies,
     reports,
     review,
+    sending,
     uploads,
     users,
 )
@@ -27,6 +28,7 @@ api_router.include_router(campaign_mappings.router)
 api_router.include_router(uploads.router)
 api_router.include_router(leads.router)
 api_router.include_router(review.router)
+api_router.include_router(sending.router)
 api_router.include_router(replies.router)
 api_router.include_router(reports.router)
 api_router.include_router(users.router)

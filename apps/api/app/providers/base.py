@@ -49,10 +49,27 @@ class SourcingResult(BaseModel):
 
 
 class OutboundLead(BaseModel):
+    """A lead as pushed to a sending tool: identity plus the §10.1 variables."""
+
+    ref: str  # our message-set id; lets a push be matched back and kept idempotent
+    first_name: str | None = None
+    last_name: str | None = None
+    title: str | None = None
+    company_name: str | None = None
+    email: str | None = None
+    linkedin_url: str | None = None
+    location: str | None = None
     variables: dict[str, str]
 
 
-class PushResult(BaseModel): ...
+class PushResult(BaseModel):
+    """Counts as the provider reported them for one batch. A batch that returns at all
+    was accepted; leads already in the campaign count as ``skipped``, not failures."""
+
+    added: int = 0
+    updated: int = 0
+    skipped: int = 0
+    failed: int = 0
 
 
 class ExternalCampaign(BaseModel):

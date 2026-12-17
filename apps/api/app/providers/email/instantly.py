@@ -6,10 +6,16 @@
   402 = workspace has no paid plan. Needs scope ``campaigns:read``.
 - There is no dedicated "check key" endpoint; listing one campaign is the cheapest check.
 
-Pushing (``POST /leads/add``, up to 1000 per call) and stopping leads are built with
-the orchestrator (milestone 8).
+- ``POST /leads/add`` (scope ``leads:create``): up to 1000 leads per call, each needs
+  an email; ``custom_variables`` values are strings. We send ``skip_if_in_campaign``
+  and an ``idempotency_key`` derived from the leads' refs, so a retried or repeated
+  batch adds nobody twice. The response counts uploaded, duplicated, skipped,
+  blocklisted and invalid leads.
+- Stopping a lead's sequence is not clearly documented (interest status vs delete):
+  built and checked with webhooks (milestone 9).
 """
 
+import hashlib
 from typing import Any
 
 from app.providers.base import ExternalCampaign, OutboundLead, PushResult
@@ -18,6 +24,7 @@ from app.providers.http import ProviderAuthError, ProviderHTTP
 BASE_URL = "https://api.instantly.ai/api/v2"
 PAGE_SIZE = 100
 MAX_PAGES = 50
+MAX_PUSH = 1000  # leads per /leads/add call
 
 # Campaign status codes (API v2 schema).
 STATUSES = {
@@ -65,10 +72,49 @@ class InstantlyClient:
         return campaigns
 
     async def add_leads(self, campaign_id: str, leads: list[OutboundLead]) -> PushResult:
-        raise NotImplementedError("Instantly push is built in milestone 8")
+        if len(leads) > MAX_PUSH:
+            raise ValueError(f"at most {MAX_PUSH} leads per call")
+        if any(not lead.email for lead in leads):
+            raise ValueError("every lead pushed to Instantly needs an email")
+        body = {
+            "campaign_id": campaign_id,
+            "leads": [_lead(lead) for lead in leads],
+            "skip_if_in_campaign": True,
+            "verify_leads_on_import": False,  # already verified (MillionVerifier)
+            "idempotency_key": idempotency_key(campaign_id, leads),
+        }
+        data: dict[str, Any] = (await self._http.request("POST", "/leads/add", json=body)).json()
+
+        def count(*keys: str) -> int:
+            return sum(int(data.get(k) or 0) for k in keys)
+
+        return PushResult(
+            added=count("leads_uploaded"),
+            skipped=count("duplicated_leads", "skipped_count", "duplicate_email_count"),
+            failed=count("in_blocklist", "invalid_email_count", "incomplete_count"),
+        )
 
     async def stop_lead(self, campaign_id: str, email: str) -> None:
-        raise NotImplementedError("Instantly stop is built in milestone 8")
+        raise NotImplementedError("Instantly stop is built with webhooks (milestone 9)")
+
+
+def idempotency_key(campaign_id: str, leads: list[OutboundLead]) -> str:
+    refs = ",".join(sorted(lead.ref for lead in leads))
+    return "lp-" + hashlib.sha256(f"{campaign_id}|{refs}".encode()).hexdigest()[:60]
+
+
+def _lead(lead: OutboundLead) -> dict[str, Any]:
+    fields = {
+        "email": lead.email,
+        "first_name": lead.first_name,
+        "last_name": lead.last_name,
+        "company_name": lead.company_name,
+        "job_title": lead.title,
+    }
+    return {
+        **{k: v for k, v in fields.items() if v},
+        "custom_variables": dict(lead.variables),
+    }
 
 
 def _campaign(item: dict[str, Any]) -> ExternalCampaign:

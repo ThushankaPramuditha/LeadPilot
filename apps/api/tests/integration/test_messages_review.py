@@ -17,7 +17,16 @@ from tests.integration.conftest import SeededTenant
 
 PASS = structured_response({"issues": []})
 FAIL = structured_response(
-    {"issues": [{"variable": "email_1_body", "type": "unsupported_fact", "detail": "no source"}]}
+    {
+        "issues": [
+            {
+                "variable": "email_1_body",
+                "type": "unsupported_fact",
+                "detail": "no source",
+                "severity": "blocker",
+            }
+        ]
+    }
 )
 
 

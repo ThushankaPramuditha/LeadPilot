@@ -58,7 +58,9 @@ cd apps/api
 .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"           # CSV uploads, deferred leads
 .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" --limit 3 # briefs for qualified leads
 .venv/Scripts/python scripts/pipeline.py write --client "Dev Company" --limit 3    # messages + QA
-# any step for one lead: research|write --client "Dev Company" --lead <lead id>
+.venv/Scripts/python scripts/pipeline.py push --client "Dev Company"               # to HeyReach/Instantly, if connected
+.venv/Scripts/python scripts/pipeline.py export --client "Dev Company" --channel email --out approved.csv
+# any step for one lead: research|write|push --client "Dev Company" --lead <lead id>
 ```
 
 Apollo search is free; enrichment (email, LinkedIn URL) costs about one credit per new
@@ -66,14 +68,23 @@ person, so people already stored are skipped first. Emails Apollo marks verified
 the paid MillionVerifier check (`TRUST_SOURCE_VERIFIED_EMAILS`).
 
 Qualified leads are then researched (OpenAI web search on the company and the person,
-then a structured brief, roughly $0.05-0.15 per lead). Company notes are cached per
+then a structured brief, about $0.20 per lead in the first live run). Company notes are cached per
 domain for 7 days and shared by all clients. The brief appears on the lead's page.
 
-Messages are then written for the lead's channels (LinkedIn and/or email, ง10.1
+Messages are then written for the lead's channels (LinkedIn and/or email, ยง10.1
 variables) and checked: code checks first (lengths, placeholders, names, banned
 phrases), then an LLM review. A failed check gets one rewrite. Copilot leads, and any
 lead whose messages fail QA twice, wait on the Review page; autopilot leads that pass
-are approved automatically. No HeyReach or Instantly connection is needed until sending.
+are approved automatically. QA issues are blockers (must be fixed) or suggestions
+(shown to the reviewer, never fail QA). Writing and QA cost about $0.05 per lead per
+round. No HeyReach or Instantly connection is needed until sending.
+
+Approved leads are sent from the Sending page. Once HeyReach and/or Instantly are
+connected (onboarding: API key + campaign mapping; LinkedIn also needs a sender
+account), `push_due_leads` pushes them every 5 minutes: LinkedIn on day 0, email
+`EMAIL_STAGGER_DAYS` later, with retries and backoff. Until then, download each
+channel's CSV and import it into the tool by hand; "Download & mark as sent" records
+the hand-off so those leads are never pushed later.
 
 ### With Docker
 

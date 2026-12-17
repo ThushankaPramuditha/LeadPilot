@@ -9,7 +9,7 @@ import json
 from app.agents.llm import CostTracker, LLMClient, call_structured
 from app.agents.qa import prompts
 from app.agents.qa.checks import run_checks
-from app.agents.qa.schemas import QAResult, QAReview
+from app.agents.qa.schemas import QAIssue, QAResult, QAReview, blockers
 from app.agents.research.schemas import ResearchBrief
 from app.agents.writing.agent import brief_json
 from app.agents.writing.schemas import MessageVariables, WritingClient, WritingLead
@@ -54,5 +54,9 @@ async def review_messages(
         client=client,
     )
     # Issues must point at a real variable (or '' for the whole set).
-    found = [i for i in review.issues if i.variable in variables or i.variable == ""]
-    return QAResult(passed=not found, issues=found, stage="llm")
+    found = [
+        QAIssue.model_validate(i.model_dump())
+        for i in review.issues
+        if i.variable in variables or i.variable == ""
+    ]
+    return QAResult(passed=not blockers(found), issues=found, stage="llm")

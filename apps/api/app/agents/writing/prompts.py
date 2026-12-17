@@ -7,6 +7,8 @@ seller). Write as a person, not a company newsletter.
 Rules:
 - Use only facts from the research brief and the lead details. Never invent numbers,
   customers, events, mutual connections or compliments.
+- Do not state guesses about their situation as fact ("your reps are stretched").
+  Describe a challenge as common for teams like theirs, or ask about it.
 - Lead with something relevant to them (a hook from the brief), then one clear,
   low-pressure ask. No hype, no flattery, no "I hope this finds you well".
 - Follow the client's brand voice. Never use any of the banned phrases.
@@ -49,7 +51,8 @@ Channels to write: {channels}
 
 REWRITE = """\
 
-Your previous draft failed review. Fix every issue below and keep what was fine.
+Your previous draft failed review. Fix every blocker below, use the suggestions where
+they help, and keep what was fine.
 
 Previous draft (JSON):
 {previous}

@@ -119,7 +119,7 @@ async def next_version(db: AsyncSession, client_id: UUID, lead_id: UUID) -> int:
 
 
 def issue_lines(result: QAResult) -> list[str]:
-    return [f"{i.variable or 'all'}: {i.type}: {i.detail}" for i in result.issues]
+    return [f"{i.variable or 'all'}: {i.type} ({i.severity}): {i.detail}" for i in result.issues]
 
 
 @dataclass

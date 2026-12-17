@@ -1,10 +1,17 @@
 import type { MessageSet } from "@/lib/api/client";
 import { formatDate } from "@/lib/format";
-import { orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
+import { issueStyle, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
 
 export function QAStatus({ set }: { set: MessageSet }) {
-  if (set.qa_passed) return <span className="qa qa-pass">QA passed</span>;
-  return <span className="qa qa-fail">QA: {set.qa_result?.issues.length ?? 0} issue(s)</span>;
+  const issues = set.qa_result?.issues ?? [];
+  const suggestions = issues.filter((i) => i.severity === "suggestion").length;
+  if (set.qa_passed)
+    return (
+      <span className="qa qa-pass">
+        QA passed{suggestions ? ` · ${suggestions} suggestion(s)` : ""}
+      </span>
+    );
+  return <span className="qa qa-fail">QA: {issues.length - suggestions} blocker(s)</span>;
 }
 
 /** Read-only view of one message-set version, issues shown under each message. */
@@ -22,8 +29,8 @@ export function MessageSetView({ set }: { set: MessageSet }) {
       {issues
         .filter((i) => !i.variable)
         .map((i, n) => (
-          <p key={n} className="error">
-            {i.type}: {i.detail}
+          <p key={n} className={issueStyle(i).className}>
+            {issueStyle(i).label}: {i.detail}
           </p>
         ))}
       {orderedVariables(set.variables).map((name) => (
@@ -33,8 +40,8 @@ export function MessageSetView({ set }: { set: MessageSet }) {
           {issues
             .filter((i) => i.variable === name)
             .map((i, n) => (
-              <p key={n} className="error">
-                {i.type.replaceAll("_", " ")}: {i.detail}
+              <p key={n} className={issueStyle(i).className}>
+                {issueStyle(i).label}: {i.detail}
               </p>
             ))}
         </div>

@@ -5,16 +5,25 @@
     .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"
     .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" [--limit 3 | --lead ID]
     .venv/Scripts/python scripts/pipeline.py write --client "Dev Company" [--limit 3 | --lead ID]
+    .venv/Scripts/python scripts/pipeline.py push --client "Dev Company" [--lead ID]
+    .venv/Scripts/python scripts/pipeline.py export --client "Dev Company" --channel email
+        [--mark-sent] [--out approved.csv]
 
-``connect-dev-keys`` saves DEV_APOLLO_API_KEY and DEV_VERIFIER_API_KEY from .env as
-the client's integrations (each key is checked with the provider first).
+``connect-dev-keys`` saves the DEV_*_API_KEY values from .env (Apollo, MillionVerifier,
+HeyReach, Instantly; empty ones are skipped) as the client's integrations, each key
+checked with the provider first. HeyReach / Instantly also need a campaign mapped
+(Settings → Campaigns) before ``push`` sends anything.
 ``source`` spends Apollo credits: about one per new person. ``--limit`` sets the
 run's size (ignoring the daily quota); without it the remaining daily quota applies.
 New leads are then validated: one MillionVerifier credit per email still unverified.
 ``research`` writes briefs for `qualified` leads (OpenAI with web search, roughly
-$0.05-0.15 per lead; company notes are reused for 7 days). ``--limit`` defaults to 3.
-``write`` writes and QA-checks messages for researched leads (about $0.02-0.06 per lead);
+about $0.20 per lead; company notes are reused for 7 days). ``--limit`` defaults to 3.
+``write`` writes and QA-checks messages for researched leads (about $0.05 per lead per round);
 copilot leads then wait in the review queue. ``--lead`` runs a step for one lead.
+``push`` sends approved leads to the connected tools (LinkedIn now, email after the
+stagger); channels that are not set up are reported and skipped. ``export`` writes the
+approved leads of one channel as CSV; ``--mark-sent`` records them as sent by hand so
+they are never pushed later.
 """
 
 import argparse
@@ -32,8 +41,10 @@ from app.core.db import client_session, system_session  # noqa: E402
 from app.core.errors import DomainError  # noqa: E402
 from app.core.tenancy import TenantContext  # noqa: E402
 from app.models import Client  # noqa: E402
-from app.models.enums import IntegrationProvider  # noqa: E402
+from app.models.enums import Channel, IntegrationProvider  # noqa: E402
+from app.orchestrator.push import push_client  # noqa: E402
 from app.services import integrations  # noqa: E402
+from app.services.exports import export_approved  # noqa: E402
 from app.services.messages import leads_awaiting_messages, write_for_lead  # noqa: E402
 from app.services.research import leads_awaiting_research, research_lead  # noqa: E402
 from app.services.sourcing import run_sourcing  # noqa: E402
@@ -54,6 +65,8 @@ async def connect_dev_keys(name: str) -> None:
     keys = {
         IntegrationProvider.APOLLO: settings.dev_apollo_api_key,
         IntegrationProvider.VERIFIER: settings.dev_verifier_api_key,
+        IntegrationProvider.HEYREACH: settings.dev_heyreach_api_key,
+        IntegrationProvider.INSTANTLY: settings.dev_instantly_api_key,
     }
     for provider, key in keys.items():
         if not key:
@@ -120,10 +133,40 @@ async def write(name: str, limit: int, lead: UUID | None) -> None:
         print(f"{lead_id}: {result.outcome}{detail}, {result.versions} version(s)")
 
 
+async def push(name: str, lead: UUID | None) -> None:
+    client_id = await _client_id(name)
+    run = await push_client(client_id, lead_ids=[lead] if lead else None)
+    print(f"Pushed: {run.pushed or 'none'}; failed: {run.failed or 'none'}")
+    if run.suppressed:
+        print(f"Suppressed before sending: {run.suppressed}")
+    for channel, why in run.waiting.items():
+        print(f"  {channel}: not sent automatically: {why}")
+
+
+async def export(name: str, channel: Channel, mark_sent: bool) -> tuple[str, int]:
+    client_id = await _client_id(name)
+    async with client_session(client_id) as db:
+        return await export_approved(
+            db, TenantContext.system(client_id), channel, mark_as_sent=mark_sent
+        )
+
+
+BOM = "\ufeff"  # spreadsheets then read names as UTF-8
+
+
+def write_export(text: str, count: int, out: str | None, mark_sent: bool) -> None:
+    if not out:
+        sys.stdout.write(text)
+        return
+    Path(out).write_text(BOM + text, encoding="utf-8")
+    print(f"{count} lead(s) written to {out}" + (", marked as sent" if mark_sent else ""))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("connect-dev-keys", "source", "validate", "research", "write"):
+    commands = ("connect-dev-keys", "source", "validate", "research", "write", "push", "export")
+    for command in commands:
         p = sub.add_parser(command)
         p.add_argument("--client", required=True, help="client name")
         if command == "source":
@@ -131,6 +174,12 @@ def main() -> None:
         if command in ("research", "write"):
             p.add_argument("--limit", type=int, default=3, help="most leads to process")
             p.add_argument("--lead", type=UUID, help="process this one lead only")
+        if command == "push":
+            p.add_argument("--lead", type=UUID, help="push this one lead only")
+        if command == "export":
+            p.add_argument("--channel", type=Channel, required=True, choices=list(Channel))
+            p.add_argument("--mark-sent", action="store_true", help="record as sent by hand")
+            p.add_argument("--out", help="file to write (default: stdout)")
     args = parser.parse_args()
     if args.command == "connect-dev-keys":
         asyncio.run(connect_dev_keys(args.client))
@@ -140,6 +189,11 @@ def main() -> None:
         asyncio.run(research(args.client, args.limit, args.lead))
     elif args.command == "write":
         asyncio.run(write(args.client, args.limit, args.lead))
+    elif args.command == "push":
+        asyncio.run(push(args.client, args.lead))
+    elif args.command == "export":
+        text, count = asyncio.run(export(args.client, args.channel, args.mark_sent))
+        write_export(text, count, args.out, args.mark_sent)
     else:
         asyncio.run(validate(args.client))
 

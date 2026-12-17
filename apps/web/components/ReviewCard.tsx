@@ -6,7 +6,7 @@ import { useState } from "react";
 import { QAStatus } from "@/components/MessageSetView";
 import { api, ApiError, type ReviewItem } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
-import { MAX_CHARS, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
+import { issueStyle, MAX_CHARS, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
 
 type Props = { item: ReviewItem; onDone: () => void };
 
@@ -63,8 +63,8 @@ export function ReviewCard({ item, onDone }: Props) {
       {issues
         .filter((i) => !i.variable)
         .map((i, n) => (
-          <p key={n} className="error">
-            {i.type}: {i.detail}
+          <p key={n} className={issueStyle(i).className}>
+            {issueStyle(i).label}: {i.detail}
           </p>
         ))}
 
@@ -95,8 +95,8 @@ export function ReviewCard({ item, onDone }: Props) {
             {issues
               .filter((i) => i.variable === name)
               .map((i, n) => (
-                <span key={n} className="error">
-                  {i.type.replaceAll("_", " ")}: {i.detail}
+                <span key={n} className={issueStyle(i).className}>
+                  {issueStyle(i).label}: {i.detail}
                 </span>
               ))}
           </label>

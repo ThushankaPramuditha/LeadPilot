@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 
 from app.models.enums import EmailStatus
-from app.providers.base import ClientProfile, ExternalCampaign, RawLead
+from app.providers.base import ClientProfile, ExternalCampaign, OutboundLead, RawLead
 from app.providers.http import ProviderUnavailable
 
 
@@ -21,6 +21,9 @@ class FakeProviderState:
     # email verifier
     verdicts: dict[str, EmailStatus] = field(default_factory=dict)
     out_of_credits: bool = False
+    # sending tools: (campaign id, account id, leads) per add_leads call
+    pushes: list[tuple[str, str | None, list[OutboundLead]]] = field(default_factory=list)
+    push_error: Exception | None = None
 
     def check(self, api_key: str) -> bool:
         self.calls.append("check_credentials")

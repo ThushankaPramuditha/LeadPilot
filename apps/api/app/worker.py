@@ -24,15 +24,12 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.scheduled.research_qualified_leads",
         "schedule": 15 * 60,
     },
-    "push_due_email_leads": {
-        "task": "app.tasks.scheduled.push_due_email_leads",
-        "schedule": 15 * 60,
-    },
+    # First pushes, staggered email and retries with backoff (ORC-02–06).
+    "push_due_leads": {"task": "app.tasks.scheduled.push_due_leads", "schedule": 5 * 60},
     "close_finished_sequences": {
         "task": "app.tasks.scheduled.close_finished_sequences",
         "schedule": 3600,
     },
-    "retry_failed_pushes": {"task": "app.tasks.scheduled.retry_failed_pushes", "schedule": 15 * 60},
     "process_stale_webhook_events": {
         "task": "app.tasks.scheduled.process_stale_webhook_events",
         "schedule": 5 * 60,

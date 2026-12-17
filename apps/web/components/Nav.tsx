@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/leads", label: "Leads" },
   { href: "/review", label: "Review" },
+  { href: "/sending", label: "Sending" },
   { href: "/replies", label: "Replies" },
   { href: "/onboarding", label: "Onboarding" },
   { href: "/settings", label: "Settings" },

@@ -11,7 +11,7 @@ Actions in use (keep names stable; reports filter on them):
     campaign_mappings.updated, user.role_changed, leads.imported,
     suppressions.imported, sourcing.run, auth.login, auth.login_failed,
     auth.password_changed, message_set.approved, message_set.rejected,
-    message_set.edited
+    message_set.edited, leads.pushed, leads.push_failed, leads.exported
 """
 
 from typing import Any

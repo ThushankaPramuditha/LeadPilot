@@ -28,6 +28,13 @@ export type MessageSet = Schemas["MessageSetOut"];
 export type ReviewItem = Schemas["ReviewItem"];
 export type ReviewPage = Schemas["ReviewPage"];
 export type QAIssue = Schemas["QAIssue"];
+export type ChannelStatus = Schemas["ChannelStatusOut"];
+
+export interface CsvExport {
+  blob: Blob;
+  filename: string;
+  count: number;
+}
 
 // Same-origin proxy (app/api/backend): it adds the API token for the signed-in user.
 const BASE = "/api/backend";
@@ -62,6 +69,28 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (resp.status === 204) return undefined as T;
   return resp.json() as Promise<T>;
+}
+
+/** POST that returns a file (the CSV hand-off), with the lead count from a header. */
+async function download(path: string, body: unknown): Promise<CsvExport> {
+  const resp = await fetch(`${BASE}${path}`, jsonBody("POST", body));
+  if (!resp.ok) {
+    let detail = resp.statusText;
+    try {
+      const err = await resp.json();
+      detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(resp.status, detail);
+  }
+  const disposition = resp.headers.get("content-disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "export.csv";
+  return {
+    blob: await resp.blob(),
+    filename,
+    count: Number(resp.headers.get("x-lead-count") ?? "0"),
+  };
 }
 
 export interface LeadQuery {
@@ -101,6 +130,9 @@ export const api = {
     request<Lead>(`/review/${encodeURIComponent(id)}/reject`, jsonBody("POST", { reason })),
   editMessages: (id: string, variables: Record<string, string>) =>
     request<MessageSet>(`/review/${encodeURIComponent(id)}`, jsonBody("PUT", { variables })),
+  sendingStatus: () => request<ChannelStatus[]>("/sending"),
+  exportApproved: (channel: Channel, mark_sent: boolean) =>
+    download("/exports/approved", { channel, mark_sent }),
   me: () => request<Me>("/me"),
   changePassword: (new_password: string, current_password?: string) =>
     request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),

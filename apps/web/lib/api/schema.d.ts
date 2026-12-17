@@ -289,6 +289,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sending Status */
+        get: operations["sending_status_api_v1_sending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/approved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Approved */
+        post: operations["export_approved_api_v1_exports_approved_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -456,6 +490,26 @@ export interface components {
          * @enum {string}
          */
         Channel: "linkedin" | "email";
+        /** ChannelStatusOut */
+        ChannelStatusOut: {
+            channel: components["schemas"]["Channel"];
+            provider: components["schemas"]["IntegrationProvider"];
+            /**
+             * Ready
+             * @description Approved leads are pushed automatically
+             */
+            ready: boolean;
+            /**
+             * Problem
+             * @description Why automatic sending is off
+             */
+            problem: string | null;
+            /**
+             * Waiting
+             * @description Approved leads not yet sent on this channel
+             */
+            waiting: number;
+        };
         /**
          * ClientMode
          * @enum {string}
@@ -572,6 +626,16 @@ export interface components {
          * @enum {string}
          */
         EmailStatus: "valid" | "invalid" | "risky" | "unknown";
+        /** ExportIn */
+        ExportIn: {
+            channel: components["schemas"]["Channel"];
+            /**
+             * Mark Sent
+             * @description Record the leads as sent by hand, so they are never pushed again
+             * @default false
+             */
+            mark_sent: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -954,6 +1018,12 @@ export interface components {
              * @description What is wrong, specifically, so a writer can fix it
              */
             detail: string;
+            /**
+             * Severity
+             * @default blocker
+             * @enum {string}
+             */
+            severity: "blocker" | "suggestion";
         };
         /** QAResult */
         QAResult: {
@@ -1669,6 +1739,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sending_status_api_v1_sending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatusOut"][];
+                };
+            };
+        };
+    };
+    export_approved_api_v1_exports_approved_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportIn"];
+            };
+        };
+        responses: {
+            /** @description CSV of approved leads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */

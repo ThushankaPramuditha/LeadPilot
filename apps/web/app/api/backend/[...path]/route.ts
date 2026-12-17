@@ -9,7 +9,7 @@ import { API_URL } from "@/lib/server/backend";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const FORWARD_RESPONSE_HEADERS = ["content-type", "content-disposition"];
+const FORWARD_RESPONSE_HEADERS = ["content-type", "content-disposition", "x-lead-count"];
 
 function sameOrigin(req: NextRequest): boolean {
   const origin = req.headers.get("origin");

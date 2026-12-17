@@ -26,7 +26,18 @@ class FakeHeyReach:
     async def add_leads(
         self, campaign_id: str, account_id: str | None, leads: list[OutboundLead]
     ) -> PushResult:
-        raise NotImplementedError
+        return self._push(campaign_id, account_id, leads)
+
+    def _push(
+        self, campaign_id: str, account_id: str | None, leads: list[OutboundLead]
+    ) -> PushResult:
+        self.state.calls.append("add_leads")
+        if self.state.push_error is not None:
+            raise self.state.push_error
+        if self.state.revoked or self.api_key not in self.state.valid_keys:
+            raise ProviderAuthError(self.name, "HTTP 401", 401)
+        self.state.pushes.append((campaign_id, account_id, leads))
+        return PushResult(added=len(leads))
 
     async def stop_lead(self, campaign_id: str, linkedin_url: str) -> None:
         raise NotImplementedError

@@ -19,7 +19,7 @@ ALLOWED: dict[S, frozenset[S]] = {
     S.VERIFIED: frozenset({S.QUALIFIED, S.REJECTED}),
     S.QUALIFIED: frozenset({S.RESEARCHED, S.REJECTED}),
     S.RESEARCHED: frozenset({S.APPROVED, S.REJECTED}),
-    S.APPROVED: frozenset({S.IN_SEQUENCE}),
+    S.APPROVED: frozenset({S.IN_SEQUENCE, S.REJECTED}),  # rejected: suppressed before sending
     S.IN_SEQUENCE: frozenset({S.REPLIED, S.CLOSED}),
     S.REPLIED: frozenset({S.INTERESTED, S.NOT_NOW, S.CLOSED}),
     # Terminal in the MVP.

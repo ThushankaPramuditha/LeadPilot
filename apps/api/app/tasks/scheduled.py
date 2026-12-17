@@ -1,7 +1,7 @@
 """Beat jobs (§10.4).
 
-run_sourcing, validate_new_leads, research_qualified_leads, push_due_email_leads,
-close_finished_sequences, retry_failed_pushes, process_stale_webhook_events.
+run_sourcing, validate_new_leads, research_qualified_leads, push_due_leads,
+close_finished_sequences, process_stale_webhook_events.
 """
 
 from datetime import timedelta
@@ -14,9 +14,11 @@ from app.models.client import Client
 from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
+from app.models.message_set import MessageSet
 from app.services.messages import leads_awaiting_messages
 from app.services.research import leads_awaiting_research
 from app.tasks import run
+from app.tasks.push import push_client
 from app.tasks.research import research_lead
 from app.tasks.sourcing import source_client
 from app.tasks.validation import validate_client
@@ -85,3 +87,31 @@ def research_qualified_leads() -> int:
             write_messages.delay(str(client_id), str(lead_id))
             queued += 1
     return queued
+
+
+async def clients_with_unsent_leads() -> list[UUID]:
+    """Clients with approved, unsent message sets and a connected sending tool."""
+    async with system_session() as db:
+        rows = await db.scalars(
+            select(MessageSet.client_id)
+            .distinct()
+            .join(Integration, Integration.client_id == MessageSet.client_id)
+            .where(
+                MessageSet.approved_at.is_not(None),
+                (MessageSet.pushed_linkedin_at.is_(None)) | (MessageSet.pushed_email_at.is_(None)),
+                Integration.provider.in_(
+                    [IntegrationProvider.HEYREACH, IntegrationProvider.INSTANTLY]
+                ),
+                Integration.status == IntegrationStatus.ACTIVE,
+            )
+        )
+        return list(rows)
+
+
+@celery_app.task(name="app.tasks.scheduled.push_due_leads")
+def push_due_leads() -> int:
+    """First pushes (copilot approvals), staggered email and retries after backoff."""
+    ids = run(clients_with_unsent_leads())
+    for client_id in ids:
+        push_client.delay(str(client_id))
+    return len(ids)

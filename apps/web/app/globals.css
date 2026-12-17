@@ -137,3 +137,8 @@ textarea { padding: 0.4rem 0.5rem; border: 1px solid var(--border); border-radiu
 .reject { display: inline-flex; gap: 0.4rem; align-items: center; }
 .button.secondary { background: transparent; color: inherit; border-color: var(--border); }
 .button.danger { background: var(--danger); border-color: var(--danger); }
+
+/* Sending (milestone 8) */
+.sending-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.sending-card p { margin: 0.5rem 0; }
+.issue-suggestion { color: var(--muted); margin: 0; }

@@ -24,3 +24,14 @@ export const MAX_CHARS: Record<string, number> = {
 
 export const orderedVariables = (variables: Record<string, string>) =>
   Object.keys(VARIABLE_LABELS).filter((name) => name in variables);
+
+/** CSS class and label prefix for a QA issue: blockers fail QA, suggestions do not. */
+export function issueStyle(issue: { severity?: string; type: string }): {
+  className: string;
+  label: string;
+} {
+  const type = issue.type.replaceAll("_", " ");
+  return issue.severity === "suggestion"
+    ? { className: "issue-suggestion", label: `suggestion (${type})` }
+    : { className: "error", label: type };
+}

@@ -24,6 +24,10 @@ export type CampaignMappingIn = Schemas["CampaignMappingIn"];
 export type CampaignMappings = Schemas["CampaignMappingsOut"];
 
 export type Me = Schemas["MeOut"];
+export type MessageSet = Schemas["MessageSetOut"];
+export type ReviewItem = Schemas["ReviewItem"];
+export type ReviewPage = Schemas["ReviewPage"];
+export type QAIssue = Schemas["QAIssue"];
 
 // Same-origin proxy (app/api/backend): it adds the API token for the signed-in user.
 const BASE = "/api/backend";
@@ -89,6 +93,14 @@ export const api = {
   },
 
   // Account
+  listReview: (offset = 0, limit = 20) =>
+    request<ReviewPage>(`/review?offset=${offset}&limit=${limit}`),
+  approveMessages: (id: string) =>
+    request<MessageSet>(`/review/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  rejectMessages: (id: string, reason: string) =>
+    request<Lead>(`/review/${encodeURIComponent(id)}/reject`, jsonBody("POST", { reason })),
+  editMessages: (id: string, variables: Record<string, string>) =>
+    request<MessageSet>(`/review/${encodeURIComponent(id)}`, jsonBody("PUT", { variables })),
   me: () => request<Me>("/me"),
   changePassword: (new_password: string, current_password?: string) =>
     request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),

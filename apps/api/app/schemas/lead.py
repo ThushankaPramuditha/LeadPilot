@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.research.schemas import ResearchBrief
 from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
+from app.schemas.review import MessageSetOut
 
 
 class LeadOut(BaseModel):
@@ -67,4 +68,4 @@ class LeadDetail(LeadOut):
     last_contacted_at: datetime | None
     history: list[LeadHistoryOut]
     research: ResearchOut | None = None
-    # message sets are added in milestone 7
+    messages: list[MessageSetOut] = []  # newest version first

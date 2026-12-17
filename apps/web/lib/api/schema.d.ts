@@ -218,6 +218,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Review */
+        get: operations["list_review_api_v1_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/{message_set_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve */
+        post: operations["approve_api_v1_review__message_set_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/{message_set_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject */
+        post: operations["reject_api_v1_review__message_set_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/{message_set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit
+         * @description Save edited messages as a new version and re-run QA on it.
+         */
+        put: operations["edit_api_v1_review__message_set_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -486,6 +557,16 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["SourceOut"][];
         };
+        /** EditIn */
+        EditIn: {
+            /**
+             * Variables
+             * @description Every variable of the version being edited
+             */
+            variables: {
+                [key: string]: string;
+            };
+        };
         /**
          * EmailStatus
          * @enum {string}
@@ -640,6 +721,11 @@ export interface components {
             /** History */
             history: components["schemas"]["LeadHistoryOut"][];
             research?: components["schemas"]["ResearchOut"] | null;
+            /**
+             * Messages
+             * @default []
+             */
+            messages: components["schemas"]["MessageSetOut"][];
         };
         /** LeadHistoryOut */
         LeadHistoryOut: {
@@ -737,6 +823,39 @@ export interface components {
             /** Google Linked */
             google_linked: boolean;
         };
+        /** MessageSetOut */
+        MessageSetOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Lead Id
+             * Format: uuid
+             */
+            lead_id: string;
+            /** Version */
+            version: number;
+            /** Variables */
+            variables: {
+                [key: string]: string;
+            };
+            /** Qa Passed */
+            qa_passed: boolean;
+            qa_result: components["schemas"]["QAResult"] | null;
+            /** Created By */
+            created_by: string;
+            /** Approved By */
+            approved_by: string | null;
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ModeUpdate */
         ModeUpdate: {
             mode: components["schemas"]["ClientMode"];
@@ -818,6 +937,36 @@ export interface components {
              */
             confidence: "high" | "medium" | "low";
         };
+        /** QAIssue */
+        QAIssue: {
+            /**
+             * Variable
+             * @description Variable name, e.g. email_1_body, or '' for the whole set
+             */
+            variable: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "unsupported_fact" | "wrong_name" | "placeholder" | "too_long" | "banned_claim" | "off_brand" | "other";
+            /**
+             * Detail
+             * @description What is wrong, specifically, so a writer can fix it
+             */
+            detail: string;
+        };
+        /** QAResult */
+        QAResult: {
+            /** Passed */
+            passed: boolean;
+            /** Issues */
+            issues: components["schemas"]["QAIssue"][];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "checks" | "llm";
+        };
         /** RecentEvent */
         RecentEvent: {
             /**
@@ -835,6 +984,14 @@ export interface components {
              * @description URL from the notes that supports this fact
              */
             source_url: string;
+        };
+        /** RejectIn */
+        RejectIn: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** ResearchBrief */
         ResearchBrief: {
@@ -873,6 +1030,45 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ReviewItem */
+        ReviewItem: {
+            message_set: components["schemas"]["MessageSetOut"];
+            lead: components["schemas"]["ReviewLead"];
+        };
+        /** ReviewLead */
+        ReviewLead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** First Name */
+            first_name: string | null;
+            /** Last Name */
+            last_name: string | null;
+            /** Title */
+            title: string | null;
+            /** Company Name */
+            company_name: string | null;
+            /** Email */
+            email: string | null;
+            /** Linkedin Url */
+            linkedin_url: string | null;
+            /** Icp Score */
+            icp_score: number | null;
+            status: components["schemas"]["LeadStatus"];
+        };
+        /** ReviewPage */
+        ReviewPage: {
+            /** Items */
+            items: components["schemas"]["ReviewItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
         };
         /** RowErrorOut */
         RowErrorOut: {
@@ -1340,6 +1536,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_review_api_v1_review_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_api_v1_review__message_set_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_api_v1_review__message_set_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_api_v1_review__message_set_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageSetOut"];
                 };
             };
             /** @description Validation Error */

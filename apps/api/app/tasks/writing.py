@@ -1,1 +1,13 @@
-"""Writing task: creates message_set."""
+"""Writing task: write + QA (+ one rewrite) a researched lead's messages (§10.2)."""
+
+from uuid import UUID
+
+from app.services.messages import write_for_lead
+from app.tasks import run
+from app.worker import celery_app
+
+
+@celery_app.task(name="app.tasks.writing.write_messages")
+def write_messages(client_id: str, lead_id: str) -> dict[str, str | None]:
+    result = run(write_for_lead(UUID(client_id), UUID(lead_id)))
+    return {"outcome": result.outcome, "reason": result.reason}

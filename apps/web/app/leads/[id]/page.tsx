@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 
+import { MessageSetView } from "@/components/MessageSetView";
 import { ResearchBrief } from "@/components/ResearchBrief";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api, ApiError, type LeadDetail } from "@/lib/api/client";
@@ -96,6 +97,10 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         </section>
       </div>
 
+      {lead.messages[0] && <MessageSetView set={lead.messages[0]} />}
+      {lead.messages.length > 1 && (
+        <p className="muted">{lead.messages.length - 1} earlier version(s) kept for the record.</p>
+      )}
       {lead.research && <ResearchBrief research={lead.research} />}
     </main>
   );

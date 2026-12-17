@@ -10,7 +10,8 @@ Actions in use (keep names stable; reports filter on them):
     client.profile_updated, client.mode_changed, integration.saved,
     campaign_mappings.updated, user.role_changed, leads.imported,
     suppressions.imported, sourcing.run, auth.login, auth.login_failed,
-    auth.password_changed
+    auth.password_changed, message_set.approved, message_set.rejected,
+    message_set.edited
 """
 
 from typing import Any

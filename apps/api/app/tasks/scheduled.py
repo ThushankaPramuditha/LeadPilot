@@ -14,11 +14,13 @@ from app.models.client import Client
 from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
+from app.services.messages import leads_awaiting_messages
 from app.services.research import leads_awaiting_research
 from app.tasks import run
 from app.tasks.research import research_lead
 from app.tasks.sourcing import source_client
 from app.tasks.validation import validate_client
+from app.tasks.writing import write_messages
 from app.worker import celery_app
 
 
@@ -72,10 +74,14 @@ async def clients_with_qualified_leads() -> list[UUID]:
 
 @celery_app.task(name="app.tasks.scheduled.research_qualified_leads")
 def research_qualified_leads() -> int:
-    """Safety net: qualified leads whose research failed or was never queued."""
+    """Safety net: qualified leads whose research or writing failed or was never queued."""
     queued = 0
+    idle = timedelta(minutes=30)
     for client_id in run(clients_with_qualified_leads()):
-        for lead_id in run(leads_awaiting_research(client_id, idle_for=timedelta(minutes=30))):
+        for lead_id in run(leads_awaiting_research(client_id, idle_for=idle)):
             research_lead.delay(str(client_id), str(lead_id))
+            queued += 1
+        for lead_id in run(leads_awaiting_messages(client_id, idle_for=idle)):
+            write_messages.delay(str(client_id), str(lead_id))
             queued += 1
     return queued

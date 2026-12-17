@@ -27,6 +27,7 @@ from app.models import (
     Integration,
     Lead,
     LeadStatusHistory,
+    MessageSet,
     ResearchBriefRecord,
     SourceCursor,
     Suppression,
@@ -301,14 +302,26 @@ async def test_integrations_and_mappings_are_tenant_scoped(
     assert setup["integrations"] == {} and not setup["linkedin_mapped"]
 
 
-async def test_rls_hides_research_briefs(tenant_a: SeededTenant, tenant_b: SeededTenant) -> None:
+async def test_rls_hides_research_briefs_and_messages(
+    tenant_a: SeededTenant, tenant_b: SeededTenant
+) -> None:
     async with system_session() as session:
         lead = Lead(client_id=tenant_b.client.id, email="x@b.example", source=LeadSourceKind.CSV)
         session.add(lead)
         await session.flush()
         session.add(ResearchBriefRecord(client_id=tenant_b.client.id, lead_id=lead.id, brief={}))
+        session.add(
+            MessageSet(
+                client_id=tenant_b.client.id,
+                lead_id=lead.id,
+                version=1,
+                variables={},
+                created_by="system:writing",
+            )
+        )
         await session.commit()
     async with tenant_session(_ctx(tenant_a)) as session:
+        assert (await session.scalars(select(MessageSet))).all() == []
         assert (await session.scalars(select(ResearchBriefRecord))).all() == []
         session.add(ResearchBriefRecord(client_id=tenant_b.client.id, lead_id=lead.id, brief={}))
         with pytest.raises(DBAPIError, match="row-level security"):

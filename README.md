@@ -57,6 +57,8 @@ cd apps/api
 .venv/Scripts/python scripts/pipeline.py source --client "Dev Company" --limit 5   # spends ~5 Apollo credits
 .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"           # CSV uploads, deferred leads
 .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" --limit 3 # briefs for qualified leads
+.venv/Scripts/python scripts/pipeline.py write --client "Dev Company" --limit 3    # messages + QA
+# any step for one lead: research|write --client "Dev Company" --lead <lead id>
 ```
 
 Apollo search is free; enrichment (email, LinkedIn URL) costs about one credit per new
@@ -66,6 +68,12 @@ the paid MillionVerifier check (`TRUST_SOURCE_VERIFIED_EMAILS`).
 Qualified leads are then researched (OpenAI web search on the company and the person,
 then a structured brief, roughly $0.05-0.15 per lead). Company notes are cached per
 domain for 7 days and shared by all clients. The brief appears on the lead's page.
+
+Messages are then written for the lead's channels (LinkedIn and/or email, §10.1
+variables) and checked: code checks first (lengths, placeholders, names, banned
+phrases), then an LLM review. A failed check gets one rewrite. Copilot leads, and any
+lead whose messages fail QA twice, wait on the Review page; autopilot leads that pass
+are approved automatically. No HeyReach or Instantly connection is needed until sending.
 
 ### With Docker
 

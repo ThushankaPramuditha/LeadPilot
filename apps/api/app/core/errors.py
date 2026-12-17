@@ -26,6 +26,12 @@ class InvalidTransition(DomainError):
     status_code = 409
 
 
+class Conflict(DomainError):
+    """The data changed since the caller read it (e.g. a newer version exists)."""
+
+    status_code = 409
+
+
 class Unprocessable(DomainError):
     """The request is well-formed but cannot be done (e.g. a key the provider rejects)."""
 

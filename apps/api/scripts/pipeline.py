@@ -3,7 +3,8 @@
     .venv/Scripts/python scripts/pipeline.py connect-dev-keys --client "Dev Company"
     .venv/Scripts/python scripts/pipeline.py source --client "Dev Company" [--limit 10]
     .venv/Scripts/python scripts/pipeline.py validate --client "Dev Company"
-    .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" [--limit 3]
+    .venv/Scripts/python scripts/pipeline.py research --client "Dev Company" [--limit 3 | --lead ID]
+    .venv/Scripts/python scripts/pipeline.py write --client "Dev Company" [--limit 3 | --lead ID]
 
 ``connect-dev-keys`` saves DEV_APOLLO_API_KEY and DEV_VERIFIER_API_KEY from .env as
 the client's integrations (each key is checked with the provider first).
@@ -12,6 +13,8 @@ run's size (ignoring the daily quota); without it the remaining daily quota appl
 New leads are then validated: one MillionVerifier credit per email still unverified.
 ``research`` writes briefs for `qualified` leads (OpenAI with web search, roughly
 $0.05-0.15 per lead; company notes are reused for 7 days). ``--limit`` defaults to 3.
+``write`` writes and QA-checks messages for researched leads (about $0.02-0.06 per lead);
+copilot leads then wait in the review queue. ``--lead`` runs a step for one lead.
 """
 
 import argparse
@@ -31,6 +34,7 @@ from app.core.tenancy import TenantContext  # noqa: E402
 from app.models import Client  # noqa: E402
 from app.models.enums import IntegrationProvider  # noqa: E402
 from app.services import integrations  # noqa: E402
+from app.services.messages import leads_awaiting_messages, write_for_lead  # noqa: E402
 from app.services.research import leads_awaiting_research, research_lead  # noqa: E402
 from app.services.sourcing import run_sourcing  # noqa: E402
 from app.services.validation import validate_leads  # noqa: E402
@@ -95,9 +99,9 @@ async def validate(name: str) -> None:
     await _validate(await _client_id(name))
 
 
-async def research(name: str, limit: int) -> None:
+async def research(name: str, limit: int, lead: UUID | None) -> None:
     client_id = await _client_id(name)
-    lead_ids = await leads_awaiting_research(client_id, limit)
+    lead_ids = [lead] if lead else await leads_awaiting_research(client_id, limit)
     if not lead_ids:
         sys.exit("No qualified leads waiting for research")
     for lead_id in lead_ids:
@@ -105,23 +109,37 @@ async def research(name: str, limit: int) -> None:
         print(f"{lead_id}: {result.outcome}" + (f" ({result.reason})" if result.reason else ""))
 
 
+async def write(name: str, limit: int, lead: UUID | None) -> None:
+    client_id = await _client_id(name)
+    lead_ids = [lead] if lead else await leads_awaiting_messages(client_id, limit)
+    if not lead_ids:
+        sys.exit("No researched leads waiting for messages")
+    for lead_id in lead_ids:
+        result = await write_for_lead(client_id, lead_id)
+        detail = f" ({result.reason})" if result.reason else ""
+        print(f"{lead_id}: {result.outcome}{detail}, {result.versions} version(s)")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("connect-dev-keys", "source", "validate", "research"):
+    for command in ("connect-dev-keys", "source", "validate", "research", "write"):
         p = sub.add_parser(command)
         p.add_argument("--client", required=True, help="client name")
         if command == "source":
             p.add_argument("--limit", type=int, help="most new leads to pull this run")
-        if command == "research":
-            p.add_argument("--limit", type=int, default=3, help="most leads to research")
+        if command in ("research", "write"):
+            p.add_argument("--limit", type=int, default=3, help="most leads to process")
+            p.add_argument("--lead", type=UUID, help="process this one lead only")
     args = parser.parse_args()
     if args.command == "connect-dev-keys":
         asyncio.run(connect_dev_keys(args.client))
     elif args.command == "source":
         asyncio.run(source(args.client, args.limit))
     elif args.command == "research":
-        asyncio.run(research(args.client, args.limit))
+        asyncio.run(research(args.client, args.limit, args.lead))
+    elif args.command == "write":
+        asyncio.run(write(args.client, args.limit, args.lead))
     else:
         asyncio.run(validate(args.client))
 

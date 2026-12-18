@@ -528,7 +528,7 @@ The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/li
 | Agent | Prompt → schema parsing with recorded OpenAI responses; no live calls in CI | pytest + fixtures |
 | Provider | Adapters against recorded HeyReach / Instantly payloads | pytest + `respx` |
 | Integration | Full pipeline with real Postgres + Redis and fake providers (`test_end_to_end.py`: one lead from Apollo to the interested report); webhook → stop other channel; tenant isolation | pytest + Docker Compose |
-| Pilot | The same run against a pilot client's test campaigns with live keys, by hand (README, "Pilot run"), before the client goes live | live accounts |
+| Pilot | The same run against a pilot client's test campaigns with live keys, by hand (`docs/DEVELOPMENT.md`, "Pilot run"), before the client goes live | live accounts |
 | Frontend | Components and key flows | Vitest + Playwright |
 
 Must-have test scenarios:
@@ -620,7 +620,7 @@ Build in this order; each milestone ends with passing tests.
 8. **Orchestrator** — HeyReach and Instantly adapters, push task, stagger, retry job.
 9. **Webhooks** — endpoints, dedupe, processing, cross-channel stop, bounce and unsubscribe handling.
 10. **Classifier and reporting** — classifier agent, reply routing, alerts, interested report + CSV, dashboard summary.
-11. **Hardening** — close-finished-sequences job, budgets and quotas, monitoring, end-to-end test with a pilot client's sandbox campaigns. Done except the live pilot run, which waits for HeyReach and Instantly keys and test campaigns (README, "Pilot run").
+11. **Hardening** — close-finished-sequences job, budgets and quotas, monitoring, end-to-end test with a pilot client's sandbox campaigns. Done except the live pilot run, which waits for HeyReach and Instantly keys and test campaigns (`docs/DEVELOPMENT.md`, "Pilot run").
 
 ---
 

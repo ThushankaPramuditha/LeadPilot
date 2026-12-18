@@ -9,6 +9,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -110,7 +111,8 @@ class SeededTenant:
 async def seed_tenant(name: str, admin_role: UserRole = UserRole.CLIENT_ADMIN) -> SeededTenant:
     slug = name.lower().replace(" ", "-")
     async with core_db.system_session() as session:
-        client = Client(name=name)
+        # Started, like every client that existed before Start was added.
+        client = Client(name=name, started_at=datetime.now(UTC))
         session.add(client)
         await session.flush()
         admin = User(

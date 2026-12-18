@@ -4,6 +4,7 @@ GET /client/plans, GET / PUT /client/plan (the client's plan)."""
 
 from fastapi import APIRouter
 
+from app.api.queueing import queue_sourcing
 from app.core.tenancy import AdminTenant, Tenant, TenantDB
 from app.models.client import Client
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate
@@ -37,6 +38,20 @@ async def update_profile(
 @router.put("/mode", response_model=ClientOverview)
 async def set_mode(body: ModeUpdate, ctx: AdminTenant, db: TenantDB) -> ClientOverview:
     return await _overview(db, ctx, await clients_service.set_mode(db, ctx, body.mode))
+
+
+@router.post("/start", response_model=ClientOverview)
+async def start(ctx: AdminTenant, db: TenantDB) -> ClientOverview:
+    """Start LeadPilot: find leads now, then every day. 422 lists what is still missing."""
+    client = await clients_service.start(db, ctx)
+    queue_sourcing(str(ctx.client_id))
+    return await _overview(db, ctx, client)
+
+
+@router.post("/pause", response_model=ClientOverview)
+async def pause(ctx: AdminTenant, db: TenantDB) -> ClientOverview:
+    """Stop finding new leads (leads already in progress carry on)."""
+    return await _overview(db, ctx, await clients_service.pause(db, ctx))
 
 
 @router.get("/ai-models", response_model=AIModelsOut)

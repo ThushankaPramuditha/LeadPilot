@@ -42,7 +42,7 @@ export function MappingSection({
   onChanged,
   source = CLIENT_SOURCE,
   readOnly = false,
-  title = "3. Choose campaigns",
+  title = "Campaigns",
 }: {
   /** Status of the key each sending provider runs on, e.g. { heyreach: "active" }. */
   keyStatus: Partial<Record<IntegrationProvider, string | null>>;

@@ -75,6 +75,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/client/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Start LeadPilot: find leads now, then every day. 422 lists what is still missing.
+         */
+        post: operations["start_api_v1_client_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause
+         * @description Stop finding new leads (leads already in progress carry on).
+         */
+        post: operations["pause_api_v1_client_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/client/ai-models": {
         parameters: {
             query?: never;
@@ -410,6 +450,125 @@ export interface paths {
         /** Export Approved */
         post: operations["export_approved_api_v1_exports_approved_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Senders */
+        get: operations["list_senders_api_v1_senders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Linkedin
+         * @description Start signing in to LinkedIn through the sending tool. The password is passed on,
+         *     never stored. Poll /refresh; LinkedIn may ask for a code (/pin).
+         */
+        post: operations["connect_linkedin_api_v1_senders_linkedin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders/{sender_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description How the LinkedIn sign-in is going.
+         */
+        post: operations["refresh_api_v1_senders__sender_id__refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders/{sender_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Pin
+         * @description The code LinkedIn sent to finish signing in.
+         */
+        post: operations["submit_pin_api_v1_senders__sender_id__pin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Inbox
+         * @description Connect an inbox (IMAP/SMTP; an app password for Gmail and Outlook). The password
+         *     is passed on to the sending tool, never stored.
+         */
+        post: operations["connect_inbox_api_v1_senders_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/senders/{sender_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description Disconnect the account from the sending tool and remove it.
+         */
+        delete: operations["remove_api_v1_senders__sender_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1167,6 +1326,8 @@ export interface components {
             daily_lead_quota: number;
             /** Plan Id */
             plan_id?: string | null;
+            /** Started At */
+            started_at?: string | null;
         };
         /**
          * ClientProfileUpdate
@@ -1366,6 +1527,40 @@ export interface components {
              * @description Matched as substrings
              */
             locations?: string[];
+        };
+        /** InboxConnectIn */
+        InboxConnectIn: {
+            /** Email */
+            email: string;
+            /**
+             * First Name
+             * @description Shown as the sender
+             */
+            first_name: string;
+            /**
+             * Last Name
+             * @default
+             */
+            last_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gmail" | "outlook" | "other";
+            /**
+             * Password
+             * Format: password
+             * @description An app password for Gmail and Outlook
+             */
+            password: string;
+            /** Imap Host */
+            imap_host?: string | null;
+            /** Imap Port */
+            imap_port?: number | null;
+            /** Smtp Host */
+            smtp_host?: string | null;
+            /** Smtp Port */
+            smtp_port?: number | null;
         };
         /** IntegrationOut */
         IntegrationOut: {
@@ -1625,6 +1820,25 @@ export interface components {
              */
             checks_queued: boolean;
         };
+        /** LinkedInConnectIn */
+        LinkedInConnectIn: {
+            /**
+             * Email
+             * @description The LinkedIn login email
+             */
+            email: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /**
+             * Country
+             * @description Where the account is usually used; LinkedIn sees logins from there
+             * @default US
+             */
+            country: string;
+        };
         /** MeOut */
         MeOut: {
             /**
@@ -1797,6 +2011,14 @@ export interface components {
              * @enum {string}
              */
             confidence: "high" | "medium" | "low";
+        };
+        /** PinIn */
+        PinIn: {
+            /**
+             * Pin
+             * @description The code LinkedIn sent
+             */
+            pin: string;
         };
         /** PlanAssign */
         PlanAssign: {
@@ -2223,6 +2445,37 @@ export interface components {
             /** Error */
             error: string;
         };
+        /** SenderOut */
+        SenderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            channel: components["schemas"]["Channel"];
+            /** Address */
+            address: string;
+            status: components["schemas"]["SenderStatus"];
+            /** Failure Reason */
+            failure_reason: string | null;
+            /** Display Name */
+            display_name: string | null;
+            /** Profile Url */
+            profile_url: string | null;
+            /** In Campaign */
+            in_campaign: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * SenderStatus
+         * @description A client's LinkedIn account or inbox being connected to the sending tools.
+         * @enum {string}
+         */
+        SenderStatus: "connecting" | "needs_pin" | "connected" | "failed";
         /**
          * SetupStatus
          * @description What is still missing before leads can flow (shown on the onboarding page).
@@ -2238,6 +2491,21 @@ export interface components {
             linkedin_mapped: boolean;
             /** Email Mapped */
             email_mapped: boolean;
+            /**
+             * Connected Linkedin
+             * @default 0
+             */
+            connected_linkedin: number;
+            /**
+             * Connected Inboxes
+             * @default 0
+             */
+            connected_inboxes: number;
+            /**
+             * Start Blockers
+             * @default []
+             */
+            start_blockers: string[];
         };
         /** SourceOut */
         SourceOut: {
@@ -2495,6 +2763,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_client_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOverview"];
+                };
+            };
+        };
+    };
+    pause_api_v1_client_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOverview"];
                 };
             };
         };
@@ -3105,6 +3413,187 @@ export interface operations {
                 content: {
                     "text/csv": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_senders_api_v1_senders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderOut"][];
+                };
+            };
+        };
+    };
+    connect_linkedin_api_v1_senders_linkedin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkedInConnectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_senders__sender_id__refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_pin_api_v1_senders__sender_id__pin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_inbox_api_v1_senders_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InboxConnectIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_v1_senders__sender_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

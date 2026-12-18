@@ -206,7 +206,7 @@ export function ProfileSection({
 
   return (
     <section className="card section">
-      <h2>1. Company profile</h2>
+      <h2>2. Company profile</h2>
       <div className="draft-row">
         <input
           placeholder="Your website, e.g. acme.com"

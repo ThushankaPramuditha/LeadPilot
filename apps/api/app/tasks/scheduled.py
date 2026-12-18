@@ -35,10 +35,14 @@ from app.worker import celery_app
 
 
 async def clients_to_source() -> list[UUID]:
-    """Clients with a daily quota and a working Apollo key: their own, or the platform's
-    (cross-tenant: system session)."""
+    """Started clients with a daily quota and a working Apollo key: their own, or the
+    platform's (cross-tenant: system session)."""
     async with system_session() as db:
-        ids = list(await db.scalars(select(Client.id).where(Client.daily_lead_quota > 0)))
+        ids = list(
+            await db.scalars(
+                select(Client.id).where(Client.daily_lead_quota > 0, Client.started_at.is_not(None))
+            )
+        )
         return [
             client_id
             for client_id in ids

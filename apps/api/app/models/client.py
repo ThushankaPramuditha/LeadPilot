@@ -1,10 +1,11 @@
 """`clients` table (§6): one row per subscribing business."""
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ForeignKey, Numeric, String, Text
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,3 +37,6 @@ class Client(Base):
     # AI model per pipeline step ({research, structure, writing, qa}: model id), chosen
     # in Settings. A missing step uses the .env model (§7, §15).
     ai_models: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default="{}")
+    # When the client pressed Start: sourcing runs (now, then daily) only from then on.
+    # NULL: not started yet, or paused.
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -33,6 +33,15 @@ class Channel(StrEnum):
     EMAIL = "email"
 
 
+class SenderStatus(StrEnum):
+    """A client's LinkedIn account or inbox being connected to the sending tools."""
+
+    CONNECTING = "connecting"  # login running at the provider
+    NEEDS_PIN = "needs_pin"  # LinkedIn sent a code; the client enters it
+    CONNECTED = "connected"
+    FAILED = "failed"  # see failure_reason; the client can remove it and retry
+
+
 class EmailStatus(StrEnum):
     VALID = "valid"
     INVALID = "invalid"

@@ -23,7 +23,9 @@ from app.providers.base import (
     CredentialCheck,
     EmailSender,
     EmailVerifier,
+    InboxAccounts,
     LeadSource,
+    LinkedInAccounts,
     LinkedInSender,
 )
 from app.providers.email.instantly import InstantlyClient
@@ -148,6 +150,14 @@ def linkedin_sender_for(credential: Credential) -> LinkedInSender:
 
 def email_sender_for(credential: Credential) -> EmailSender:
     return cast(EmailSender, _adapter(credential, IntegrationProvider.INSTANTLY))
+
+
+def linkedin_accounts_for(credential: Credential) -> LinkedInAccounts:
+    return cast(LinkedInAccounts, _adapter(credential, IntegrationProvider.HEYREACH))
+
+
+def inbox_accounts_for(credential: Credential) -> InboxAccounts:
+    return cast(InboxAccounts, _adapter(credential, IntegrationProvider.INSTANTLY))
 
 
 def lead_source_for(credential: Credential) -> LeadSource:

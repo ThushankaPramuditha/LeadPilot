@@ -1,6 +1,7 @@
 """API schemas for the client profile, mode and setup status (ONB-01, ONB-03-07)."""
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -62,6 +63,9 @@ class SetupStatus(BaseModel):
     integrations: dict[IntegrationProvider, IntegrationStatus]
     linkedin_mapped: bool
     email_mapped: bool
+    connected_linkedin: int = 0  # the client's LinkedIn accounts connected for sending
+    connected_inboxes: int = 0
+    start_blockers: list[str] = []  # what must be done before Start (empty: ready)
 
 
 class ClientProfileOut(BaseModel):
@@ -78,6 +82,7 @@ class ClientProfileOut(BaseModel):
     monthly_budget_usd: Decimal | None
     daily_lead_quota: int
     plan_id: uuid.UUID | None = None  # on a plan, quota, budget and AI models are the plan's
+    started_at: datetime | None = None  # null: not started (or paused); no new leads
 
 
 class ClientOverview(BaseModel):

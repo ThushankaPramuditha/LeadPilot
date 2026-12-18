@@ -169,7 +169,7 @@ export function IntegrationsSection({
   const byProvider = new Map(integrations.map((i) => [i.provider, i]));
   return (
     <section className="card section">
-      <h2>2. Tools</h2>
+      <h2>Sending tools</h2>
       <p className="muted small">
         Lead search, email checks and sending run on LeadPilot&apos;s accounts: there are no
         keys to enter.

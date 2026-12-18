@@ -1,6 +1,8 @@
 """Client profile, mode and setup status (ONB-01, ONB-03-07)."""
 
-from sqlalchemy import select
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.llm.catalog import MODEL_IDS, MODEL_OPTIONS, STEP_INFO, STEPS
@@ -11,7 +13,8 @@ from app.core.errors import NotFound, PermissionDenied, Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
-from app.models.enums import Channel, ClientMode, IntegrationProvider, UserRole
+from app.models.enums import Channel, ClientMode, IntegrationProvider, SenderStatus, UserRole
+from app.models.sender_account import SenderAccount
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
 from app.services import credentials
@@ -97,6 +100,44 @@ async def set_mode(db: AsyncSession, ctx: TenantContext, mode: ClientMode) -> Cl
     return client
 
 
+async def start_blockers(db: AsyncSession, ctx: TenantContext, client: Client) -> list[str]:
+    """What must be done before LeadPilot can start finding leads (empty: ready)."""
+    blockers = []
+    if client.plan_id is None:
+        blockers.append("choose a plan")
+    if not is_profile_complete(client):
+        blockers.append("complete the company profile (offer and ideal customer)")
+    if client.daily_lead_quota <= 0:
+        blockers.append("set the new leads per day")
+    if await credentials.resolve_active(db, ctx.client_id, IntegrationProvider.APOLLO) is None:
+        blockers.append("wait for LeadPilot to finish setting up lead search")
+    return blockers
+
+
+async def start(db: AsyncSession, ctx: TenantContext) -> Client:
+    """Start LeadPilot for this client: sourcing runs now (queued by the caller), then
+    every day. Sending waits until a channel is ready."""
+    client = await get_client(db, ctx)
+    blockers = await start_blockers(db, ctx, client)
+    if blockers:
+        raise Unprocessable("Before starting, " + "; ".join(blockers))
+    if client.started_at is None:
+        client.started_at = datetime.now(UTC)
+        audit.record(db, ctx, "client.started", target_type="client", target_id=client.id)
+        await db.commit()
+    return client
+
+
+async def pause(db: AsyncSession, ctx: TenantContext) -> Client:
+    """Stop finding new leads. Leads already in progress carry on."""
+    client = await get_client(db, ctx)
+    if client.started_at is not None:
+        client.started_at = None
+        audit.record(db, ctx, "client.paused", target_type="client", target_id=client.id)
+        await db.commit()
+    return client
+
+
 async def setup_status(db: AsyncSession, ctx: TenantContext, client: Client) -> SetupStatus:
     # The key each provider runs on for this client: its own, or the platform's.
     keys = await credentials.resolve_all(db, ctx.client_id, IntegrationProvider)
@@ -107,7 +148,22 @@ async def setup_status(db: AsyncSession, ctx: TenantContext, client: Client) -> 
             )
         ).all()
     )
+    connected = dict(
+        (
+            await db.execute(
+                select(SenderAccount.channel, func.count())
+                .where(
+                    SenderAccount.client_id == ctx.client_id,
+                    SenderAccount.status == SenderStatus.CONNECTED,
+                )
+                .group_by(SenderAccount.channel)
+            )
+        ).all()
+    )
     return SetupStatus(
+        connected_linkedin=connected.get(Channel.LINKEDIN, 0),
+        connected_inboxes=connected.get(Channel.EMAIL, 0),
+        start_blockers=await start_blockers(db, ctx, client),
         profile_complete=is_profile_complete(client),
         integrations={provider: key.status for provider, key in keys.items()},
         linkedin_mapped=Channel.LINKEDIN in channels,

@@ -3,7 +3,14 @@
 from dataclasses import dataclass, field
 
 from app.models.enums import EmailStatus
-from app.providers.base import ClientProfile, ExternalCampaign, OutboundLead, RawLead
+from app.providers.base import (
+    ClientProfile,
+    ExternalCampaign,
+    InboxSetup,
+    LoginState,
+    OutboundLead,
+    RawLead,
+)
 from app.providers.http import ProviderUnavailable
 
 
@@ -26,6 +33,15 @@ class FakeProviderState:
     push_error: Exception | None = None
     stops: list[tuple[str, str, str | None]] = field(default_factory=list)  # campaign, who, member
     stop_error: Exception | None = None
+    # connecting accounts: the error to raise, LinkedIn logins by account id (the
+    # state account_status reports), what was sent where
+    connect_error: Exception | None = None
+    logins: dict[str, LoginState] = field(default_factory=dict)
+    connects: list[tuple[str, str]] = field(default_factory=list)  # (username, country)
+    pins: list[tuple[str, str]] = field(default_factory=list)
+    inboxes: list[InboxSetup] = field(default_factory=list)
+    campaign_accounts: list[tuple[str, str]] = field(default_factory=list)  # campaign, acct
+    removed: list[str] = field(default_factory=list)
 
     def check(self, api_key: str) -> bool:
         self.calls.append("check_credentials")

@@ -18,6 +18,7 @@ class MessageSetOut(BaseModel):
     variables: dict[str, str]
     qa_passed: bool
     qa_result: QAResult | None
+    angles: dict[str, str] | None = None  # {channel: angle_used}, analytics only
     created_by: str
     approved_by: str | None
     approved_at: datetime | None

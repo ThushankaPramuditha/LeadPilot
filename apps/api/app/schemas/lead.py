@@ -1,6 +1,7 @@
 """API schemas for leads."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -70,6 +71,7 @@ class LeadDetail(LeadOut):
     history: list[LeadHistoryOut]
     research: ResearchOut | None = None
     messages: list[MessageSetOut] = []  # newest version first
+    cost_usd: Decimal = Decimal(0)  # everything spent on this lead (AI, data, checks)
 
 
 Stage = Literal["checking", "researching", "writing", "review", "approved", "sent", "rejected"]

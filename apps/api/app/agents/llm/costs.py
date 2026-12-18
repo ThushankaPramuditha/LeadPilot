@@ -52,6 +52,8 @@ PRICES: dict[str, ModelPrice] = {
 }
 # "$10.00 / 1k calls"; the search content tokens are billed as normal input tokens.
 WEB_SEARCH_USD_PER_CALL = Decimal("0.01")
+# Batch API requests are billed at half the Standard token price.
+BATCH_DISCOUNT = Decimal("0.5")
 
 _warned_models: set[str] = set()
 
@@ -80,6 +82,10 @@ class CostEntry:
     quantity: int
     cost_usd: Decimal
     model: str | None = None
+    call: str | None = None  # which agent call: research_web, write_messages, qa_review...
+    input_tokens: int | None = None
+    cached_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 def token_cost(model: str, usage: TokenUsage) -> Decimal:
@@ -98,10 +104,31 @@ def token_cost(model: str, usage: TokenUsage) -> Decimal:
     return total.quantize(Decimal("0.000001"))
 
 
-def entries_for_call(model: str, usage: TokenUsage | None, web_searches: int) -> list[CostEntry]:
+def entries_for_call(
+    model: str,
+    usage: TokenUsage | None,
+    web_searches: int,
+    *,
+    call: str | None = None,
+    batch: bool = False,
+) -> list[CostEntry]:
     entries: list[CostEntry] = []
     if usage is not None and usage.total > 0:
-        entries.append(CostEntry(CostKind.LLM_TOKENS, usage.total, token_cost(model, usage), model))
+        cost = token_cost(model, usage)
+        if batch:
+            cost = (cost * BATCH_DISCOUNT).quantize(Decimal("0.000001"))
+        entries.append(
+            CostEntry(
+                CostKind.LLM_TOKENS,
+                usage.total,
+                cost,
+                model,
+                call=call,
+                input_tokens=usage.input_tokens,
+                cached_tokens=usage.cached_input_tokens,
+                output_tokens=usage.output_tokens,
+            )
+        )
     if web_searches > 0:
         entries.append(
             CostEntry(
@@ -109,6 +136,7 @@ def entries_for_call(model: str, usage: TokenUsage | None, web_searches: int) ->
                 web_searches,
                 web_searches * WEB_SEARCH_USD_PER_CALL,
                 model,
+                call=call,
             )
         )
     return entries

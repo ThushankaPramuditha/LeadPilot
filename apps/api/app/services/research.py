@@ -3,9 +3,11 @@
 1. Read the lead (must be `qualified`, without a brief) and the client; stop if the
    monthly budget is reached. The transaction then ends: no transaction stays open
    during OpenAI calls.
-2. Run the research agent (company notes cached per domain for all clients).
-3. Store the brief. A do-not-contact flag rejects the lead; otherwise it stays
-   `qualified` until the writing step creates its message set (§6.1).
+2. Run the research agent (company notes cached per domain for all clients). With
+   USE_OPENAI_BATCH the web research still runs now, and the structuring request is
+   queued for the Batch API instead (``services/llm_batches.py`` stores the brief).
+3. Store the brief (``store_brief``). A do-not-contact flag rejects the lead;
+   otherwise it stays `qualified` until the writing step creates its message set (§6.1).
 
 LLM failures leave the lead untouched for a later run.
 """
@@ -23,6 +25,10 @@ from app.agents.research import (
     ClientBrief,
     CompanyNotes,
     LeadFacts,
+    ResearchResult,
+    gather_notes,
+    models_used,
+    structure_request,
 )
 from app.agents.research import research_lead as run_agent
 from app.config import get_settings
@@ -33,6 +39,7 @@ from app.models.enums import LeadStatus
 from app.models.lead import Lead
 from app.models.research_brief import ResearchBriefRecord
 from app.schemas.client import IcpProfile
+from app.services.batch_queue import has_active_job, no_active_job, queue_job
 from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
 from app.services.sourcing import budget_exhausted
@@ -85,7 +92,7 @@ class DbCompanyCache:
 @dataclass
 class ResearchRun:
     lead_id: UUID
-    outcome: str  # researched | rejected | skipped | failed
+    outcome: str  # researched | rejected | queued (Batch API) | skipped | failed
     reason: str | None = None
 
 
@@ -126,6 +133,8 @@ async def research_lead(
         )
         if has_brief:
             return ResearchRun(lead_id, "skipped", "already researched")
+        if await has_active_job(db, lead_id):
+            return ResearchRun(lead_id, "skipped", "waiting for an OpenAI batch")
         if await budget_exhausted(db, client, now):
             return ResearchRun(lead_id, "skipped", "monthly budget reached")
         facts = LeadFacts(
@@ -135,23 +144,40 @@ async def research_lead(
             company_domain=lead.company_domain,
             linkedin_url=lead.linkedin_url,
             location=lead.location,
+            icp_score=lead.icp_score,
         )
         seller = client_brief(client)
 
     # 2. research, outside any transaction
+    costs = DbCostTracker(client_id, lead_id)
     try:
-        result = await run_agent(
-            facts,
-            seller,
-            costs=DbCostTracker(client_id, lead_id),
-            cache=DbCompanyCache(now),
-            client=llm,
-        )
+        if get_settings().use_openai_batch:
+            notes = await gather_notes(
+                facts, seller, costs=costs, cache=DbCompanyCache(now), client=llm
+            )
+            model, params = structure_request(facts, seller, notes)
+            await queue_job(
+                client_id,
+                lead_id,
+                "structure",
+                model,
+                params,
+                context={
+                    "sources": [{"url": s.url, "title": s.title} for s in notes.sources],
+                    "models": models_used(notes),
+                    "company_cached": notes.company_cached,
+                },
+            )
+            return ResearchRun(lead_id, "queued", "structuring in an OpenAI batch")
+        result = await run_agent(facts, seller, costs=costs, cache=DbCompanyCache(now), client=llm)
     except LLMError as exc:
         log.warning("research failed client=%s lead=%s: %s", client_id, lead_id, type(exc).__name__)
         return ResearchRun(lead_id, "failed", type(exc).__name__)
+    return await store_brief(client_id, lead_id, result)
 
-    # 3. write
+
+async def store_brief(client_id: UUID, lead_id: UUID, result: ResearchResult) -> ResearchRun:
+    """Step 3: save the brief; a do-not-contact flag rejects the lead."""
     async with client_session(client_id) as db:
         lead = await db.get(Lead, lead_id, with_for_update=True)
         if lead is None or lead.status != LeadStatus.QUALIFIED:
@@ -171,12 +197,13 @@ async def research_lead(
         await db.commit()
 
     log.info(
-        "research done client=%s lead=%s flags=%d dropped=%d cached=%s",
+        "research done client=%s lead=%s flags=%d dropped=%d cached=%s person=%s",
         client_id,
         lead_id,
         len(flags),
         result.dropped_unsourced,
         result.company_cached,
+        result.person_researched,
     )
     if flags:
         return ResearchRun(lead_id, "rejected", reasons)
@@ -195,6 +222,7 @@ async def leads_awaiting_research(
             Lead.client_id == client_id,
             Lead.status == LeadStatus.QUALIFIED,
             ResearchBriefRecord.id.is_(None),
+            no_active_job(),
         )
     )
     if idle_for is not None:

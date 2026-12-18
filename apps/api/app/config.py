@@ -2,6 +2,7 @@
 
 from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,9 +21,12 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     openai_api_key: str = ""
-    model_research: str = "gpt-5.4"
-    model_writing: str = "gpt-5.4"
-    model_qa: str = "gpt-5.4-mini"
+    # Pipeline models: no defaults, set them in .env (§7, §15). A call whose model is
+    # not set fails with LLMError and the lead waits for a later run.
+    model_research: str = ""  # web research (one search call per lead)
+    model_structure: str = ""  # research notes -> brief; a cheap model is enough
+    model_writing: str = ""  # outreach messages
+    model_qa: str = ""  # QA review, sentence fixes and trims; a cheap model is enough
     model_classifier: str = "gpt-5.4-mini"
     model_onboarding: str = "gpt-5.4-mini"
 
@@ -46,7 +50,18 @@ class Settings(BaseSettings):
 
     email_stagger_days: int = 2
     li_invite_max_chars: int = 280
-    research_cache_ttl_days: int = 7
+    research_cache_ttl_days: int = 30
+    # web_search tool: how much page content each search pulls in (low | medium | high).
+    research_search_context: Literal["low", "medium", "high"] = "low"
+    # Leads scoring below this get company research only, no person search.
+    person_research_min_score: int = 70
+    writer_max_output_tokens: int = 700
+    qa_max_output_tokens: int = 300
+    # Structuring and writing through the OpenAI Batch API (half price, up to 24 h).
+    # Web research stays live: Batch does not run the web_search tool.
+    use_openai_batch: bool = False
+    # A lead whose AI spend passes this is logged (it is not stopped).
+    max_cost_per_lead_usd: Decimal = Decimal("0.05")
     recontact_cooldown_days: int = 90
     classifier_review_threshold: float = 0.6
 

@@ -20,6 +20,7 @@ celery_app.conf.update(
 # Task modules, imported when a worker or beat starts. Listed explicitly:
 # autodiscover_tasks(["app.tasks"]) only looks for an `app.tasks.tasks` module.
 celery_app.conf.include = [
+    "app.tasks.batches",
     "app.tasks.classifier",
     "app.tasks.push",
     "app.tasks.research",
@@ -49,6 +50,13 @@ celery_app.conf.beat_schedule = {
     },
     "classify_pending_replies": {
         "task": "app.tasks.scheduled.classify_pending_replies",
+        "schedule": 10 * 60,
+    },
+    # OpenAI Batch API (USE_OPENAI_BATCH): send queued requests, apply finished ones.
+    # With batching off there is nothing queued and both are a quick no-op.
+    "submit_llm_batches": {"task": "app.tasks.batches.submit_llm_batches", "schedule": 10 * 60},
+    "collect_llm_batches": {
+        "task": "app.tasks.batches.collect_llm_batches",
         "schedule": 10 * 60,
     },
     # Alerts at 80% / 100% of the monthly budget (NFR-07).

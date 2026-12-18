@@ -1,11 +1,21 @@
 """Writing agent (WRT-01–05, §8.3)."""
 
-from app.agents.writing.agent import write_messages
+from app.agents.writing.agent import (
+    WrittenMessages,
+    brief_json,
+    client_profile,
+    read_draft,
+    write_messages,
+    writing_request,
+)
 from app.agents.writing.schemas import (
     ALL_VARIABLES,
     CHANNEL_VARIABLES,
+    CHAR_LIMITS,
     EMAIL_VARIABLES,
     LINKEDIN_VARIABLES,
+    WORD_LIMITS,
+    MessageDraft,
     MessageVariables,
     WritingClient,
     WritingLead,
@@ -15,11 +25,19 @@ from app.agents.writing.schemas import (
 __all__ = [
     "ALL_VARIABLES",
     "CHANNEL_VARIABLES",
+    "CHAR_LIMITS",
     "EMAIL_VARIABLES",
     "LINKEDIN_VARIABLES",
+    "WORD_LIMITS",
+    "MessageDraft",
     "MessageVariables",
     "WritingClient",
     "WritingLead",
+    "WrittenMessages",
+    "brief_json",
+    "client_profile",
+    "read_draft",
     "variables_for",
     "write_messages",
+    "writing_request",
 ]

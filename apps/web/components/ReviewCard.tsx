@@ -8,7 +8,7 @@ import { ChannelBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type ReviewItem } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
-import { issueStyle, MAX_CHARS, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
+import { issueStyle, lengthOf, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
 
 type Props = { item: ReviewItem; onDone: () => void };
 
@@ -91,14 +91,13 @@ export function ReviewCard({ item, onDone }: Props) {
           <section key={group.name} className="flex flex-col gap-4 border-t border-border pt-4">
             <h3>{group.name}</h3>
             {fields.map((name) => {
-              const limit = MAX_CHARS[name];
-              const length = draft[name].length;
+              const length = lengthOf(name, draft[name]);
               return (
                 <label key={name} className="message">
                   <span className="message-label flex justify-between gap-2">
                     {VARIABLE_LABELS[name].replace(/^(LinkedIn|Email) · /, "")}
-                    <span className={length > limit ? "text-danger" : "text-subtle"}>
-                      {length}/{limit}
+                    <span className={length.over ? "text-danger" : "text-subtle"}>
+                      {length.label}
                     </span>
                   </span>
                   {name === "email_1_subject" ? (

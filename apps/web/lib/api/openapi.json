@@ -2523,7 +2523,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "What in the notes shows this"
+            "description": "What in the notes shows this, in one short sentence"
           },
           "source_url": {
             "type": "string",
@@ -3122,6 +3122,11 @@
             "type": "array",
             "title": "Messages",
             "default": []
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd",
+            "default": "0"
           }
         },
         "type": "object",
@@ -3618,6 +3623,20 @@
               }
             ]
           },
+          "angles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angles"
+          },
           "created_by": {
             "type": "string",
             "title": "Created By"
@@ -3820,35 +3839,12 @@
         ],
         "title": "PasswordChange"
       },
-      "PersonContext": {
-        "properties": {
-          "role_focus": {
-            "type": "string",
-            "title": "Role Focus",
-            "description": "What this person is likely responsible for at work"
-          },
-          "public_activity": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Public Activity",
-            "description": "Professional public activity only: talks, posts, articles, interviews"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role_focus",
-          "public_activity"
-        ],
-        "title": "PersonContext"
-      },
       "PersonalizationHook": {
         "properties": {
           "hook": {
             "type": "string",
             "title": "Hook",
-            "description": "A specific, verifiable detail an opening line could use"
+            "description": "A specific, verifiable detail an opening line could use; at most 25 words"
           },
           "source_url": {
             "type": "string",
@@ -3943,28 +3939,60 @@
             "type": "string",
             "enum": [
               "unsupported_fact",
+              "unsupported_client_claim",
               "wrong_name",
               "placeholder",
+              "empty",
               "too_long",
+              "too_short",
               "banned_claim",
+              "avoid_phrase",
+              "offensive",
               "off_brand",
               "other"
             ],
             "title": "Type"
           },
-          "detail": {
-            "type": "string",
-            "title": "Detail",
-            "description": "What is wrong, specifically, so a writer can fix it"
-          },
           "severity": {
             "type": "string",
             "enum": [
-              "blocker",
-              "suggestion"
+              "critical",
+              "minor"
             ],
             "title": "Severity",
-            "default": "blocker"
+            "default": "critical"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "What is wrong, specifically"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence"
+          },
+          "suggested_fix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Fix"
+          },
+          "fixed": {
+            "type": "boolean",
+            "title": "Fixed",
+            "default": false
           }
         },
         "type": "object",
@@ -3995,6 +4023,19 @@
               "llm"
             ],
             "title": "Stage"
+          },
+          "trimmed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trimmed",
+            "default": []
+          },
+          "fixed": {
+            "type": "integer",
+            "title": "Fixed",
+            "default": 0
           }
         },
         "type": "object",
@@ -4010,7 +4051,7 @@
           "fact": {
             "type": "string",
             "title": "Fact",
-            "description": "One sentence, from the research notes"
+            "description": "At most 25 words, from the notes"
           },
           "date": {
             "type": "string",
@@ -4304,49 +4345,40 @@
         "properties": {
           "company_summary": {
             "type": "string",
-            "title": "Company Summary"
-          },
-          "what_they_sell": {
-            "type": "string",
-            "title": "What They Sell"
+            "title": "Company Summary",
+            "description": "What the company does and for whom; at most 40 words"
           },
           "recent_events": {
             "items": {
               "$ref": "#/components/schemas/RecentEvent"
             },
             "type": "array",
-            "title": "Recent Events"
-          },
-          "hiring_signals": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Hiring Signals"
-          },
-          "tech_signals": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Tech Signals"
-          },
-          "person_context": {
-            "$ref": "#/components/schemas/PersonContext"
-          },
-          "likely_pain_points": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Likely Pain Points"
+            "title": "Recent Events",
+            "description": "At most 3, last 12 months, most useful first"
           },
           "personalization_hooks": {
             "items": {
               "$ref": "#/components/schemas/PersonalizationHook"
             },
             "type": "array",
-            "title": "Personalization Hooks"
+            "title": "Personalization Hooks",
+            "description": "At most 3, best first"
+          },
+          "likely_pain_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Likely Pain Points",
+            "description": "At most 3, each at most 15 words, related to what the client solves"
+          },
+          "tech_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tech Signals",
+            "description": "Only tools relevant to the client's offer; usually empty"
           },
           "icp_fit_score": {
             "type": "integer",
@@ -4355,7 +4387,8 @@
           },
           "icp_fit_reason": {
             "type": "string",
-            "title": "Icp Fit Reason"
+            "title": "Icp Fit Reason",
+            "description": "At most 20 words"
           },
           "do_not_contact_flags": {
             "items": {
@@ -4368,13 +4401,10 @@
         "type": "object",
         "required": [
           "company_summary",
-          "what_they_sell",
           "recent_events",
-          "hiring_signals",
-          "tech_signals",
-          "person_context",
-          "likely_pain_points",
           "personalization_hooks",
+          "likely_pain_points",
+          "tech_signals",
           "icp_fit_score",
           "icp_fit_reason",
           "do_not_contact_flags"

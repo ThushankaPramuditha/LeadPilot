@@ -176,13 +176,14 @@ All tables have `id` (UUID), `client_id` (except `clients` and global suppressio
 | `campaign_mappings` | client_id, channel (`linkedin`/`email`), external_campaign_id, external_campaign_name, linkedin_account_id (nullable) | MVP: one cold campaign per channel per client. Name stored at mapping time so pages need no provider call |
 | `leads` | client_id, first_name, last_name, title, company_name, company_domain, email, email_status, linkedin_url, seniority, industry, company_size, location, source, source_ref, icp_score, status, status_reason, rejected_reason, last_contacted_at, heyreach_member_id | Unique `(client_id, email)` and `(client_id, linkedin_url)` where not null. seniority/industry/company_size/location are scoring inputs (§8.6). Index `(client_id, source_ref)`. `heyreach_member_id` = HeyReach's `leadMemberId`, learnt from its webhooks, used to stop the lead |
 | `lead_status_history` | lead_id, from_status, to_status, reason, actor | Written on every transition |
-| `company_research_cache` | company_domain, notes, sources (JSONB), expires_at | Global, 7-day TTL (`RES-03`) |
+| `company_research_cache` | company_domain, notes, sources (JSONB), expires_at | Global, `RESEARCH_CACHE_TTL_DAYS` (default 30) TTL (`RES-03`). Company part of the notes only, never the person's |
 | `research_briefs` | lead_id (unique), brief (JSONB), sources (JSONB), models (JSONB) | One brief per lead. Kept when the lead is rejected on a do-not-contact flag |
-| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_linkedin_campaign_id, pushed_email_at, pushed_email_via, pushed_email_campaign_id, push_attempts, push_error, next_push_at, push_claimed_until | Every write, rewrite and human edit adds a version; never updated in place after approval. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `*_campaign_id` = the provider campaign it went into, so a later stop reaches it even if the mapping changed. `push_*` = retry state and claim lease (§10.3) |
+| `message_sets` | lead_id, version, variables (JSONB), qa_result (JSONB), qa_passed, angles (JSONB), created_by, approved_by, approved_at, pushed_linkedin_at, pushed_linkedin_via, pushed_linkedin_campaign_id, pushed_email_at, pushed_email_via, pushed_email_campaign_id, push_attempts, push_error, next_push_at, push_claimed_until | Every write and human edit adds a version (QA's trims and sentence fixes are in the written version, recorded in `qa_result`); never updated in place after approval. `angles` = the writer's `{channel: angle_used}`, analytics only. `created_by` / `approved_by` = `system:writing`, `system:autopilot` or `user:<id>`. `*_via` = `heyreach` / `instantly` / `csv` (sent by hand). `*_campaign_id` = the provider campaign it went into, so a later stop reaches it even if the mapping changed. `push_*` = retry state and claim lease (§10.3) |
 | `webhook_events` | client_id, provider, event_type, kind, dedupe_key (unique), payload (JSONB), lead_id (nullable), processed_at, attempts, error | Raw events, stored before processing. `event_type` as the provider sent it; `kind` normalised (`reply`, `auto_reply`, `bounce`, `unsubscribe`, `connection_accepted`, `campaign_completed`, `other`). `attempts` / `error` = retry state (§10.5) |
 | `replies` | client_id, lead_id, webhook_event_id (unique), channel, text, subject, received_at, classification (indexed), confidence, summary, follow_up_date, referral (JSONB), classified_at, classified_by, needs_review, alerted_at | One row per reply event, so reprocessing never stores a reply twice. `text` is lead content: never logged. Classification columns filled by the classifier (§8.5) or a person; `classified_by` = `system:classifier` or `user:<id>`. `needs_review` = waiting on the Replies page. `alerted_at` guards the interested alert (§10.6) |
 | `suppressions` | client_id (nullable = global), email, domain, linkedin_url, reason | Checked before every push |
-| `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model | Never updated. Provider prices from config (§15) |
+| `cost_records` | client_id, lead_id, kind (`llm_tokens`/`web_search`/`data_credit`/`verification`), quantity, cost_usd, model, call, input_tokens, cached_tokens, output_tokens | Never updated. Provider prices from config (§15). `call` = the agent step (§7); token columns for LLM rows |
+| `llm_batch_jobs` | client_id, lead_id, kind (`structure`/`write`), status (`pending`/`submitted`/`done`/`failed`), request (JSONB), context (JSONB), batch_id, error | Batch API queue (§7, `USE_OPENAI_BATCH`). An active job keeps the lead out of the live path |
 | `source_cursors` | client_id, source, query_hash, next_page, total_available, last_run_at, last_error | Where each client's search at a lead source resumes (§10.2.1). Unique `(client_id, source)` |
 | `audit_log` | client_id, user_id (nullable), actor, action, target_type, target_id, details (JSONB) | Append-only (a trigger blocks updates). `details` never holds secrets or message text (§11) |
 | `jobs_audit` | client_id, kind, ref_id, status, error | Optional operational log |
@@ -221,11 +222,17 @@ Rules:
 All OpenAI calls go through `agents/llm/client.py`:
 
 - `get_client()` — one lazily created `AsyncOpenAI` client.
-- `call_structured(model, prompt, schema, name)` — Responses API with `text.format = {type: "json_schema", strict: true}`; returns a validated Pydantic object.
-- `call_web_research(model, prompt)` — Responses API with `tools=[{"type": "web_search"}]`; returns text + `url_citation` sources.
+- `call_structured(model, prompt, schema, name, instructions, max_output_tokens)` — Responses API with `text.format = {type: "json_schema", strict: true}`; returns a validated Pydantic object. Built from `structured_params()` + `parse_structured()`, which the Batch path reuses.
+- `call_web_research(model, prompt, search_context_size)` — Responses API with `tools=[{"type": "web_search", "search_context_size": RESEARCH_SEARCH_CONTEXT}]`; returns text, `url_citation` sources and where each source is first cited.
+- `require_model("model_x")` — the configured model, or `LLMError` when it is unset (the lead waits for a later run).
 - Retries with exponential backoff on rate-limit and server errors.
-- Records tokens and web searches to `cost_records` for every call (`ADM-02`).
-- Model names come from config (`MODEL_RESEARCH`, `MODEL_WRITING`, `MODEL_QA`, `MODEL_CLASSIFIER`, `MODEL_ONBOARDING`). Never hard-code a model name.
+- Records every call to `cost_records` (`ADM-02`): kind, model, `call` (which agent step: `research_web`, `research_person`, `research_brief`, `write_messages`, `qa_review`, `qa_fix`, `qa_trim`, …), total tokens, input, cached input and output tokens, and web searches. `DbCostTracker` logs a warning the first time a lead's total passes `MAX_COST_PER_LEAD_USD`; the lead page shows the total (`cost_usd`).
+- Model names come from config: `MODEL_RESEARCH`, `MODEL_STRUCTURE`, `MODEL_WRITING`, `MODEL_QA` (no defaults: set them in `.env`), `MODEL_CLASSIFIER`, `MODEL_ONBOARDING`. Never hard-code a model name. `MODEL_STRUCTURE` and `MODEL_QA` are meant for a cheap model; `MODEL_WRITING` is where quality shows.
+- **Cost rules for every prompt:**
+  - **Prompt caching:** static instructions first (identical for every lead, sent as `instructions`), then the client profile (identical for a client's leads), then lead-specific data last. Never put timestamps, ids or other variable text at the start.
+  - **Output limits:** set `max_output_tokens` on writing and QA calls (`WRITER_MAX_OUTPUT_TOKENS`, `QA_MAX_OUTPUT_TOKENS`). It includes reasoning tokens.
+  - **Compact inputs:** the writer and QA get the compact brief and a compact client profile, never raw research notes.
+- **Batch API** (`agents/llm/batch.py`, `USE_OPENAI_BATCH`, default off): brief structuring and message writing are queued in `llm_batch_jobs`, then sent as one `/v1/responses` batch (half price, results within 24 hours). Web research stays live, because Batch does not run the `web_search` tool. QA stays live (cheap, and it fixes the text). The beat jobs `submit_llm_batches` and `collect_llm_batches` (every 10 min, `services/llm_batches.py`) apply each result exactly as the live path would, and record its cost at the Batch price. A lead with a pending or submitted job is skipped by the live path and the safety nets. A failed request frees the lead for a later run.
 
 Do **not** combine `web_search` and strict JSON output in one call; research first, then structure in a second call.
 
@@ -244,9 +251,20 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
 
 ### 8.2 Research agent (`RES-01`–`RES-05`)
 
-- **Input:** `Lead`, `ClientProfile`.
-- **Output (`ResearchBrief`):** company_summary, what_they_sell, recent_events[{fact, date, source_url}], hiring_signals[], tech_signals[], person_context{role_focus, public_activity[]}, likely_pain_points[], personalization_hooks[{hook, source_url, confidence}], icp_fit_score, icp_fit_reason, do_not_contact_flags[].
-- **Calls:** company research (cached per domain, 7 days) and person research in parallel → structuring call.
+- **Input:** `Lead` (with its rule-based `icp_score`), `ClientProfile`.
+- **Output (`ResearchBrief`, compact: only what the writer needs):**
+  - `company_summary` ≤ 40 words
+  - `recent_events[{fact, date, source_url}]` max 3, fact ≤ 25 words
+  - `personalization_hooks[{hook, source_url, confidence}]` max 3, hook ≤ 25 words (hiring that hints at priorities goes here)
+  - `likely_pain_points[]` max 3, each ≤ 15 words
+  - `tech_signals[]` only tools relevant to the client's offer, usually empty
+  - `icp_fit_score`, `icp_fit_reason` ≤ 20 words, `do_not_contact_flags[]`
+
+  The model is told the limits, and `compact()` enforces them in code. Briefs stored before this format have extra fields (`what_they_sell`, `hiring_signals`, `person_context`); they are ignored when read.
+- **Calls (at most one web search call per lead, `MODEL_RESEARCH`):**
+  - Company not cached: **one** combined `call_web_research` (company, plus the person when the lead's score is ≥ `PERSON_RESEARCH_MIN_SCORE`, default 70; an unscored lead gets person research). The notes come back under `COMPANY` / `PERSON` headings; the company part and the sources first cited in it are cached per domain (`RESEARCH_CACHE_TTL_DAYS`, default 30). If the model leaves out the headings, nothing is cached.
+  - Company cached: a short person-only search, or **no search** for a lead below the score.
+  - Then one structuring call (`MODEL_STRUCTURE`, a cheaper model) → the brief.
 - **Rules:** professional information only (`CMP-02`); drop any hook or event whose `source_url` was not returned by the search (`RES-05`; URLs compared without tracking parameters, case or trailing slash).
 - **Do-not-contact flags** are a closed set: `left_company`, `competitor`, `existing_customer`, `sensitive_situation`, `not_a_business_contact`. Any flag rejects the lead; the brief is kept.
 - One brief per lead. Company notes are shared across clients through the global cache.
@@ -254,19 +272,50 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
 
 ### 8.3 Writing agent (`WRT-01`–`WRT-05`)
 
-- **Input:** `ResearchBrief`, `ClientProfile`, available channels for the lead.
-- **Output (`MessageVariables`):** exactly the variables in §10.1, for the channels the lead has. The model fills `MessageDraft` (one optional group per channel, strict JSON); `flatten()` turns it into the flat dict that is stored and pushed.
+- **Input:** the compact `ResearchBrief`, a compact client profile (offer ≤ 40 words, ICP ≤ 30, brand voice ≤ 25, max 3 pain points, banned phrases), the lead's name, title and company, and its channels. Never raw research notes.
+- **Output (`WrittenMessages`):** `variables`, exactly the §10.1 variables for the lead's channels, and `angles` (`{channel: angle_used}`). The model fills `MessageDraft` (one optional group per channel, each with `angle_used`, strict JSON). `flatten()` builds the flat dict that is stored and pushed; it never includes `angle_used`. Angles are stored in `message_sets.angles` for analytics only.
+- **Calls:** one `call_structured` (`MODEL_WRITING`, `WRITER_MAX_OUTPUT_TOKENS`, default 700) for both channels. The prompt (`writing/prompts.py`, `PROMPT`) is sent as `INSTRUCTIONS` (everything before CLIENT, byte-identical for every lead) + `LEAD_PROMPT` (CLIENT, CHANNELS, LEAD, RESEARCH). There is no full rewrite: QA fixes single sentences instead.
 - **Channels:** LinkedIn when the lead has a LinkedIn URL; email when it has an email whose status is not `invalid`.
-- **Rules:** use only facts in the brief; follow brand voice and banned phrases; LinkedIn and email openers must differ; `li_invite` within LinkedIn's connection-note limit (configurable, default 280 characters to leave margin).
+- **Style:** a sharp peer's quick note: plain words, contractions, one idea and one soft question per message. Pick a different angle for each first message and follow-up (a real observation from research, an honest question, an industry pattern, a guess phrased as a question, a light contrast). The prompt carries an avoid-list of automated-sounding phrases. No sign-off name: the sending tool adds the signature.
+- **Facts:** be creative with the angle and the wording, never with the facts. Facts about the lead or company come only from the brief; claims about the client's product come only from the profile. Thin research means writing from role and industry with questions, never inventing details.
+- **Length limits** (`writing/schemas.py`: `CHAR_LIMITS`, `WORD_LIMITS`; QA enforces them):
+
+  | Variable | Limit |
+  | --- | --- |
+  | `li_invite` | ≤ 200 characters (and never over LinkedIn's note limit, `LI_INVITE_MAX_CHARS`) |
+  | `li_msg_1` | ≤ 400 characters |
+  | `li_followup_1` | ≤ 250 characters |
+  | `li_followup_2` | ≤ 200 characters |
+  | `email_1_subject` | 2–5 words, lowercase except names |
+  | `email_1_body` | 50–90 words |
+  | `email_2_body` | 25–50 words |
+  | `email_3_body` | 15–35 words |
 
 ### 8.4 QA agent (`QA-01`–`QA-04`)
 
-- **Input:** `MessageVariables`, `ResearchBrief`, `ClientProfile`.
-- **Output (`QAResult`):** passed (bool), stage (`checks` / `llm`: where it stopped), issues[{variable, type, detail, severity}], where type ∈ `unsupported_fact`, `wrong_name`, `placeholder`, `too_long`, `banned_claim`, `off_brand`, `other` and severity ∈ `blocker`, `suggestion`.
-- **Passing:** no blockers. Suggestions (style and wording) are shown to reviewers but never fail QA or trigger a rewrite. Code checks only report blockers. General statements about the seller's offer, or challenges described as common, are not unsupported facts; presenting a guess about the lead's situation as known is.
-- **Rules:** separate call and prompt from the writing agent. Deterministic checks run first in code (length limits, `{{` leftovers, lead name and company present where expected, banned phrases); the LLM check runs only if those pass.
-- **Flow:** fail → writing agent rewrites once with the issues → QA again → second fail goes to the human review queue (even on autopilot). Every attempt is stored as a message-set version.
-- **Review queue** (`services/review.py`): `researched` leads, latest version only. Any member of the client may approve, edit or reject. Edits create a new version and re-run QA. Acting on a stale version, or on a lead that is no longer waiting, returns 409.
+- **Input:** `MessageVariables`, `ResearchBrief`, `ClientProfile`. `fix=False` for human edits: check only, never change the text.
+- **Output (`QAOutcome`):** the final `variables` (after any trim and sentence fixes), and `QAResult`:
+  - `passed`: no critical issue left;
+  - `stage`: `checks` when a critical code check stopped it (no LLM call), else `llm`;
+  - `issues[{variable, type, severity, detail, sentence, suggested_fix, fixed}]`, with severity `critical` or `minor`;
+  - `trimmed`: the variables shortened;
+  - `fixed`: the number of sentences rewritten.
+
+  Results stored before this format used `blocker` / `suggestion`; they are read as `critical` / `minor`.
+- **Critical** (fixed by QA, or the lead goes to review):
+  - an unsupported specific fact about the lead or company (`unsupported_fact`), or about the client's product results (`unsupported_client_claim`);
+  - a wrong or misspelled lead or company name, or someone else's details (`wrong_name`);
+  - a template leftover (`placeholder`) or an empty or missing variable (`empty`);
+  - offensive, discriminatory, deceptive or pressure content (`offensive`), or a phrase from the client's banned list (`banned_claim`);
+  - `li_invite` over LinkedIn's note limit.
+- **Never an issue:** creative angles, opinions, humour, casual tone; general industry observations not presented as facts about the lead; guesses phrased as questions; research facts reworded; the QA model's style preferences. A "critical" from the model outside the critical types is downgraded to minor.
+- **Minor** (passes, logged for analytics and shown to reviewers): over or under a length limit after the trim, a subject not in lowercase, avoid-list phrases, exclamation marks, decorative long dashes, the same opener on both channels, generic wording, a weak question.
+- **Flow:**
+  1. Deterministic checks (`qa/checks.py`, no LLM). Anything over a length limit → **one** trim call (`MODEL_QA`) for those variables → checks again. A critical check stops here and the lead goes to review.
+  2. LLM review (`MODEL_QA`, `QA_MAX_OUTPUT_TOKENS`, default 300; prompt in `qa/prompts.py`, static part first): critical issues, each with the exact sentence and a `suggested_fix`, and minor notes.
+  3. Each critical unsupported fact or claim: replace **only that sentence** with the reviewer's `suggested_fix` (remove the claim or turn it into a question). If the reviewer gave none, one cheap `qa_fix` call rewrites all such sentences. Then the deterministic checks run again (no LLM).
+  4. The lead goes to the human review queue only if a critical issue is left after that one fix attempt (wrong person, offensive content, a sentence that could not be found). On autopilot a passed set is approved. The writer is never re-run, and one message-set version is stored with the final text.
+- **Review queue** (`services/review.py`): `researched` leads, latest version only. Any member of the client may approve, edit or reject. Edits create a new version and re-run QA (check only: a person's text is never rewritten). Acting on a stale version, or on a lead that is no longer waiting, returns 409.
 
 ### 8.5 Reply classifier (`CLS-01`–`CLS-03`)
 
@@ -351,7 +400,7 @@ Defined once in `agents/writing/schemas.py` and imported everywhere else. Client
 sourcing task (per source, per client, parallel)
   → validation task: dedupe → suppression → verify email → score   [new → verified → qualified | rejected]
   → research task (brief; then queues writing)                      [qualified | rejected]
-  → writing task: write → qa (→ rewrite once → qa)                   [qualified → researched]
+  → writing task: write once → qa (trim, fix sentences)             [qualified → researched]
   → copilot: wait for approval | autopilot: approve                 [researched → approved]
   → push task (or CSV hand-off)                                     [approved → in_sequence]
 ```
@@ -392,6 +441,7 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 | `close_finished_sequences` | hourly | Close `in_sequence` leads whose sequences have ended with no reply (`ORC-05`; rule below) |
 | `process_stale_webhook_events` | every 5 min | Unprocessed events older than 2 minutes with attempts left: events whose task never ran, and retries after a failed stop (§10.5) |
 | `classify_pending_replies` | every 10 min | Replies still unclassified from the last 3 days (never queued, failed, or held at the budget), and `interested` replies classified in the last day whose alert was not sent (§10.6) |
+| `submit_llm_batches` / `collect_llm_batches` | every 10 min | Batch API (§7): send queued structuring and writing requests as one batch; apply finished results. No-ops when nothing is queued |
 | `check_budgets` | hourly | Alert client admins at `BUDGET_WARNING_SHARE` and at the monthly budget (§12) |
 
 `close_finished_sequences` (`orchestrator/close.py`): a channel the lead was sent on is *finished* when a `campaign_completed` webhook event matched to the lead arrived from that channel's tool, or `LINKEDIN_SEQUENCE_DAYS` (30) / `EMAIL_SEQUENCE_DAYS` (21) have passed since the push (sequence length plus a buffer; HeyReach has no documented per-lead completion event). The lead is closed (`sequence finished, no reply`, actor `system:sequences`) when every sent channel is finished **and** no channel is still waiting to be sent (the set has its variables, the lead has the identity, and push attempts are left). A reply moves the lead to `replied` first, so a lead that answered is never closed here. Still to confirm with a live account: whether Instantly's `campaign_completed` is per lead.
@@ -556,14 +606,20 @@ Environment variables (see `.env.example`; never commit real values):
 ```
 DATABASE_URL, REDIS_URL
 OPENAI_API_KEY
-MODEL_RESEARCH, MODEL_WRITING, MODEL_QA, MODEL_CLASSIFIER, MODEL_ONBOARDING
+MODEL_RESEARCH, MODEL_STRUCTURE, MODEL_WRITING, MODEL_QA   # no defaults: set all four (§7)
+MODEL_CLASSIFIER, MODEL_ONBOARDING
 KMS_KEY_ID (or ENCRYPTION_KEY for local dev only)
 AUTH_JWKS_URL or AUTH_PUBLIC_KEY_PATH, AUTH_AUDIENCE, INTERNAL_API_KEY
 S3_BUCKET, S3_ENDPOINT
 SENTRY_DSN, SENTRY_TRACES_SAMPLE_RATE=0, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
 EMAIL_STAGGER_DAYS=2
 LI_INVITE_MAX_CHARS=280
-RESEARCH_CACHE_TTL_DAYS=7
+RESEARCH_CACHE_TTL_DAYS=30                         # company notes cache (§8.2)
+RESEARCH_SEARCH_CONTEXT=low                        # web_search context size: low | medium | high
+PERSON_RESEARCH_MIN_SCORE=70                       # below: company research only (§8.2)
+WRITER_MAX_OUTPUT_TOKENS=700, QA_MAX_OUTPUT_TOKENS=300   # include reasoning tokens
+USE_OPENAI_BATCH=false                             # structure + write via the Batch API (§7)
+MAX_COST_PER_LEAD_USD=0.05                         # log a warning when a lead passes it
 RECONTACT_COOLDOWN_DAYS=90
 CLASSIFIER_REVIEW_THRESHOLD=0.6
 PUSH_BATCH_SIZE=100
@@ -619,7 +675,7 @@ Build in this order; each milestone ends with passing tests.
 4. **Onboarding** — drafter agent, profile and mode settings, integrations (save, validate, list campaigns), campaign mapping UI.
 5. **Sourcing and validation** — Apollo adapter, email verifier adapter, validation task chain.
 6. **Research agent** — port `research_agent.py`, company cache, briefs table.
-7. **Writing + QA agents** — variables schema, deterministic checks, LLM QA, rewrite loop, review queue API + UI.
+7. **Writing + QA agents** — variables schema, deterministic checks, LLM QA, sentence fixes (originally a rewrite loop), review queue API + UI.
 8. **Orchestrator** — HeyReach and Instantly adapters, push task, stagger, retry job.
 9. **Webhooks** — endpoints, dedupe, processing, cross-channel stop, bounce and unsubscribe handling.
 10. **Classifier and reporting** — classifier agent, reply routing, alerts, interested report + CSV, dashboard summary.

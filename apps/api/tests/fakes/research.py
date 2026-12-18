@@ -24,10 +24,38 @@ def web_body(text: str, urls: list[str]) -> dict[str, Any]:
     return body
 
 
+def sectioned_web_body(
+    company: str, company_urls: list[str], person: str = "", person_urls: list[str] | None = None
+) -> dict[str, Any]:
+    """A combined research response: COMPANY then (optionally) PERSON, each section's
+    URLs cited inside it, as the research prompt asks."""
+    company_part = f"COMPANY\n{company}\n"
+    text = company_part + (f"PERSON\n{person}\n" if person else "")
+    body = copy.deepcopy(load_response("web_research_ok"))
+    message = body["output"][-1]["content"][0]
+    message["text"] = text
+    annotations = [
+        {"type": "url_citation", "start_index": 8, "end_index": 9, "url": u, "title": "Company"}
+        for u in company_urls
+    ]
+    at = len(company_part) + 7
+    annotations += [
+        {
+            "type": "url_citation",
+            "start_index": at,
+            "end_index": at + 1,
+            "url": u,
+            "title": "Person",
+        }
+        for u in person_urls or []
+    ]
+    message["annotations"] = annotations
+    return body
+
+
 def brief_payload(**overrides: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "company_summary": "Northwind makes inventory software for retailers.",
-        "what_they_sell": "Inventory planning SaaS",
         "recent_events": [
             {
                 "fact": "Raised a Series B",
@@ -36,13 +64,6 @@ def brief_payload(**overrides: Any) -> dict[str, Any]:
             },
             {"fact": "Invented event", "date": "", "source_url": "https://made-up.example.com/x"},
         ],
-        "hiring_signals": ["Hiring 5 SDRs"],
-        "tech_signals": ["Uses Salesforce"],
-        "person_context": {
-            "role_focus": "Owns outbound sales targets",
-            "public_activity": ["Spoke at SaaStr 2026"],
-        },
-        "likely_pain_points": ["Thin pipeline after expansion"],
         "personalization_hooks": [
             {
                 "hook": "Congrats on the Series B",
@@ -51,6 +72,8 @@ def brief_payload(**overrides: Any) -> dict[str, Any]:
             },
             {"hook": "Unsourced claim", "source_url": "", "confidence": "low"},
         ],
+        "likely_pain_points": ["Thin pipeline after expansion"],
+        "tech_signals": [],
         "icp_fit_score": 82,
         "icp_fit_reason": "VP Sales at a growing SaaS company.",
         "do_not_contact_flags": [],

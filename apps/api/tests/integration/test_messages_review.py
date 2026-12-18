@@ -1,4 +1,4 @@
-"""Milestone 7: write → QA → rewrite once → review queue (copilot) or approve (autopilot)."""
+"""Write once → QA (trim, sentence fixes) → review queue (copilot) or approve (autopilot)."""
 
 from typing import Any
 from uuid import UUID
@@ -11,23 +11,12 @@ from app.models import AuditLog, Client, Lead, MessageSet, ResearchBriefRecord
 from app.models.enums import ClientMode, EmailStatus, LeadSourceKind, LeadStatus
 from app.services.messages import leads_awaiting_messages, write_for_lead
 from tests.fakes.llm import FakeOpenAI, error_body, structured_response
-from tests.fakes.messages import draft, flat
+from tests.fakes.messages import ANGLES, draft, flat, issue, review
 from tests.fakes.research import brief_payload
 from tests.integration.conftest import SeededTenant
 
-PASS = structured_response({"issues": []})
-FAIL = structured_response(
-    {
-        "issues": [
-            {
-                "variable": "email_1_body",
-                "type": "unsupported_fact",
-                "detail": "no source",
-                "severity": "blocker",
-            }
-        ]
-    }
-)
+PASS = structured_response(review())
+INVENTED = "Congrats on closing your $40M Series C last week."
 
 
 async def researched_lead(
@@ -90,7 +79,7 @@ async def test_copilot_messages_wait_for_review(api: AsyncClient, tenant_a: Seed
     assert (run.outcome, run.versions) == ("review", 1)
     [v1] = await sets_of(lead_id)
     assert v1.qa_passed and v1.approved_at is None and v1.created_by == "system:writing"
-    assert v1.variables == flat()
+    assert v1.variables == flat() and v1.angles == ANGLES
     assert await status_of(lead_id) == LeadStatus.RESEARCHED
 
     queue = (await api.get("/api/v1/review", headers=tenant_a.member_headers)).json()
@@ -114,35 +103,50 @@ async def test_autopilot_approves_when_qa_passes(tenant_a: SeededTenant) -> None
     assert await status_of(lead_id) == LeadStatus.APPROVED
 
 
-async def test_failed_qa_is_rewritten_once_with_the_issues(tenant_a: SeededTenant) -> None:
+async def test_invented_fact_is_fixed_without_human_review(tenant_a: SeededTenant) -> None:
     lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    body = flat()["email_1_body"].replace("Congrats on the Series B.", INVENTED)
+    flagged = issue(
+        "email_1_body", "unsupported_fact", "critical", INVENTED, "Is new funding on the way?"
+    )
     fake = (
         FakeOpenAI()
-        .reply(structured_response(draft(li_invite="Hi {{first_name}}!")))  # code check fails
-        .reply(structured_response(draft()))
-        .reply(PASS)
+        .reply(structured_response(draft(email_1_body=body)))
+        .reply(structured_response(review(flagged)))
     )
     run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
-    assert (run.outcome, run.versions) == ("approved", 2)
-    assert "placeholder" in str(fake.requests[1])  # the rewrite saw the issue
-    v1, v2 = await sets_of(lead_id)
-    assert (v1.qa_passed, v1.qa_result and v1.qa_result["stage"]) == (False, "checks")
-    assert v2.qa_passed and v2.approved_by == "system:autopilot" and v1.approved_by is None
+    assert (run.outcome, run.versions) == ("approved", 1)
+    assert len(fake.requests) == 2  # write + QA review: no rewrite of the sequence
+    [v1] = await sets_of(lead_id)
+    assert INVENTED not in v1.variables["email_1_body"]
+    assert "Is new funding on the way?" in v1.variables["email_1_body"]
+    assert v1.qa_passed and v1.qa_result and v1.qa_result["fixed"] == 1
+    assert v1.qa_result["issues"][0]["fixed"] is True
+    assert await status_of(lead_id) == LeadStatus.APPROVED
 
 
-async def test_qa_failing_twice_goes_to_review_even_on_autopilot(tenant_a: SeededTenant) -> None:
+async def test_critical_issue_goes_to_review_even_on_autopilot(tenant_a: SeededTenant) -> None:
     lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    flagged = issue("li_msg_1", "wrong_name", "critical", "Thanks for connecting, Ana.")
     fake = (
-        FakeOpenAI()
-        .reply(structured_response(draft()))
-        .reply(FAIL)
-        .reply(structured_response(draft()))
-        .reply(FAIL)
+        FakeOpenAI().reply(structured_response(draft())).reply(structured_response(review(flagged)))
     )
     run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
-    assert (run.outcome, run.reason, run.versions) == ("review", "QA failed twice", 2)
-    assert [s.qa_passed for s in await sets_of(lead_id)] == [False, False]
+    assert (run.outcome, run.reason, run.versions) == ("review", "QA found a critical issue", 1)
+    [v1] = await sets_of(lead_id)
+    assert not v1.qa_passed and v1.approved_at is None
     assert await status_of(lead_id) == LeadStatus.RESEARCHED
+
+
+async def test_critical_code_check_skips_llm_qa_and_waits_for_review(
+    tenant_a: SeededTenant,
+) -> None:
+    lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    fake = FakeOpenAI().reply(structured_response(draft(li_invite="Hi {{first_name}}")))
+    run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
+    assert run.outcome == "review" and len(fake.requests) == 1
+    [v1] = await sets_of(lead_id)
+    assert v1.qa_result and v1.qa_result["stage"] == "checks"
 
 
 async def test_only_the_leads_channels_are_written(tenant_a: SeededTenant) -> None:
@@ -211,7 +215,9 @@ async def test_edit_creates_a_rechecked_version(
     assert resp.status_code == 200, resp.text
     v2 = resp.json()
     assert (v2["version"], v2["qa_passed"]) == (2, False)
-    assert v2["qa_result"]["issues"][0]["type"] == "banned_claim"
+    critical = [i for i in v2["qa_result"]["issues"] if i["severity"] == "critical"]
+    assert [i["type"] for i in critical] == ["banned_claim"]
+    assert v2["qa_result"]["stage"] == "checks"  # a person's text is never rewritten
     assert v2["created_by"] == f"user:{tenant_a.admin.id}"
 
     # The old version can no longer be approved or edited.

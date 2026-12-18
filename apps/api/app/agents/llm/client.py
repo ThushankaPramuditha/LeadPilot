@@ -6,6 +6,8 @@
   the ``url_citation`` sources.
 
 Never combine the two in one call: research first, then structure in a second call.
+``structured_params`` / ``parse_structured`` are the two halves of ``call_structured``,
+so the Batch API path (``batch.py``) sends and reads exactly the same requests.
 
 OpenAI's own exceptions never escape: failures surface as ``LLMError`` subclasses.
 
@@ -21,7 +23,7 @@ import asyncio
 import logging
 import time
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import openai
@@ -30,13 +32,14 @@ from openai.lib._pydantic import to_strict_json_schema  # the SDK's own strict-m
 from openai.types.responses import Response
 from pydantic import BaseModel, ValidationError
 
-from app.agents.llm.costs import CostTracker, TokenUsage, entries_for_call
+from app.agents.llm.costs import CostEntry, CostTracker, TokenUsage, entries_for_call
 from app.agents.llm.retry import is_retryable, with_retries
 from app.config import get_settings
 
 log = logging.getLogger(__name__)
 
 LLMClient = AsyncOpenAI  # agents type their ``client`` argument with this, not openai
+LLMResponse = Response  # a raw response, e.g. one Batch API result
 
 STRUCTURED_TIMEOUT_S = 120.0
 WEB_RESEARCH_TIMEOUT_S = 300.0  # searches with reasoning can take minutes
@@ -69,6 +72,8 @@ class WebResearchResult:
     text: str
     sources: list[Source]  # cited URLs, deduplicated, in order of first citation
     web_searches: int
+    # Where in ``text`` each URL is first cited, to split notes into sections.
+    cited_at: dict[str, int] = field(default_factory=dict)
 
     @property
     def source_urls(self) -> set[str]:
@@ -80,6 +85,14 @@ class WebResearchResult:
 _clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, AsyncOpenAI]" = (
     weakref.WeakKeyDictionary()
 )
+
+
+def require_model(setting: str) -> str:
+    """The model named by a setting (e.g. "model_writing"); LLMError when it is unset."""
+    value: str = getattr(get_settings(), setting)
+    if not value.strip():
+        raise LLMError(f"{setting.upper()} is not set: choose a model in .env")
+    return value.strip()
 
 
 def get_client() -> AsyncOpenAI:
@@ -134,8 +147,12 @@ def _check_finished(resp: Response, name: str) -> None:
         raise LLMRefusal(f"{name}: model refused: {refusal[:200]}")
 
 
-def _citations(resp: Response) -> list[Source]:
+def _citations(resp: Response) -> tuple[list[Source], dict[str, int]]:
+    """Cited sources in order, and each URL's first position in ``resp.output_text``
+    (which joins the output_text parts in this same order)."""
     seen: dict[str, Source] = {}
+    first_at: dict[str, int] = {}
+    offset = 0
     for item in resp.output:
         if item.type != "message":
             continue
@@ -145,7 +162,16 @@ def _citations(resp: Response) -> list[Source]:
             for ann in part.annotations or []:
                 if ann.type == "url_citation" and ann.url not in seen:
                     seen[ann.url] = Source(url=ann.url, title=ann.title)
-    return list(seen.values())
+                    first_at[ann.url] = offset + ann.start_index
+            offset += len(part.text)
+    return list(seen.values()), first_at
+
+
+def cost_entries(resp: Response, name: str, model: str, *, batch: bool = False) -> list[CostEntry]:
+    """The cost entries of one response (Batch results are billed at half price)."""
+    return entries_for_call(
+        resp.model or model, _usage(resp), _web_search_count(resp), call=name, batch=batch
+    )
 
 
 async def _create(
@@ -156,6 +182,8 @@ async def _create(
     **params: Any,
 ) -> Response:
     """Send one request (with retries) and record its cost before anything can fail."""
+    if not model:
+        raise LLMError(f"{name}: no model configured")
     started = time.monotonic()
     try:
         resp: Response = await with_retries(
@@ -168,7 +196,7 @@ async def _create(
         raise LLMError(f"{name}: OpenAI rejected the request ({type(exc).__name__})") from exc
     usage = _usage(resp)
     searches = _web_search_count(resp)
-    await costs.record(entries_for_call(resp.model or model, usage, searches))
+    await costs.record(cost_entries(resp, name, model))
     log.info(
         "openai:%s model=%s status=%s tokens=%s searches=%d %.1fs",
         name,
@@ -184,6 +212,42 @@ async def _create(
 # ---------------------------------------------------------------- public API
 
 
+def structured_params(
+    prompt: str,
+    schema: type[BaseModel],
+    name: str,
+    *,
+    instructions: str | None = None,
+    max_output_tokens: int | None = None,
+) -> dict[str, Any]:
+    """Request body (minus the model) for strict JSON output matching ``schema``.
+    Static ``instructions`` go first so OpenAI's prompt cache can reuse them."""
+    params: dict[str, Any] = {
+        "input": prompt,
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": name,
+                "schema": to_strict_json_schema(schema),
+                "strict": True,
+            }
+        },
+    }
+    if instructions is not None:
+        params["instructions"] = instructions
+    if max_output_tokens is not None:
+        params["max_output_tokens"] = max_output_tokens
+    return params
+
+
+def parse_structured[T: BaseModel](resp: Response, schema: type[T], name: str) -> T:
+    _check_finished(resp, name)
+    try:
+        return schema.model_validate_json(resp.output_text)
+    except ValidationError as exc:
+        raise LLMError(f"{name}: output does not match {schema.__name__}: {exc}") from exc
+
+
 async def call_structured[T: BaseModel](
     model: str,
     prompt: str,
@@ -192,34 +256,29 @@ async def call_structured[T: BaseModel](
     *,
     costs: CostTracker,
     instructions: str | None = None,
+    max_output_tokens: int | None = None,
     client: AsyncOpenAI | None = None,
 ) -> T:
     """Ask for JSON matching ``schema`` (strict mode) and return it validated.
 
-    ``name`` labels the schema for OpenAI and the call in logs, e.g. "research_brief".
+    ``name`` labels the schema for OpenAI, the call in logs and its cost records, e.g.
+    "research_brief". ``max_output_tokens`` includes reasoning tokens.
     """
     resp = await _create(
         client or get_client(),
         costs,
         name,
         model,
-        input=prompt,
-        instructions=instructions,
-        text={
-            "format": {
-                "type": "json_schema",
-                "name": name,
-                "schema": to_strict_json_schema(schema),
-                "strict": True,
-            }
-        },
+        **structured_params(
+            prompt,
+            schema,
+            name,
+            instructions=instructions,
+            max_output_tokens=max_output_tokens,
+        ),
         timeout=STRUCTURED_TIMEOUT_S,
     )
-    _check_finished(resp, name)
-    try:
-        return schema.model_validate_json(resp.output_text)
-    except ValidationError as exc:
-        raise LLMError(f"{name}: output does not match {schema.__name__}: {exc}") from exc
+    return parse_structured(resp, schema, name)
 
 
 async def call_web_research(
@@ -229,9 +288,15 @@ async def call_web_research(
     costs: CostTracker,
     name: str = "web_research",
     instructions: str | None = None,
+    search_context_size: str | None = None,
     client: AsyncOpenAI | None = None,
 ) -> WebResearchResult:
-    """Let the model search the web; return its notes and the URLs it cited."""
+    """Let the model search the web; return its notes and the URLs it cited.
+    ``search_context_size`` (low | medium | high) bounds the page content each search
+    adds to the input, which is billed as input tokens."""
+    tool: dict[str, Any] = {"type": "web_search"}
+    if search_context_size:
+        tool["search_context_size"] = search_context_size
     resp = await _create(
         client or get_client(),
         costs,
@@ -239,12 +304,14 @@ async def call_web_research(
         model,
         input=prompt,
         instructions=instructions,
-        tools=[{"type": "web_search"}],
+        tools=[tool],
         timeout=WEB_RESEARCH_TIMEOUT_S,
     )
     _check_finished(resp, name)
+    sources, cited_at = _citations(resp)
     return WebResearchResult(
         text=resp.output_text,
-        sources=_citations(resp),
+        sources=sources,
         web_searches=_web_search_count(resp),
+        cited_at=cited_at,
     )

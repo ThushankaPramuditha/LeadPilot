@@ -1,4 +1,4 @@
-"""`company_research_cache` table (§6): public-web notes per company domain, 7-day TTL.
+"""`company_research_cache` table (§6): public-web notes per company domain.
 
 Global (no client_id, no RLS): the notes describe a company from public sources and
 hold nothing about any client or lead, so every client reuses them (RES-03).

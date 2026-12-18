@@ -26,3 +26,9 @@ class CostRecord(TenantMixin, Base):
     quantity: Mapped[int] = mapped_column(BigInteger)  # tokens, searches, credits, checks
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
     model: Mapped[str | None] = mapped_column(String(100))
+    # LLM rows: which agent call (research_web, research_brief, write_messages, qa_review,
+    # qa_fix, qa_trim...) and its token breakdown; cached input is billed at a discount.
+    call: Mapped[str | None] = mapped_column(String(50))
+    input_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    cached_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    output_tokens: Mapped[int | None] = mapped_column(BigInteger)

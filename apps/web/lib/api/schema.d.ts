@@ -958,7 +958,7 @@ export interface components {
             reason: "left_company" | "competitor" | "existing_customer" | "sensitive_situation" | "not_a_business_contact";
             /**
              * Evidence
-             * @description What in the notes shows this
+             * @description What in the notes shows this, in one short sentence
              */
             evidence: string;
             /**
@@ -1177,6 +1177,11 @@ export interface components {
              * @default []
              */
             messages: components["schemas"]["MessageSetOut"][];
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: string;
         };
         /** LeadHistoryOut */
         LeadHistoryOut: {
@@ -1337,6 +1342,10 @@ export interface components {
             /** Qa Passed */
             qa_passed: boolean;
             qa_result: components["schemas"]["QAResult"] | null;
+            /** Angles */
+            angles?: {
+                [key: string]: string;
+            } | null;
             /** Created By */
             created_by: string;
             /** Approved By */
@@ -1428,24 +1437,11 @@ export interface components {
             /** New Password */
             new_password: string;
         };
-        /** PersonContext */
-        PersonContext: {
-            /**
-             * Role Focus
-             * @description What this person is likely responsible for at work
-             */
-            role_focus: string;
-            /**
-             * Public Activity
-             * @description Professional public activity only: talks, posts, articles, interviews
-             */
-            public_activity: string[];
-        };
         /** PersonalizationHook */
         PersonalizationHook: {
             /**
              * Hook
-             * @description A specific, verifiable detail an opening line could use
+             * @description A specific, verifiable detail an opening line could use; at most 25 words
              */
             hook: string;
             /**
@@ -1486,18 +1482,27 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "unsupported_fact" | "wrong_name" | "placeholder" | "too_long" | "banned_claim" | "off_brand" | "other";
-            /**
-             * Detail
-             * @description What is wrong, specifically, so a writer can fix it
-             */
-            detail: string;
+            type: "unsupported_fact" | "unsupported_client_claim" | "wrong_name" | "placeholder" | "empty" | "too_long" | "too_short" | "banned_claim" | "avoid_phrase" | "offensive" | "off_brand" | "other";
             /**
              * Severity
-             * @default blocker
+             * @default critical
              * @enum {string}
              */
-            severity: "blocker" | "suggestion";
+            severity: "critical" | "minor";
+            /**
+             * Detail
+             * @description What is wrong, specifically
+             */
+            detail: string;
+            /** Sentence */
+            sentence?: string | null;
+            /** Suggested Fix */
+            suggested_fix?: string | null;
+            /**
+             * Fixed
+             * @default false
+             */
+            fixed: boolean;
         };
         /** QAResult */
         QAResult: {
@@ -1510,12 +1515,22 @@ export interface components {
              * @enum {string}
              */
             stage: "checks" | "llm";
+            /**
+             * Trimmed
+             * @default []
+             */
+            trimmed: string[];
+            /**
+             * Fixed
+             * @default 0
+             */
+            fixed: number;
         };
         /** RecentEvent */
         RecentEvent: {
             /**
              * Fact
-             * @description One sentence, from the research notes
+             * @description At most 25 words, from the notes
              */
             fact: string;
             /**
@@ -1612,27 +1627,40 @@ export interface components {
         };
         /** ResearchBrief */
         ResearchBrief: {
-            /** Company Summary */
+            /**
+             * Company Summary
+             * @description What the company does and for whom; at most 40 words
+             */
             company_summary: string;
-            /** What They Sell */
-            what_they_sell: string;
-            /** Recent Events */
+            /**
+             * Recent Events
+             * @description At most 3, last 12 months, most useful first
+             */
             recent_events: components["schemas"]["RecentEvent"][];
-            /** Hiring Signals */
-            hiring_signals: string[];
-            /** Tech Signals */
-            tech_signals: string[];
-            person_context: components["schemas"]["PersonContext"];
-            /** Likely Pain Points */
-            likely_pain_points: string[];
-            /** Personalization Hooks */
+            /**
+             * Personalization Hooks
+             * @description At most 3, best first
+             */
             personalization_hooks: components["schemas"]["PersonalizationHook"][];
+            /**
+             * Likely Pain Points
+             * @description At most 3, each at most 15 words, related to what the client solves
+             */
+            likely_pain_points: string[];
+            /**
+             * Tech Signals
+             * @description Only tools relevant to the client's offer; usually empty
+             */
+            tech_signals: string[];
             /**
              * Icp Fit Score
              * @description 0-100: how well this lead fits the client's ICP
              */
             icp_fit_score: number;
-            /** Icp Fit Reason */
+            /**
+             * Icp Fit Reason
+             * @description At most 20 words
+             */
             icp_fit_reason: string;
             /** Do Not Contact Flags */
             do_not_contact_flags: components["schemas"]["DoNotContactFlag"][];

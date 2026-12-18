@@ -8,6 +8,7 @@ import { Page, PageHeader } from "@/components/PageHeader";
 import { ReviewCard } from "@/components/ReviewCard";
 import { api, ApiError, type ReviewItem } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
+import { openCriticals } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
 const PAGE = 50;
@@ -65,9 +66,7 @@ export default function ReviewPage() {
           >
             <ul className="m-0 list-none p-0">
               {items.map(({ lead, message_set: set }) => {
-                const blockers = (set.qa_result?.issues ?? []).filter(
-                  (i) => i.severity !== "suggestion",
-                ).length;
+                const critical = openCriticals(set.qa_result?.issues ?? []);
                 const active = set.id === selected;
                 return (
                   <li key={set.id} className="border-b border-border last:border-b-0">
@@ -88,7 +87,7 @@ export default function ReviewPage() {
                         {set.qa_passed ? (
                           <span className="qa qa-pass shrink-0">QA passed</span>
                         ) : (
-                          <span className="qa qa-fail shrink-0">{blockers} blocker(s)</span>
+                          <span className="qa qa-fail shrink-0">{critical} critical</span>
                         )}
                       </span>
                       <span className="truncate text-xs text-subtle">

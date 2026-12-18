@@ -21,7 +21,7 @@ from app.services.research import research_lead
 from app.services.sourcing import run_sourcing
 from app.services.validation import validate_leads
 from tests.fakes.llm import FakeOpenAI, structured_response
-from tests.fakes.messages import draft
+from tests.fakes.messages import draft, review
 from tests.integration.conftest import FakeMailer, FakeProviders, SeededTenant
 from tests.integration.test_push_export import connect_sending
 from tests.integration.test_replies import labelled
@@ -60,9 +60,7 @@ async def test_one_lead_from_sourcing_to_interested_report(
 
     # Research, then writing + QA into the review queue (copilot).
     assert (await research_lead(cid, lead_id, llm=full_run().client)).outcome == "researched"
-    writer = (
-        FakeOpenAI().reply(structured_response(draft())).reply(structured_response({"issues": []}))
-    )
+    writer = FakeOpenAI().reply(structured_response(draft())).reply(structured_response(review()))
     assert (await write_for_lead(cid, lead_id, llm=writer.client)).outcome == "review"
     queue = (await api.get("/api/v1/review", headers=h)).json()
     [item] = queue["items"]

@@ -68,6 +68,43 @@ def _span(text: str, sentence: str) -> tuple[int, int] | None:
     return (match.start(), match.end()) if match else None
 
 
+_SENTENCE = re.compile(r"[^.!?\n]+[.!?]*")
+_WORD = re.compile(r"\w+")
+
+
+def _closest_sentence(text: str, quoted: str, *, min_overlap: float = 0.6) -> str | None:
+    """The sentence of ``text`` the reviewer meant when its quote is not exact (it
+    paraphrased, fixed a typo or dropped a word): the one sharing most of its words."""
+    wanted = set(_WORD.findall(quoted.lower()))
+    if not wanted:
+        return None
+    best, score = None, 0.0
+    for match in _SENTENCE.finditer(text):
+        candidate = match.group().strip()
+        words = set(_WORD.findall(candidate.lower()))
+        if not words:
+            continue
+        overlap = len(wanted & words) / len(wanted | words)
+        if overlap > score:
+            best, score = candidate, overlap
+    return best if score >= min_overlap else None
+
+
+def _locate(issue: QAIssue, variables: MessageVariables) -> bool:
+    """Point ``issue.sentence`` at text that is really in the message; False if none."""
+    text = variables.get(issue.variable)
+    if not text or not issue.sentence:
+        return False
+    if _span(text, issue.sentence):
+        return True
+    closest = _closest_sentence(text, issue.sentence)
+    if closest is None:
+        return False
+    issue.sentence = closest
+    issue.suggested_fix = None  # written for the quote, not this sentence: fix it again
+    return True
+
+
 def _replace(text: str, span: tuple[int, int], new: str) -> str:
     out = text[: span[0]] + new.strip() + text[span[1] :]
     return re.sub(r"[ \t]{2,}", " ", out).strip()
@@ -110,11 +147,7 @@ async def _fix_sentences(
     targets = [
         i
         for i in issues
-        if i.severity == "critical"
-        and i.type in FIXABLE_TYPES
-        and i.sentence
-        and i.variable in variables
-        and _span(variables[i.variable], i.sentence)
+        if i.severity == "critical" and i.type in FIXABLE_TYPES and _locate(i, variables)
     ]
     missing = [i for i in targets if i.suggested_fix is None]
     called = False

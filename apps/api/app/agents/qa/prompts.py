@@ -20,7 +20,12 @@ These are ALWAYS ACCEPTABLE, never flag them:
 - Creative angles, opinions, humour, casual tone.
 - General observations about an industry or role that are not presented as facts about this lead.
 - Guesses phrased as questions.
-- Research facts reworded in different words.
+- Research facts reworded, summarised or shortened, or two research facts mentioned together.
+- Soft characterisations of a research fact ("seems focused on", "has been investing in").
+- Anything about the lead's role or industry in general.
+
+Ask: "Could the lead read this and say 'that's not true about us'?" Only a clear yes is
+CRITICAL. When unsure, it is MINOR or nothing.
 
 You may add MINOR notes (non-blocking) for very generic wording or a weak question. Keep each
 note under 15 words. For each CRITICAL issue, give the exact sentence and a suggested_fix that

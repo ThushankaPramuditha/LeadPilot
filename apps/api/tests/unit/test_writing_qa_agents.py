@@ -176,6 +176,42 @@ async def test_invented_fact_without_a_suggestion_gets_one_cheap_fix_call() -> N
     assert INVENTED in fake.requests[1]["input"]  # only the sentence is sent, not the set
 
 
+async def test_inexact_quote_still_fixes_the_sentence_it_meant() -> None:
+    # The reviewer quotes with a typo fixed and a word dropped: the closest sentence of
+    # that message is fixed (with a fresh fix call), instead of the lead being blocked.
+    body = flat()["email_1_body"].replace("Congrats on the Series B.", INVENTED)
+    quote = "Congrats on closing the $40M Series C last week"
+    flagged = issue(
+        "email_1_body", "unsupported_fact", "critical", sentence=quote, fix="Unrelated."
+    )
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(review(flagged)))
+        .reply(structured_response({"sentences": ["Congrats on the Series B."]}))
+    )
+    outcome = await qa(flat(email_1_body=body), fake)
+    assert outcome.result.passed and outcome.result.fixed == 1
+    assert INVENTED not in outcome.variables["email_1_body"]
+    assert "Congrats on the Series B." in outcome.variables["email_1_body"]
+    assert names(fake) == ["qa_review", "qa_fix"]
+
+
+async def test_quote_matching_nothing_in_the_message_still_goes_to_review() -> None:
+    flagged = issue(
+        "email_1_body", "unsupported_fact", "critical", sentence="Totally different words here."
+    )
+    fake = FakeOpenAI().reply(structured_response(review(flagged)))
+    outcome = await qa(flat(), fake)
+    assert not outcome.result.passed and outcome.variables == flat()
+
+
+async def test_reviewer_is_told_paraphrases_and_soft_characterisations_are_fine() -> None:
+    fake = FakeOpenAI().reply(structured_response(review()))
+    await qa(flat(), fake)
+    instructions = fake.requests[0]["instructions"]
+    assert "Soft characterisations" in instructions and "When unsure" in instructions
+
+
 async def test_over_limit_triggers_one_trim_call_not_a_block() -> None:
     long_msg = "Thanks for connecting, Ana. " + "Ramp is hard for new teams. " * 20
     short = "Thanks for connecting, Ana. How are the new SDRs ramping?"

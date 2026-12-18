@@ -67,6 +67,9 @@ uses it for a short message, so keep only what helps and respect every limit:
 - personalization_hooks: at most 3, each at most 25 words. Hiring that hints at the
   lead's priorities makes a good hook.
 - likely_pain_points: at most 3, each at most 15 words, tied to what the client solves.
+- Write each event and hook as one plain fact that says where it was published, e.g.
+  "Company site: …", "News: …", "Her LinkedIn post: …". Call it the person's post
+  only when the person published it. Do not merge separate facts into one.
 - tech_signals: only tools relevant to the client's offer; otherwise empty.
 - icp_fit_reason: at most 20 words.
 

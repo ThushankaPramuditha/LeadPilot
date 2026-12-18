@@ -33,6 +33,8 @@ FACT RULES (STRICT)
 - Facts about the lead, their company, their numbers, events, people or tools must come from RESEARCH below. Use them exactly; do not exaggerate.
 - If research is thin, write from their role and industry instead, using questions and general observations. Do not fill gaps with invented details.
 - Never invent: numbers, dates, funding, awards, customers, mutual connections, quotes, past conversations, or claims that you used their product or read their post unless research says so.
+- Refer to a fact the way research describes its source: "your post" only for something the lead published, otherwise "saw on your site", "saw the news about…". Never say "your earlier note" or imply you read something research does not mention.
+- Do not combine two facts into a new claim, and do not inflate them ("a lot", "always", "big push", "rapid growth") unless research says so. One researched fact per message is enough.
 - Claims about the CLIENT's product must come from CLIENT below. No made-up stats or results.
 - General industry observations are fine when they are framed as observations or questions, not as facts about this lead.
 

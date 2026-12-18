@@ -226,7 +226,7 @@ All OpenAI calls go through `agents/llm/client.py`:
 - `call_web_research(model, prompt, search_context_size)` — Responses API with `tools=[{"type": "web_search", "search_context_size": RESEARCH_SEARCH_CONTEXT}]`; returns text, `url_citation` sources and where each source is first cited.
 - `require_model("model_x")` — the configured model, or `LLMError` when it is unset (the lead waits for a later run).
 - Retries with exponential backoff on rate-limit and server errors.
-- Records every call to `cost_records` (`ADM-02`): kind, model, `call` (which agent step: `research_web`, `research_person`, `research_brief`, `write_messages`, `qa_review`, `qa_fix`, `qa_trim`, …), total tokens, input, cached input and output tokens, and web searches. `DbCostTracker` logs a warning the first time a lead's total passes `MAX_COST_PER_LEAD_USD`; the lead page shows the total (`cost_usd`).
+- Records every call to `cost_records` (`ADM-02`): kind, model, `call` (which agent step: `research_web`, `research_person`, `research_brief`, `write_messages`, `rewrite_messages`, `qa_review`, `qa_fix`, `qa_trim`, …), total tokens, input, cached input and output tokens, and web searches. `DbCostTracker` logs a warning the first time a lead's total passes `MAX_COST_PER_LEAD_USD`; the lead page shows the total (`cost_usd`).
 - Model names come from config: `MODEL_RESEARCH`, `MODEL_STRUCTURE`, `MODEL_WRITING`, `MODEL_QA` (no defaults: set them in `.env`), `MODEL_CLASSIFIER`, `MODEL_ONBOARDING`. Never hard-code a model name. `MODEL_STRUCTURE` and `MODEL_QA` are meant for a cheap model; `MODEL_WRITING` is where quality shows.
 - **Cost rules for every prompt:**
   - **Prompt caching:** static instructions first (identical for every lead, sent as `instructions`), then the client profile (identical for a client's leads), then lead-specific data last. Never put timestamps, ids or other variable text at the start.
@@ -274,7 +274,8 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
 
 - **Input:** the compact `ResearchBrief`, a compact client profile (offer ≤ 40 words, ICP ≤ 30, brand voice ≤ 25, max 3 pain points, banned phrases), the lead's name, title and company, and its channels. Never raw research notes.
 - **Output (`WrittenMessages`):** `variables`, exactly the §10.1 variables for the lead's channels, and `angles` (`{channel: angle_used}`). The model fills `MessageDraft` (one optional group per channel, each with `angle_used`, strict JSON). `flatten()` builds the flat dict that is stored and pushed; it never includes `angle_used`. Angles are stored in `message_sets.angles` for analytics only.
-- **Calls:** one `call_structured` (`MODEL_WRITING`, `WRITER_MAX_OUTPUT_TOKENS`, default 700) for both channels. The prompt (`writing/prompts.py`, `PROMPT`) is sent as `INSTRUCTIONS` (everything before CLIENT, byte-identical for every lead) + `LEAD_PROMPT` (CLIENT, CHANNELS, LEAD, RESEARCH). There is no full rewrite: QA fixes single sentences instead.
+- **Calls:** one `call_structured` (`MODEL_WRITING`, `WRITER_MAX_OUTPUT_TOKENS`, default 700) for both channels. The prompt (`writing/prompts.py`, `PROMPT`) is sent as `INSTRUCTIONS` (everything before CLIENT, byte-identical for every lead) + `LEAD_PROMPT` (CLIENT, CHANNELS, LEAD, RESEARCH).
+- **Rewrite (`rewrite_messages`):** when QA leaves a critical issue it could not fix (§8.4), the writer is called again with the same prompt plus `REWRITE` appended at the end (so the cached prefix is reused): the previous draft of the failing channels and QA's issues, one line each (variable, type, detail, quoted sentence). Only the channels with a problem are rewritten; the other channel's messages are kept as they are. The prompt asks to fix every listed problem, keep everything QA did not flag, and not replace removed facts with new ones. Logged as call `rewrite_messages`.
 - **Channels:** LinkedIn when the lead has a LinkedIn URL; email when it has an email whose status is not `invalid`.
 - **Style:** a sharp peer's quick note: plain words, contractions, one idea and one soft question per message. Pick a different angle for each first message and follow-up (a real observation from research, an honest question, an industry pattern, a guess phrased as a question, a light contrast). The prompt carries an avoid-list of automated-sounding phrases. No sign-off name: the sending tool adds the signature.
 - **Facts:** be creative with the angle and the wording, never with the facts. Facts about the lead or company come only from the brief; claims about the client's product come only from the profile. Thin research means writing from role and industry with questions, never inventing details.
@@ -302,7 +303,7 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
   - `fixed`: the number of sentences rewritten.
 
   Results stored before this format used `blocker` / `suggestion`; they are read as `critical` / `minor`.
-- **Critical** (fixed by QA, or the lead goes to review):
+- **Critical** (fixed by QA, else rewritten by the writer, else the lead goes to review):
   - an unsupported specific fact about the lead or company (`unsupported_fact`), or about the client's product results (`unsupported_client_claim`);
   - a wrong or misspelled lead or company name, or someone else's details (`wrong_name`);
   - a template leftover (`placeholder`) or an empty or missing variable (`empty`);
@@ -314,7 +315,8 @@ Each agent package contains `agent.py` (entry function), `prompts.py`, `schemas.
   1. Deterministic checks (`qa/checks.py`, no LLM). Anything over a length limit → **one** trim call (`MODEL_QA`) for those variables → checks again. A critical check stops here and the lead goes to review.
   2. LLM review (`MODEL_QA`, `QA_MAX_OUTPUT_TOKENS`, default 300; prompt in `qa/prompts.py`, static part first): critical issues, each with the exact sentence and a `suggested_fix`, and minor notes.
   3. Each critical unsupported fact or claim: replace **only that sentence** with the reviewer's `suggested_fix` (remove the claim or turn it into a question). If the reviewer gave none, one cheap `qa_fix` call rewrites all such sentences. Then the deterministic checks run again (no LLM).
-  4. The lead goes to the human review queue only if a critical issue is left after that one fix attempt (wrong person, offensive content, a sentence that could not be found). On autopilot a passed set is approved. The writer is never re-run, and one message-set version is stored with the final text.
+  4. A critical issue still left (from the code checks or the review) sends the draft back to the writer (`rewrite_messages`, §8.3) with QA's issues, for the failing channels only; then this whole flow runs again on the merged set. At most `MAX_REWRITES` = 2 rewrites per lead (`services/messages.py`, `write_and_check`), and it stops early when a rewrite leaves the same problems (same variables and types): the writer cannot fix those, a person decides.
+  5. Still failing after that: the lead goes to the human review queue and is never sent on autopilot. On autopilot a passed set is approved. Every attempt is stored as its own message-set version with its QA result (the last one is final; every reader uses the latest version), and the status reason says how many rewrites it took (e.g. `messages written, QA passed after 1 rewrite`). The Batch API path (`services/llm_batches.py`) runs the same loop live after the batched first draft.
 - **Review queue** (`services/review.py`): `researched` leads, latest version only. Any member of the client may approve, edit or reject. Edits create a new version and re-run QA (check only: a person's text is never rewritten). Acting on a stale version, or on a lead that is no longer waiting, returns 409.
 
 ### 8.5 Reply classifier (`CLS-01`–`CLS-03`)
@@ -400,7 +402,7 @@ Defined once in `agents/writing/schemas.py` and imported everywhere else. Client
 sourcing task (per source, per client, parallel)
   → validation task: dedupe → suppression → verify email → score   [new → verified → qualified | rejected]
   → research task (brief; then queues writing)                      [qualified | rejected]
-  → writing task: write once → qa (trim, fix sentences)             [qualified → researched]
+  → writing task: write → qa (trim, fix sentences) → rewrite ≤ 2   [qualified → researched]
   → copilot: wait for approval | autopilot: approve                 [researched → approved]
   → push task (or CSV hand-off)                                     [approved → in_sequence]
 ```
@@ -675,7 +677,7 @@ Build in this order; each milestone ends with passing tests.
 4. **Onboarding** — drafter agent, profile and mode settings, integrations (save, validate, list campaigns), campaign mapping UI.
 5. **Sourcing and validation** — Apollo adapter, email verifier adapter, validation task chain.
 6. **Research agent** — port `research_agent.py`, company cache, briefs table.
-7. **Writing + QA agents** — variables schema, deterministic checks, LLM QA, sentence fixes (originally a rewrite loop), review queue API + UI.
+7. **Writing + QA agents** — variables schema, deterministic checks, LLM QA, sentence fixes, rewrite loop (at most 2), review queue API + UI.
 8. **Orchestrator** — HeyReach and Instantly adapters, push task, stagger, retry job.
 9. **Webhooks** — endpoints, dedupe, processing, cross-channel stop, bounce and unsubscribe handling.
 10. **Classifier and reporting** — classifier agent, reply routing, alerts, interested report + CSV, dashboard summary.

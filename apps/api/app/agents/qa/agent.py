@@ -7,8 +7,9 @@
 3. Each critical unsupported fact or client claim is fixed by rewriting only that
    sentence: the reviewer's ``suggested_fix``, or, when it gave none, one cheap call
    for all such sentences. Then the deterministic checks run again (no LLM).
-4. ``passed`` = no critical issue left. Anything left (wrong person, offensive, a
-   sentence that could not be found) goes to human review. The writer is never re-run.
+4. ``passed`` = no critical issue left. Anything left goes back to the writer for a
+   rewrite, at most twice (``services.messages.write_and_check``), then to human
+   review.
 
 ``fix=False`` (human edits) reports issues but never changes the text.
 """

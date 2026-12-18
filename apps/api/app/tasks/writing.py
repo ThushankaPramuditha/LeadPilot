@@ -1,4 +1,5 @@
-"""Writing task: write once + QA (with trims and sentence fixes) for a researched lead (§10.2)."""
+"""Writing task for a researched lead (§10.2): write + QA (trims, sentence fixes, at
+most 2 rewrites)."""
 
 from uuid import UUID
 

@@ -2,8 +2,9 @@
 
 *Critical*: must not be sent as is (an unsupported specific fact, a wrong name, a
 placeholder, offensive content, a banned phrase). Unsupported facts are fixed
-automatically (one sentence rewritten) and marked ``fixed``; anything left goes to
-human review. *Minor*: a note for analytics and reviewers; never blocks.
+automatically (one sentence rewritten) and marked ``fixed``; anything left sends the
+draft back to the writer (at most 2 rewrites), then to human review. *Minor*: a note
+for analytics and reviewers; never blocks.
 
 Results stored before this model used ``blocker`` / ``suggestion``; they are read as
 ``critical`` / ``minor``.

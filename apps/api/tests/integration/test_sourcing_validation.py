@@ -10,7 +10,14 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.db import system_session
-from app.models import CostRecord, Integration, Lead, LeadStatusHistory, SourceCursor, Suppression
+from app.models import (
+    CostRecord,
+    Lead,
+    LeadStatusHistory,
+    PlatformCredential,
+    SourceCursor,
+    Suppression,
+)
 from app.models.enums import (
     CostKind,
     EmailStatus,
@@ -23,7 +30,7 @@ from app.models.enums import (
 from app.providers.base import RawLead
 from app.services.sourcing import run_sourcing
 from app.services.validation import validate_leads
-from tests.integration.conftest import FakeProviders, SeededTenant
+from tests.integration.conftest import FakeProviders, SeededTenant, get_platform, save_platform_key
 
 PROFILE: dict[str, Any] = {
     "name": "Acme",
@@ -55,10 +62,10 @@ async def connect(
 ) -> None:
     h = t.admin_headers
     assert (await api.put("/api/v1/client/profile", json=profile, headers=h)).status_code == 200
+    # The platform's keys (set by a platform admin) serve every client.
     keys = {"apollo": "ap-good-key"} | ({"verifier": "mv-good-key"} if verifier else {})
     for provider, key in keys.items():
-        resp = await api.put(f"/api/v1/integrations/{provider}", json={"api_key": key}, headers=h)
-        assert resp.status_code == 200, resp.text
+        await save_platform_key(api, await get_platform(), provider, key)
 
 
 async def leads_of(t: SeededTenant) -> dict[str, Lead]:
@@ -124,7 +131,7 @@ async def test_sourcing_is_skipped_until_set_up(
 ) -> None:
     assert (await run_sourcing(tenant_a.client.id)).skipped == "profile incomplete"
     await api.put("/api/v1/client/profile", json=PROFILE, headers=tenant_a.admin_headers)
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo not connected"
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
 
     await connect(api, tenant_a, profile=PROFILE | {"daily_lead_quota": 0})
     assert (await run_sourcing(tenant_a.client.id)).skipped == "sourcing is off"
@@ -139,11 +146,13 @@ async def test_revoked_apollo_key_marks_integration_invalid(
     run = await run_sourcing(tenant_a.client.id)
     assert run.error and run.created == 0
     async with system_session() as db:
-        integration = await db.scalar(
-            select(Integration).where(Integration.provider == IntegrationProvider.APOLLO)
+        key = await db.scalar(
+            select(PlatformCredential).where(
+                PlatformCredential.provider == IntegrationProvider.APOLLO
+            )
         )
-        assert integration is not None and integration.status == IntegrationStatus.INVALID
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo not connected"
+        assert key is not None and key.status == IntegrationStatus.INVALID
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
 
 
 async def test_icp_change_restarts_the_search(
@@ -239,15 +248,10 @@ async def test_leads_wait_while_emails_cannot_be_checked(
 
     run = await validate_leads(tenant_a.client.id, sourced.created_ids)
     assert (run.qualified, run.deferred) == (1, 1)
-    assert "connect an email verifier to check emails" in run.notes
+    assert "the email verifier is not set up" in run.notes
 
     # Verifier connected but out of credits: still waiting, nothing lost.
-    resp = await api.put(
-        "/api/v1/integrations/verifier",
-        json={"api_key": "mv-good-key"},
-        headers=tenant_a.admin_headers,
-    )
-    assert resp.status_code == 200
+    await save_platform_key(api, await get_platform(), "verifier", "mv-good-key")
     providers.verifier.out_of_credits = True
     assert (await validate_leads(tenant_a.client.id)).deferred == 1
 

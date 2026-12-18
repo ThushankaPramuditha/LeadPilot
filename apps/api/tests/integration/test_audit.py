@@ -14,7 +14,7 @@ from app.core.tenancy import TenantContext
 from app.models import AuditLog
 from app.models.enums import UserRole
 from app.providers.base import ExternalCampaign
-from tests.integration.conftest import FakeProviders, SeededTenant
+from tests.integration.conftest import FakeProviders, SeededTenant, save_platform_key
 
 
 def _ctx(t: SeededTenant) -> TenantContext:
@@ -36,13 +36,6 @@ async def test_settings_changes_are_audited(
     await api.put("/api/v1/client/profile", json=profile, headers=h)
     await api.put("/api/v1/client/profile", json=profile, headers=h)  # no change, no row
     await api.put("/api/v1/client/mode", json={"mode": "autopilot"}, headers=h)
-    providers.heyreach.campaigns = [ExternalCampaign(id="235", name="Q1", account_ids=["1"])]
-    await api.put("/api/v1/integrations/heyreach", json={"api_key": "hr-good-key"}, headers=h)
-    await api.put(
-        "/api/v1/campaign-mappings",
-        json={"mappings": [{"channel": "linkedin", "external_campaign_id": "235"}]},
-        headers=h,
-    )
     await api.patch(f"/api/v1/users/{tenant_a.member.id}", json={"role": "client_admin"}, headers=h)
 
     rows = await _rows(tenant_a)
@@ -50,27 +43,42 @@ async def test_settings_changes_are_audited(
     assert [r.action for r in rows] == [
         "client.profile_updated",
         "client.mode_changed",
-        "integration.saved",
-        "campaign_mappings.updated",
         "user.role_changed",
     ]
     assert by_action["client.profile_updated"].details == {"fields": ["icp", "offer"]}
     assert by_action["client.mode_changed"].details == {"from": "copilot", "to": "autopilot"}
-    assert by_action["integration.saved"].details == {
-        "provider": "heyreach",
-        "created": True,
-        "webhook_secret_issued": True,
-    }
-    assert by_action["campaign_mappings.updated"].details == {
-        "mappings": {"linkedin": {"campaign_id": "235", "linkedin_account_id": "1"}}
-    }
     role = by_action["user.role_changed"]
     assert role.target_id == str(tenant_a.member.id)
     assert role.details == {"from": "client_user", "to": "client_admin"}
     assert all(r.user_id == tenant_a.admin.id for r in rows)
     assert all(r.actor == f"user:{tenant_a.admin.id}" for r in rows)
 
-    dumped = json.dumps([r.details for r in rows])
+
+async def test_platform_admin_changes_are_audited_where_they_apply(
+    api: AsyncClient, tenant_a: SeededTenant, platform: SeededTenant, providers: FakeProviders
+) -> None:
+    # A platform key: in the platform's own log.
+    await save_platform_key(api, platform, "heyreach", "hr-good-key")
+    [saved] = await _rows(platform)
+    assert (saved.action, saved.target_id) == ("platform_key.saved", "heyreach")
+    assert saved.details == {"provider": "heyreach", "created": True, "webhook_secret_issued": True}
+
+    # A client's campaign mapping, set by the platform admin: in that client's log, by the admin.
+    providers.heyreach.campaigns = [ExternalCampaign(id="235", name="Q1", account_ids=["1"])]
+    resp = await api.put(
+        f"/api/v1/admin/clients/{tenant_a.client.id}/campaign-mappings",
+        json={"mappings": [{"channel": "linkedin", "external_campaign_id": "235"}]},
+        headers=platform.admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    [mapped] = await _rows(tenant_a)
+    assert mapped.action == "campaign_mappings.updated"
+    assert mapped.details == {
+        "mappings": {"linkedin": {"campaign_id": "235", "linkedin_account_id": "1"}}
+    }
+    assert mapped.user_id == platform.admin.id and mapped.actor == f"user:{platform.admin.id}"
+
+    dumped = json.dumps([r.details for r in await _rows(platform)])
     assert "hr-good-key" not in dumped
 
 
@@ -99,15 +107,15 @@ async def test_imports_are_audited(api: AsyncClient, tenant_a: SeededTenant) -> 
 
 
 async def test_failed_change_leaves_no_audit_row(
-    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+    api: AsyncClient, platform: SeededTenant, providers: FakeProviders
 ) -> None:
     resp = await api.put(
-        "/api/v1/integrations/heyreach",
+        "/api/v1/admin/platform-keys/heyreach",
         json={"api_key": "wrong-key-1"},
-        headers=tenant_a.admin_headers,
+        headers=platform.admin_headers,
     )
     assert resp.status_code == 422
-    assert await _rows(tenant_a) == []
+    assert await _rows(platform) == []
 
 
 async def test_audit_rows_cannot_be_updated(tenant_a: SeededTenant) -> None:

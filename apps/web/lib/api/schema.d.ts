@@ -127,7 +127,8 @@ export interface paths {
         get?: never;
         /**
          * Save Integration
-         * @description Validates the key with the provider, then stores it encrypted.
+         * @description Validates the key with the provider, then stores it encrypted. Client admins can
+         *     connect Slack; the other providers are managed by LeadPilot (403).
          */
         put: operations["save_integration_api_v1_integrations__provider__put"];
         post?: never;
@@ -606,6 +607,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/platform-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform Keys
+         * @description The platform's provider keys every client runs on (keys are never returned).
+         */
+        get: operations["platform_keys_api_v1_admin_platform_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/platform-keys/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Platform Key
+         * @description Checks the key with the provider, then stores it encrypted for every client.
+         */
+        put: operations["save_platform_key_api_v1_admin_platform_keys__provider__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/platform-keys/{provider}/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate Webhook Secret */
+        post: operations["rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/sending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Client Sending */
+        get: operations["client_sending_api_v1_admin_clients__client_id__sending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client Campaigns
+         * @description Campaigns in the workspace this client sends from.
+         */
+        get: operations["client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/campaign-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Client Campaign Mappings
+         * @description Each campaign is checked against the live campaign list of the client's workspace.
+         */
+        put: operations["client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/heyreach/{client_id}": {
         parameters: {
             query?: never;
@@ -882,6 +997,13 @@ export interface components {
             /** Problems */
             problems: string[];
         };
+        /** ClientKeyOut */
+        ClientKeyOut: {
+            provider: components["schemas"]["IntegrationProvider"];
+            /** Owner */
+            owner: ("client" | "platform") | null;
+            status: components["schemas"]["IntegrationStatus"] | null;
+        };
         /**
          * ClientMode
          * @enum {string}
@@ -949,6 +1071,26 @@ export interface components {
              * @default 0
              */
             daily_lead_quota: number;
+        };
+        /**
+         * ClientSendingOut
+         * @description What a platform admin needs to set up one client's sending.
+         */
+        ClientSendingOut: {
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Name */
+            name: string;
+            /** Keys */
+            keys: components["schemas"]["ClientKeyOut"][];
+            /** Webhook Urls */
+            webhook_urls: {
+                [key: string]: string;
+            };
+            mappings: components["schemas"]["CampaignMappingsOut"];
         };
         /** CostsOut */
         CostsOut: {
@@ -1098,12 +1240,15 @@ export interface components {
         /** IntegrationOut */
         IntegrationOut: {
             provider: components["schemas"]["IntegrationProvider"];
-            status: components["schemas"]["IntegrationStatus"];
             /**
-             * Updated At
-             * Format: date-time
+             * Owner
+             * @description client: the client's own key; platform: managed by LeadPilot
+             * @enum {string}
              */
-            updated_at: string;
+            owner: "client" | "platform";
+            status: components["schemas"]["IntegrationStatus"];
+            /** Updated At */
+            updated_at: string | null;
             /**
              * Webhook Url
              * @description Paste into the provider's webhook settings
@@ -1125,12 +1270,15 @@ export interface components {
         /** IntegrationSaved */
         IntegrationSaved: {
             provider: components["schemas"]["IntegrationProvider"];
-            status: components["schemas"]["IntegrationStatus"];
             /**
-             * Updated At
-             * Format: date-time
+             * Owner
+             * @description client: the client's own key; platform: managed by LeadPilot
+             * @enum {string}
              */
-            updated_at: string;
+            owner: "client" | "platform";
+            status: components["schemas"]["IntegrationStatus"];
+            /** Updated At */
+            updated_at: string | null;
             /**
              * Webhook Url
              * @description Paste into the provider's webhook settings
@@ -1519,6 +1667,36 @@ export interface components {
              * @enum {string}
              */
             confidence: "high" | "medium" | "low";
+        };
+        /**
+         * PlatformKeyOut
+         * @description A platform key's state. The key itself is never returned.
+         */
+        PlatformKeyOut: {
+            provider: components["schemas"]["IntegrationProvider"];
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /** Sends Webhooks */
+            sends_webhooks: boolean;
+        };
+        /** PlatformKeySaved */
+        PlatformKeySaved: {
+            provider: components["schemas"]["IntegrationProvider"];
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /** Sends Webhooks */
+            sends_webhooks: boolean;
+            /**
+             * Webhook Secret
+             * @description Shown once, when first created. Store it in the provider's webhook settings for every client's webhook URL.
+             */
+            webhook_secret: string | null;
         };
         /** ProgressIn */
         ProgressIn: {
@@ -1914,6 +2092,14 @@ export interface components {
         WebhookAck: {
             /** Status */
             status: string;
+        };
+        /** WebhookSecretOut */
+        WebhookSecretOut: {
+            /**
+             * Webhook Secret
+             * @description Shown once; the previous secret stops working
+             */
+            webhook_secret: string;
         };
         /** WeekReplies */
         WeekReplies: {
@@ -2950,6 +3136,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    platform_keys_api_v1_admin_platform_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformKeyOut"][];
+                };
+            };
+        };
+    };
+    save_platform_key_api_v1_admin_platform_keys__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformKeySaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecretOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_sending_api_v1_admin_clients__client_id__sending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignMappingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignMappingsOut"];
                 };
             };
             /** @description Validation Error */

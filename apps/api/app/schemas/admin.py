@@ -2,9 +2,13 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.enums import IntegrationProvider, IntegrationStatus
+from app.schemas.campaign_mapping import CampaignMappingsOut
 
 
 class ClientHealthOut(BaseModel):
@@ -41,3 +45,40 @@ class CostsOut(BaseModel):
     month: str
     clients: list[ClientCostsOut]
     total: Decimal
+
+
+class PlatformKeyOut(BaseModel):
+    """A platform key's state. The key itself is never returned."""
+
+    provider: IntegrationProvider
+    status: IntegrationStatus | None  # None: not set yet
+    updated_at: datetime | None
+    has_webhook_secret: bool
+    sends_webhooks: bool
+
+
+class PlatformKeySaved(PlatformKeyOut):
+    webhook_secret: str | None = Field(
+        description="Shown once, when first created. Store it in the provider's webhook "
+        "settings for every client's webhook URL."
+    )
+
+
+class WebhookSecretOut(BaseModel):
+    webhook_secret: str = Field(description="Shown once; the previous secret stops working")
+
+
+class ClientKeyOut(BaseModel):
+    provider: IntegrationProvider
+    owner: Literal["client", "platform"] | None  # None: no key anywhere
+    status: IntegrationStatus | None
+
+
+class ClientSendingOut(BaseModel):
+    """What a platform admin needs to set up one client's sending."""
+
+    client_id: UUID
+    name: str
+    keys: list[ClientKeyOut]
+    webhook_urls: dict[str, str]  # provider -> the URL to give that provider for this client
+    mappings: CampaignMappingsOut

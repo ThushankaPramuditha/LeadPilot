@@ -9,6 +9,7 @@ import {
   Rocket,
   Send,
   Settings,
+  ShieldCheck,
   Users,
   X,
   type LucideIcon,
@@ -83,6 +84,15 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(0);
+  const [superadmin, setSuperadmin] = useState(false);
+
+  // The Admin page is for platform admins only (the API enforces it too).
+  useEffect(() => {
+    api
+      .me()
+      .then((me) => setSuperadmin(me.role === "platform_admin"))
+      .catch(() => setSuperadmin(false));
+  }, []);
 
   // Close the drawer and refresh the Review count on every navigation.
   useEffect(() => {
@@ -150,6 +160,9 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
 
         <div className="my-3 border-t border-white/10" />
         <NavItem href="/settings" label="Settings" icon={Settings} active={isActive("/settings")} />
+        {superadmin && (
+          <NavItem href="/admin" label="Admin" icon={ShieldCheck} active={isActive("/admin")} />
+        )}
 
         <div className="mt-auto flex flex-col gap-2 border-t border-white/10 px-3 pt-4">
           <span className="truncate text-xs text-on-dark-muted" title={email}>

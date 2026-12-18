@@ -12,15 +12,16 @@ import {
   type IntegrationSaved,
 } from "@/lib/api/client";
 
+// Run on LeadPilot's own accounts: the client sees their state, never a key.
+const MANAGED: { id: IntegrationProvider; label: string; help: string }[] = [
+  { id: "apollo", label: "Lead search (Apollo)", help: "Finds people who match your ideal customer." },
+  { id: "verifier", label: "Email checks (MillionVerifier)", help: "Checks every email before it is used." },
+  { id: "heyreach", label: "LinkedIn sending (HeyReach)", help: "Sends your LinkedIn invites and messages." },
+  { id: "instantly", label: "Email sending (Instantly)", help: "Sends your emails from your inboxes." },
+];
+
+// Connected by the client with their own key or URL.
 const PROVIDERS: { id: IntegrationProvider; label: string; help: string; keyName?: string }[] = [
-  { id: "heyreach", label: "HeyReach", help: "LinkedIn sending. Use an API key from your HeyReach account." },
-  { id: "instantly", label: "Instantly", help: "Email sending. Use an API v2 key with campaign and lead access." },
-  { id: "apollo", label: "Apollo", help: "Lead sourcing. Use an API key from your Apollo account." },
-  {
-    id: "verifier",
-    label: "MillionVerifier",
-    help: "Email verification before sending. Use the API key from your MillionVerifier account.",
-  },
   {
     id: "slack",
     label: "Slack (optional)",
@@ -140,6 +141,24 @@ function ProviderRow({
   );
 }
 
+function ManagedRow({ label, help, current }: { label: string; help: string; current?: IntegrationOut }) {
+  const [variant, text] =
+    current?.status === "active"
+      ? (["success", "Ready"] as const)
+      : current?.status === "invalid"
+        ? (["destructive", "Paused: LeadPilot is fixing it"] as const)
+        : (["secondary", "Being set up by LeadPilot"] as const);
+  return (
+    <div className="integration">
+      <div className="integration-head">
+        <strong>{label}</strong>
+        <Badge variant={variant}>{text}</Badge>
+        <span className="muted small basis-full">{help}</span>
+      </div>
+    </div>
+  );
+}
+
 export function IntegrationsSection({
   integrations,
   onChanged,
@@ -150,9 +169,17 @@ export function IntegrationsSection({
   const byProvider = new Map(integrations.map((i) => [i.provider, i]));
   return (
     <section className="card section">
-      <h2>2. Connect your tools</h2>
+      <h2>2. Tools</h2>
       <p className="muted small">
-        Keys are checked with the provider, then stored encrypted. They are never shown again.
+        Lead search, email checks and sending run on LeadPilot&apos;s accounts: there are no
+        keys to enter.
+      </p>
+      {MANAGED.map((p) => (
+        <ManagedRow key={p.id} label={p.label} help={p.help} current={byProvider.get(p.id)} />
+      ))}
+      <p className="muted small">
+        Optional: connect Slack to hear about interested replies. The URL is checked, then
+        stored encrypted, and never shown again.
       </p>
       {PROVIDERS.map((p) => (
         <ProviderRow

@@ -2,7 +2,8 @@
 
 One run for one client:
 
-1. Read: client, quota left today, budget, the Apollo integration, the search cursor
+1. Read: client, quota left today, budget, the Apollo key (the client's own or the
+   platform's, ``services/credentials``), the search cursor
    and which Apollo people we already have. Then the transaction ends, so no
    database transaction stays open during provider calls.
 2. Search the source (free) and enrich only new people (paid).
@@ -30,14 +31,15 @@ from app.core.db import client_session, get_engine
 from app.core.tenancy import TenantContext
 from app.models.client import Client
 from app.models.cost_record import CostRecord
-from app.models.enums import CostKind, IntegrationProvider, IntegrationStatus, LeadSourceKind
-from app.models.integration import Integration
+from app.models.enums import CostKind, IntegrationProvider, LeadSourceKind
 from app.models.lead import Lead
 from app.models.source_cursor import SourceCursor
 from app.providers import factory
 from app.providers.base import ClientProfile, RawLead, SourcingResult
+from app.providers.factory import Credential
 from app.providers.http import ProviderAuthError, ProviderError
 from app.schemas.client import IcpProfile
+from app.services import credentials
 from app.services.clients import is_profile_complete
 from app.services.costs import month_to_date_spend
 from app.services.lead_intake import LeadInput, insert_new_leads
@@ -145,7 +147,7 @@ async def budget_exhausted(db: AsyncSession, client: Client, now: datetime | Non
 
 @dataclass
 class _Plan:
-    integration: Integration
+    credential: Credential
     profile: ClientProfile
     query_hash: str
     start_page: int
@@ -163,13 +165,9 @@ async def _plan(
     if not is_profile_complete(client):
         run.skipped = "profile incomplete"
         return None
-    integration = await db.scalar(
-        select(Integration).where(
-            Integration.client_id == client.id, Integration.provider == IntegrationProvider.APOLLO
-        )
-    )
-    if integration is None or integration.status != IntegrationStatus.ACTIVE:
-        run.skipped = "Apollo not connected"
+    credential = await credentials.resolve_active(db, client.id, IntegrationProvider.APOLLO)
+    if credential is None:
+        run.skipped = "Apollo is not set up"
         return None
     if await budget_exhausted(db, client, now):
         run.skipped = "monthly budget reached"
@@ -202,7 +200,7 @@ async def _plan(
             Lead.client_id == client.id, Lead.source == SOURCE, Lead.source_ref.is_not(None)
         )
     )
-    return _Plan(integration, profile, qhash, start_page, wanted, {r for r in refs if r})
+    return _Plan(credential, profile, qhash, start_page, wanted, {r for r in refs if r})
 
 
 async def _save(
@@ -265,11 +263,9 @@ async def _save(
 
 
 async def _record_failure(client_id: UUID, plan: _Plan, exc: ProviderError, now: datetime) -> None:
+    if isinstance(exc, ProviderAuthError):
+        await credentials.mark_invalid(plan.credential)
     async with client_session(client_id) as db:
-        if isinstance(exc, ProviderAuthError):
-            integration = await db.get(Integration, plan.integration.id)
-            if integration is not None:
-                integration.status = IntegrationStatus.INVALID
         cursor = await db.scalar(
             select(SourceCursor).where(
                 SourceCursor.client_id == client_id, SourceCursor.source == SOURCE
@@ -330,7 +326,7 @@ async def _run_sourcing(client_id: UUID, limit: int | None, now: datetime | None
         return run
     run.requested = plan.limit
 
-    source = factory.lead_source_for(plan.integration)
+    source = factory.lead_source_for(plan.credential)
     try:
         result = await source.search(
             plan.profile, plan.limit, start_page=plan.start_page, exclude_refs=plan.exclude_refs

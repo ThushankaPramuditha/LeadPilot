@@ -23,11 +23,11 @@ from app.core import audit
 from app.core.db import client_session
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
-from app.models.enums import Channel, IntegrationStatus
-from app.models.integration import Integration
+from app.models.enums import Channel
 from app.models.webhook_event import WebhookEvent
 from app.providers import factory
 from app.providers.http import ProviderAuthError, ProviderError
+from app.services import credentials
 from app.services.sending import PROVIDER_LABEL
 from app.services.webhook_processing import StopRequest, apply_event
 
@@ -47,17 +47,13 @@ async def _stop(client_id: UUID, stop: StopRequest) -> str | None:
     """Make one stop; the error text, or None when it worked."""
     label = PROVIDER_LABEL[stop.provider]
     async with client_session(client_id) as db:
-        integration = await db.scalar(
-            select(Integration).where(
-                Integration.client_id == client_id, Integration.provider == stop.provider
-            )
-        )
+        integration = await credentials.resolve(db, client_id, stop.provider)
         mapping = await db.scalar(
             select(CampaignMapping).where(
                 CampaignMapping.client_id == client_id, CampaignMapping.channel == stop.channel
             )
         )
-    if integration is None or integration.status != IntegrationStatus.ACTIVE:
+    if integration is None or not integration.active:
         return f"{label} is not connected: stop this lead in {label} by hand"
     campaign = stop.campaign_id or (mapping.external_campaign_id if mapping else None)
     if campaign is None:
@@ -74,11 +70,7 @@ async def _stop(client_id: UUID, stop: StopRequest) -> str | None:
                 return "The lead has no email"
             await factory.email_sender_for(integration).stop_lead(campaign, stop.email)
     except ProviderAuthError:
-        async with client_session(client_id) as db:
-            row = await db.get(Integration, integration.id)
-            if row is not None:
-                row.status = IntegrationStatus.INVALID
-                await db.commit()
+        await credentials.mark_invalid(integration)
         return f"{label} rejected the API key"
     except ProviderError as exc:
         return str(exc)[:300]

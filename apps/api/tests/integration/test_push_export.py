@@ -135,7 +135,7 @@ async def test_without_tools_leads_wait_and_nothing_is_called(
     lead_id = await approved_lead(tenant_a)
     run = await push_client(tenant_a.client.id, now=NOW)
     assert run.pushed == {} and set(run.waiting) == {"linkedin", "email"}
-    assert "HeyReach is not connected" in run.waiting["linkedin"]
+    assert "HeyReach is not set up" in run.waiting["linkedin"]
     assert providers.heyreach.calls == [] and providers.instantly.calls == []
     assert await status_of(lead_id) == LeadStatus.APPROVED
     assert await clients_with_unsent_leads() == []  # the beat job skips this client
@@ -254,7 +254,7 @@ async def test_rejected_key_marks_integration_invalid_without_counting(
         assert integration is not None and integration.status == IntegrationStatus.INVALID
     # Paused until a new key is saved.
     again = await push_client(tenant_a.client.id, now=NOW + timedelta(days=1))
-    assert "rejected the saved API key" in again.waiting["linkedin"]
+    assert "rejected the API key" in again.waiting["linkedin"]
 
 
 async def test_mapping_without_sender_account_is_not_ready(
@@ -315,7 +315,7 @@ async def test_sending_status_shows_why_and_how_many(
     by_channel = {c["channel"]: c for c in resp.json()}
     assert by_channel["linkedin"]["waiting"] == 1 and by_channel["email"]["waiting"] == 2
     assert not by_channel["email"]["ready"]
-    assert by_channel["email"]["problem"] == "Instantly is not connected"
+    assert by_channel["email"]["problem"] == "Instantly is not set up"
 
 
 async def test_csv_download_then_hand_off(

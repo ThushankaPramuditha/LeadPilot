@@ -11,10 +11,10 @@ from app.core.errors import NotFound, Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
-from app.models.enums import Channel, ClientMode
-from app.models.integration import Integration
+from app.models.enums import Channel, ClientMode, IntegrationProvider
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
+from app.services import credentials
 
 
 async def get_client(db: AsyncSession, ctx: TenantContext) -> Client:
@@ -97,9 +97,8 @@ async def set_mode(db: AsyncSession, ctx: TenantContext, mode: ClientMode) -> Cl
 
 
 async def setup_status(db: AsyncSession, ctx: TenantContext, client: Client) -> SetupStatus:
-    integrations = (
-        await db.scalars(select(Integration).where(Integration.client_id == ctx.client_id))
-    ).all()
+    # The key each provider runs on for this client: its own, or the platform's.
+    keys = await credentials.resolve_all(db, ctx.client_id, IntegrationProvider)
     channels = set(
         (
             await db.scalars(
@@ -109,7 +108,7 @@ async def setup_status(db: AsyncSession, ctx: TenantContext, client: Client) -> 
     )
     return SetupStatus(
         profile_complete=is_profile_complete(client),
-        integrations={i.provider: i.status for i in integrations},
+        integrations={provider: key.status for provider, key in keys.items()},
         linkedin_mapped=Channel.LINKEDIN in channels,
         email_mapped=Channel.EMAIL in channels,
     )

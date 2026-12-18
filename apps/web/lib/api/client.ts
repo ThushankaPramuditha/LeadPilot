@@ -42,6 +42,10 @@ export type ReplyLabel = ClassifyIn["label"];
 export type InterestedPage = Schemas["InterestedPage"];
 export type DashboardSummary = Schemas["DashboardSummary"];
 export type RepliesByWeek = Schemas["RepliesByWeek"];
+export type PlatformKey = Schemas["PlatformKeyOut"];
+export type PlatformKeySaved = Schemas["PlatformKeySaved"];
+export type ClientHealth = Schemas["ClientHealthOut"];
+export type ClientSending = Schemas["ClientSendingOut"];
 
 export interface CsvExport {
   blob: Blob;
@@ -233,4 +237,31 @@ export const api = {
       "/campaign-mappings",
       jsonBody("PUT", { mappings }),
     ),
+
+  // Platform admins only (superadmin): the platform's keys and each client's sending.
+  admin: {
+    platformKeys: () => request<PlatformKey[]>("/admin/platform-keys"),
+    savePlatformKey: (provider: IntegrationProvider, api_key: string) =>
+      request<PlatformKeySaved>(
+        `/admin/platform-keys/${provider}`,
+        jsonBody("PUT", { api_key }),
+      ),
+    rotateWebhookSecret: (provider: IntegrationProvider) =>
+      request<{ webhook_secret: string }>(
+        `/admin/platform-keys/${provider}/webhook-secret`,
+        { method: "POST" },
+      ),
+    clients: () => request<ClientHealth[]>("/admin/clients"),
+    clientSending: (clientId: string) =>
+      request<ClientSending>(`/admin/clients/${encodeURIComponent(clientId)}/sending`),
+    clientCampaigns: (clientId: string, provider: IntegrationProvider) =>
+      request<Campaign[]>(
+        `/admin/clients/${encodeURIComponent(clientId)}/campaigns/${provider}`,
+      ),
+    saveClientMappings: (clientId: string, mappings: CampaignMappingIn[]) =>
+      request<CampaignMappings>(
+        `/admin/clients/${encodeURIComponent(clientId)}/campaign-mappings`,
+        jsonBody("PUT", { mappings }),
+      ),
+  },
 };

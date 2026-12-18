@@ -35,15 +35,15 @@ from app.models.enums import (
     CostKind,
     EmailStatus,
     IntegrationProvider,
-    IntegrationStatus,
     LeadSourceKind,
     LeadStatus,
 )
-from app.models.integration import Integration
 from app.models.lead import Lead
 from app.providers import factory
+from app.providers.factory import Credential
 from app.providers.http import ProviderAuthError, ProviderError, ProviderOutOfCredits
 from app.schemas.client import IcpProfile
+from app.services import credentials
 from app.services.lead_status import transition
 from app.services.scoring import LeadFacts, score_lead
 from app.services.sourcing import budget_exhausted
@@ -142,14 +142,14 @@ async def _precheck(
 
 
 async def _verify(
-    run: ValidationRun, integration: Integration | None, emails: list[str]
+    run: ValidationRun, integration: Credential | None, emails: list[str]
 ) -> dict[str, EmailStatus]:
     """Verdicts for as many emails as can be checked now; the rest stay unchecked."""
     verdicts: dict[str, EmailStatus] = {}
     if not emails:
         return verdicts
     if integration is None:
-        run.notes.append("connect an email verifier to check emails")
+        run.notes.append("the email verifier is not set up")
         return verdicts
     verifier = factory.verifier_for(integration)
     for start in range(0, len(emails), VERIFY_CHUNK):
@@ -158,11 +158,7 @@ async def _verify(
             verdicts.update(await verifier.verify(chunk))
         except ProviderAuthError:
             run.notes.append("the verifier rejected the saved key")
-            async with client_session(run.client_id) as db:
-                row = await db.get(Integration, integration.id)
-                if row is not None:
-                    row.status = IntegrationStatus.INVALID
-                    await db.commit()
+            await credentials.mark_invalid(integration)
             break
         except ProviderOutOfCredits:
             run.notes.append("the verifier account is out of credits")
@@ -275,13 +271,7 @@ async def validate_leads(
             await _precheck(db, ctx, lead, now, settings.trust_source_verified_emails)
             for lead in leads
         ]
-        integration = await db.scalar(
-            select(Integration).where(
-                Integration.client_id == client_id,
-                Integration.provider == IntegrationProvider.VERIFIER,
-                Integration.status == IntegrationStatus.ACTIVE,
-            )
-        )
+        integration = await credentials.resolve_active(db, client_id, IntegrationProvider.VERIFIER)
         to_check = list(dict.fromkeys(c.needs_check for c in checks if c.needs_check))
         if to_check and await budget_exhausted(db, client, now):
             run.notes.append("monthly budget reached")

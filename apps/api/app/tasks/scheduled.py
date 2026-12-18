@@ -12,13 +12,13 @@ from sqlalchemy import distinct, select
 
 from app.core.db import system_session
 from app.models.client import Client
-from app.models.enums import IntegrationProvider, IntegrationStatus, LeadStatus
-from app.models.integration import Integration
+from app.models.enums import IntegrationProvider, LeadStatus
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
 from app.models.webhook_event import WebhookEvent
 from app.orchestrator.close import clients_in_sequence, close_finished
 from app.orchestrator.stop import MAX_EVENT_ATTEMPTS
+from app.services import credentials
 from app.services.budget import check_budget, clients_with_budgets
 from app.services.messages import leads_awaiting_messages
 from app.services.replies import pending_replies
@@ -35,18 +35,15 @@ from app.worker import celery_app
 
 
 async def clients_to_source() -> list[UUID]:
-    """Clients with a daily quota and an active Apollo key (cross-tenant: system session)."""
+    """Clients with a daily quota and a working Apollo key: their own, or the platform's
+    (cross-tenant: system session)."""
     async with system_session() as db:
-        rows = await db.scalars(
-            select(Client.id)
-            .join(Integration, Integration.client_id == Client.id)
-            .where(
-                Client.daily_lead_quota > 0,
-                Integration.provider == IntegrationProvider.APOLLO,
-                Integration.status == IntegrationStatus.ACTIVE,
-            )
-        )
-        return list(rows)
+        ids = list(await db.scalars(select(Client.id).where(Client.daily_lead_quota > 0)))
+        return [
+            client_id
+            for client_id in ids
+            if await credentials.resolve_active(db, client_id, IntegrationProvider.APOLLO)
+        ]
 
 
 async def clients_with_new_leads() -> list[UUID]:
@@ -98,22 +95,27 @@ def research_qualified_leads() -> int:
 
 
 async def clients_with_unsent_leads() -> list[UUID]:
-    """Clients with approved, unsent message sets and a connected sending tool."""
+    """Clients with approved, unsent message sets and a working sending key (their own or
+    the platform's). Whether a campaign is mapped is checked by the push itself."""
     async with system_session() as db:
-        rows = await db.scalars(
-            select(MessageSet.client_id)
-            .distinct()
-            .join(Integration, Integration.client_id == MessageSet.client_id)
-            .where(
-                MessageSet.approved_at.is_not(None),
-                (MessageSet.pushed_linkedin_at.is_(None)) | (MessageSet.pushed_email_at.is_(None)),
-                Integration.provider.in_(
-                    [IntegrationProvider.HEYREACH, IntegrationProvider.INSTANTLY]
-                ),
-                Integration.status == IntegrationStatus.ACTIVE,
+        ids = list(
+            await db.scalars(
+                select(MessageSet.client_id)
+                .distinct()
+                .where(
+                    MessageSet.approved_at.is_not(None),
+                    (MessageSet.pushed_linkedin_at.is_(None))
+                    | (MessageSet.pushed_email_at.is_(None)),
+                )
             )
         )
-        return list(rows)
+        out = []
+        for client_id in ids:
+            for provider in (IntegrationProvider.HEYREACH, IntegrationProvider.INSTANTLY):
+                if await credentials.resolve_active(db, client_id, provider):
+                    out.append(client_id)
+                    break
+        return out
 
 
 @celery_app.task(name="app.tasks.scheduled.push_due_leads")

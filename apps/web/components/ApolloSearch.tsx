@@ -18,11 +18,8 @@ function skippedText(reason: string): { text: string; fix?: { href: string; labe
       text: "Your profile needs an offer and an ideal customer first.",
       fix: { href: "/onboarding#profile", label: "Complete the profile" },
     };
-  if (reason === "Apollo not connected")
-    return {
-      text: "Apollo isn't connected, or its key was rejected.",
-      fix: { href: "/onboarding#tools", label: "Connect Apollo" },
-    };
+  if (reason === "Apollo is not set up")
+    return { text: "Lead search isn't available yet. LeadPilot is setting it up; try again later." };
   if (reason === "monthly budget reached")
     return {
       text: "This month's budget is used up, so paid searches are paused.",

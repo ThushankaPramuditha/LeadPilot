@@ -152,27 +152,29 @@ async def test_autopilot_requires_complete_profile(
 
 
 # ---------------------------------------------------------------- integrations
+# A client's own key (only a platform admin may store one; tests/integration/
+# test_platform_keys.py covers the platform's keys every client runs on).
 
 
 async def test_save_integration_validates_encrypts_and_never_returns_key(
-    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+    api: AsyncClient, platform: SeededTenant, providers: FakeProviders
 ) -> None:
     resp = await api.put(
         "/api/v1/integrations/heyreach",
         json={"api_key": "hr-good-key"},
-        headers=tenant_a.admin_headers,
+        headers=platform.admin_headers,
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["status"] == "active"
-    assert body["webhook_url"].endswith(f"/webhooks/heyreach/{tenant_a.client.id}")
+    assert body["webhook_url"].endswith(f"/webhooks/heyreach/{platform.client.id}")
     secret = body["webhook_secret"]
     assert secret and "hr-good-key" not in resp.text
 
     async with system_session() as db:
         row = await db.scalar(select(Integration))
     assert row is not None and "hr-good-key" not in row.api_key_encrypted
-    context = key_context(tenant_a.client.id, IntegrationProvider.HEYREACH)
+    context = key_context(platform.client.id, IntegrationProvider.HEYREACH)
     assert decrypt_secret(row.api_key_encrypted, context) == "hr-good-key"
     assert row.webhook_secret_hash and verify_webhook_secret(secret, row.webhook_secret_hash)
 
@@ -180,23 +182,23 @@ async def test_save_integration_validates_encrypts_and_never_returns_key(
     again = await api.put(
         "/api/v1/integrations/heyreach",
         json={"api_key": "hr-good-key"},
-        headers=tenant_a.admin_headers,
+        headers=platform.admin_headers,
     )
     assert again.json()["webhook_secret"] is None and again.json()["has_webhook_secret"]
 
-    listed = await api.get("/api/v1/integrations", headers=tenant_a.member_headers)
+    listed = await api.get("/api/v1/integrations", headers=platform.member_headers)
     assert [i["provider"] for i in listed.json()] == ["heyreach"]
     assert "hr-good-key" not in listed.text
     assert "webhook_secret" not in listed.json()[0] and "api_key" not in listed.json()[0]
 
 
 async def test_apollo_has_no_webhook(
-    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+    api: AsyncClient, platform: SeededTenant, providers: FakeProviders
 ) -> None:
     resp = await api.put(
         "/api/v1/integrations/apollo",
         json={"api_key": "ap-good-key"},
-        headers=tenant_a.admin_headers,
+        headers=platform.admin_headers,
     )
     assert resp.status_code == 200
     assert resp.json()["webhook_url"] is None and resp.json()["webhook_secret"] is None
@@ -212,7 +214,7 @@ async def test_apollo_has_no_webhook(
 )
 async def test_save_integration_failures_store_nothing(
     api: AsyncClient,
-    tenant_a: SeededTenant,
+    platform: SeededTenant,
     providers: FakeProviders,
     provider: str,
     key: str,
@@ -222,7 +224,7 @@ async def test_save_integration_failures_store_nothing(
     if setup == "unavailable":
         providers.instantly.unavailable = True
     resp = await api.put(
-        f"/api/v1/integrations/{provider}", json={"api_key": key}, headers=tenant_a.admin_headers
+        f"/api/v1/integrations/{provider}", json={"api_key": key}, headers=platform.admin_headers
     )
     assert resp.status_code == status, resp.text
     async with system_session() as db:
@@ -249,15 +251,15 @@ async def _connect(api: AsyncClient, t: SeededTenant, provider: str, key: str) -
 
 
 async def test_list_campaigns_and_revoked_key(
-    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+    api: AsyncClient, platform: SeededTenant, providers: FakeProviders
 ) -> None:
-    h = tenant_a.member_headers
+    h = platform.member_headers
     missing = await api.get("/api/v1/integrations/heyreach/campaigns", headers=h)
     assert missing.status_code == 404
     assert (await api.get("/api/v1/integrations/apollo/campaigns", headers=h)).status_code == 404
 
     providers.heyreach.campaigns = [ExternalCampaign(id="235", name="Q1", account_ids=["123"])]
-    await _connect(api, tenant_a, "heyreach", "hr-good-key")
+    await _connect(api, platform, "heyreach", "hr-good-key")
     resp = await api.get("/api/v1/integrations/heyreach/campaigns", headers=h)
     assert resp.json() == [{"id": "235", "name": "Q1", "status": None, "account_ids": ["123"]}]
 
@@ -273,16 +275,16 @@ async def test_list_campaigns_and_revoked_key(
 
 
 async def test_campaign_mapping_flow(
-    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+    api: AsyncClient, platform: SeededTenant, providers: FakeProviders
 ) -> None:
     providers.heyreach.campaigns = [
         ExternalCampaign(id="235", name="Founders", account_ids=["123"]),
         ExternalCampaign(id="236", name="Agencies", account_ids=["123", "456"]),
     ]
     providers.instantly.campaigns = [ExternalCampaign(id="uuid-1", name="Cold email")]
-    await _connect(api, tenant_a, "heyreach", "hr-good-key")
-    await _connect(api, tenant_a, "instantly", "in-good-key")
-    h = tenant_a.admin_headers
+    await _connect(api, platform, "heyreach", "hr-good-key")
+    await _connect(api, platform, "instantly", "in-good-key")
+    h = platform.admin_headers
 
     initial = (await api.get("/api/v1/campaign-mappings", headers=h)).json()
     assert initial["mappings"] == []
@@ -340,12 +342,12 @@ async def test_campaign_mapping_flow(
             {"channel": "linkedin", "external_campaign_id": "236", "linkedin_account_id": "789"},
             "not a sender",
         ),
-        ({"channel": "email", "external_campaign_id": "uuid-1"}, "Connect instantly first"),
+        ({"channel": "email", "external_campaign_id": "uuid-1"}, "instantly is not set up yet"),
     ],
 )
 async def test_campaign_mapping_rejects_bad_input(
     api: AsyncClient,
-    tenant_a: SeededTenant,
+    platform: SeededTenant,
     providers: FakeProviders,
     mapping: dict[str, str],
     detail: str,
@@ -353,11 +355,11 @@ async def test_campaign_mapping_rejects_bad_input(
     providers.heyreach.campaigns = [
         ExternalCampaign(id="236", name="Agencies", account_ids=["123", "456"])
     ]
-    await _connect(api, tenant_a, "heyreach", "hr-good-key")
+    await _connect(api, platform, "heyreach", "hr-good-key")
     resp = await api.put(
-        "/api/v1/campaign-mappings", json={"mappings": [mapping]}, headers=tenant_a.admin_headers
+        "/api/v1/campaign-mappings", json={"mappings": [mapping]}, headers=platform.admin_headers
     )
     assert resp.status_code in (404, 422), resp.text
     assert detail in resp.json()["detail"]
-    mappings = await api.get("/api/v1/campaign-mappings", headers=tenant_a.admin_headers)
+    mappings = await api.get("/api/v1/campaign-mappings", headers=platform.admin_headers)
     assert mappings.json()["mappings"] == []

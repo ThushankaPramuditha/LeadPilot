@@ -29,9 +29,10 @@ from app.models.enums import (
     IntegrationStatus,
     LeadStatus,
 )
-from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
+from app.providers.factory import Credential
+from app.services import credentials
 from app.services.lead_status import transition
 from app.services.suppression import SuppressionMatch, find_suppression
 
@@ -79,7 +80,7 @@ def channel_variables(variables: dict[str, str], channel: Channel) -> dict[str, 
 @dataclass(frozen=True)
 class ChannelSetup:
     channel: Channel
-    integration: Integration | None
+    integration: Credential | None  # the client's own key or the platform's
     mapping: CampaignMapping | None
     problem: str | None  # why automatic pushing is off; None = ready
 
@@ -89,15 +90,7 @@ class ChannelSetup:
 
 
 async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, ChannelSetup]:
-    integrations = {
-        i.provider: i
-        for i in await db.scalars(
-            select(Integration).where(
-                Integration.client_id == client_id,
-                Integration.provider.in_(CHANNEL_PROVIDER.values()),
-            )
-        )
-    }
+    integrations = await credentials.resolve_all(db, client_id, CHANNEL_PROVIDER.values())
     mappings = {
         m.channel: m
         for m in await db.scalars(
@@ -110,9 +103,9 @@ async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, Chan
         label = PROVIDER_LABEL[provider]
         problem: str | None = None
         if integration is None:
-            problem = f"{label} is not connected"
+            problem = f"{label} is not set up"
         elif integration.status == IntegrationStatus.INVALID:
-            problem = f"{label} rejected the saved API key; save a new one"
+            problem = f"{label} rejected the API key; it needs a new key"
         elif integration.status != IntegrationStatus.ACTIVE:
             problem = f"{label} key is not checked yet"
         elif mapping is None:

@@ -278,7 +278,7 @@
           "integrations"
         ],
         "summary": "Save Integration",
-        "description": "Validates the key with the provider, then stores it encrypted.",
+        "description": "Validates the key with the provider, then stores it encrypted. Client admins can\nconnect Slack; the other providers are managed by LeadPilot (403).",
         "operationId": "save_integration_api_v1_integrations__provider__put",
         "security": [
           {
@@ -1709,6 +1709,308 @@
         }
       }
     },
+    "/api/v1/admin/platform-keys": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Platform Keys",
+        "description": "The platform's provider keys every client runs on (keys are never returned).",
+        "operationId": "platform_keys_api_v1_admin_platform_keys_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformKeyOut"
+                  },
+                  "type": "array",
+                  "title": "Response Platform Keys Api V1 Admin Platform Keys Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/platform-keys/{provider}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Save Platform Key",
+        "description": "Checks the key with the provider, then stores it encrypted for every client.",
+        "operationId": "save_platform_key_api_v1_admin_platform_keys__provider__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformKeySaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/platform-keys/{provider}/webhook-secret": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Rotate Webhook Secret",
+        "operationId": "rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/sending": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Sending",
+        "operationId": "client_sending_api_v1_admin_clients__client_id__sending_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSendingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Campaigns",
+        "description": "Campaigns in the workspace this client sends from.",
+        "operationId": "client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CampaignOut"
+                  },
+                  "title": "Response Client Campaigns Api V1 Admin Clients  Client Id  Campaigns  Provider  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/campaign-mappings": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Campaign Mappings",
+        "description": "Each campaign is checked against the live campaign list of the client's workspace.",
+        "operationId": "client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignMappingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignMappingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webhooks/heyreach/{client_id}": {
       "post": {
         "tags": [
@@ -2363,6 +2665,45 @@
         ],
         "title": "ClientHealthOut"
       },
+      "ClientKeyOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client",
+                  "platform"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "owner",
+          "status"
+        ],
+        "title": "ClientKeyOut"
+      },
       "ClientMode": {
         "type": "string",
         "enum": [
@@ -2536,6 +2877,46 @@
         ],
         "title": "ClientProfileUpdate",
         "description": "PUT /client/profile: the whole editable profile."
+      },
+      "ClientSendingOut": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Client Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ClientKeyOut"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "webhook_urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Webhook Urls"
+          },
+          "mappings": {
+            "$ref": "#/components/schemas/CampaignMappingsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "name",
+          "keys",
+          "webhook_urls",
+          "mappings"
+        ],
+        "title": "ClientSendingOut",
+        "description": "What a platform admin needs to set up one client's sending."
       },
       "CostsOut": {
         "properties": {
@@ -2871,12 +3252,28 @@
           "provider": {
             "$ref": "#/components/schemas/IntegrationProvider"
           },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "client",
+              "platform"
+            ],
+            "title": "Owner",
+            "description": "client: the client's own key; platform: managed by LeadPilot"
+          },
           "status": {
             "$ref": "#/components/schemas/IntegrationStatus"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Updated At"
           },
           "webhook_url": {
@@ -2899,6 +3296,7 @@
         "type": "object",
         "required": [
           "provider",
+          "owner",
           "status",
           "updated_at",
           "webhook_url",
@@ -2937,12 +3335,28 @@
           "provider": {
             "$ref": "#/components/schemas/IntegrationProvider"
           },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "client",
+              "platform"
+            ],
+            "title": "Owner",
+            "description": "client: the client's own key; platform: managed by LeadPilot"
+          },
           "status": {
             "$ref": "#/components/schemas/IntegrationStatus"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Updated At"
           },
           "webhook_url": {
@@ -2977,6 +3391,7 @@
         "type": "object",
         "required": [
           "provider",
+          "owner",
           "status",
           "updated_at",
           "webhook_url",
@@ -4086,6 +4501,112 @@
         ],
         "title": "PersonalizationHook"
       },
+      "PlatformKeyOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "has_webhook_secret": {
+            "type": "boolean",
+            "title": "Has Webhook Secret"
+          },
+          "sends_webhooks": {
+            "type": "boolean",
+            "title": "Sends Webhooks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "status",
+          "updated_at",
+          "has_webhook_secret",
+          "sends_webhooks"
+        ],
+        "title": "PlatformKeyOut",
+        "description": "A platform key's state. The key itself is never returned."
+      },
+      "PlatformKeySaved": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "has_webhook_secret": {
+            "type": "boolean",
+            "title": "Has Webhook Secret"
+          },
+          "sends_webhooks": {
+            "type": "boolean",
+            "title": "Sends Webhooks"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret",
+            "description": "Shown once, when first created. Store it in the provider's webhook settings for every client's webhook URL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "status",
+          "updated_at",
+          "has_webhook_secret",
+          "sends_webhooks",
+          "webhook_secret"
+        ],
+        "title": "PlatformKeySaved"
+      },
       "ProgressIn": {
         "properties": {
           "lead_ids": {
@@ -5162,6 +5683,20 @@
           "status"
         ],
         "title": "WebhookAck"
+      },
+      "WebhookSecretOut": {
+        "properties": {
+          "webhook_secret": {
+            "type": "string",
+            "title": "Webhook Secret",
+            "description": "Shown once; the previous secret stops working"
+          }
+        },
+        "type": "object",
+        "required": [
+          "webhook_secret"
+        ],
+        "title": "WebhookSecretOut"
       },
       "WeekReplies": {
         "properties": {

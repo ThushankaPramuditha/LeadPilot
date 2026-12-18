@@ -16,15 +16,14 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.crypto import verify_webhook_secret
 from app.core.db import client_session
 from app.core.errors import DomainError, PayloadTooLarge, Unauthenticated
 from app.models.enums import IntegrationProvider
-from app.models.integration import Integration
 from app.models.webhook_event import WebhookEvent
+from app.services import credentials
 from app.services.webhook_processing import parse
 
 MAX_BODY = 512 * 1024
@@ -46,11 +45,9 @@ async def receive(
     if len(body) > MAX_BODY:
         raise PayloadTooLarge("Webhook body too large")
     async with client_session(client_id) as db:
-        stored_hash = await db.scalar(
-            select(Integration.webhook_secret_hash).where(
-                Integration.client_id == client_id, Integration.provider == provider
-            )
-        )
+        # The secret of the key this client sends with: its own, or the platform's.
+        credential = await credentials.resolve(db, client_id, provider)
+        stored_hash = credential.webhook_secret_hash if credential else None
         if not secret or not stored_hash or not verify_webhook_secret(secret, stored_hash):
             raise Unauthenticated("Invalid webhook secret")
 

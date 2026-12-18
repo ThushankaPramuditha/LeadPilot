@@ -27,14 +27,14 @@ from app.config import get_settings
 from app.core import audit
 from app.core.db import client_session
 from app.core.tenancy import TenantContext
-from app.models.enums import Channel, IntegrationStatus
-from app.models.integration import Integration
+from app.models.enums import Channel
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
 from app.orchestrator.stagger import email_due
 from app.providers import factory
 from app.providers.base import OutboundLead, PushResult
 from app.providers.http import ProviderAuthError, ProviderError
+from app.services import credentials
 from app.services.sending import (
     CHANNEL_PROVIDER,
     MAX_PUSH_ATTEMPTS,
@@ -182,9 +182,7 @@ async def _record_failure(
     error = f"{label} rejected the API key" if auth else str(exc)[:500]
     async with client_session(client_id) as db:
         if auth and setup.integration is not None:
-            integration = await db.get(Integration, setup.integration.id)
-            if integration is not None:
-                integration.status = IntegrationStatus.INVALID
+            await credentials.mark_invalid(setup.integration)
         for message_set in await _sets(db, client_id, refs):
             message_set.push_claimed_until = None
             message_set.push_error = error

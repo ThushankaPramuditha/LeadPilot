@@ -20,7 +20,7 @@ function Steps({ setup, mode }: { setup: ClientOverview["setup"]; mode: string }
   const campaigns = [setup.linkedin_mapped, setup.email_mapped].filter(Boolean).length;
   const steps = [
     { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
-    { id: "tools", title: "Connect tools", note: `${tools} of 2 sending tools connected`, done: tools === 2 },
+    { id: "tools", title: "Tools", note: tools === 2 ? "Ready" : "Being set up by LeadPilot", done: tools === 2 },
     { id: "campaigns", title: "Choose campaigns", note: `${campaigns} of 2 campaigns chosen`, done: campaigns === 2 },
     { id: "mode", title: "Approval mode", note: mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
   ];
@@ -78,7 +78,7 @@ export default function OnboardingPage() {
     <PageHeader
       section="Onboarding"
       title="Set up your workspace"
-      description="Tell LeadPilot what you sell, connect your sending tools, pick campaigns and choose how much you approve."
+      description="Tell LeadPilot what you sell and choose how much you approve. LeadPilot runs lead search, email checks and sending for you."
     />
   );
   if (error)
@@ -107,7 +107,15 @@ export default function OnboardingPage() {
         <IntegrationsSection integrations={integrations} onChanged={refresh} />
       </div>
       <div id="campaigns" className="scroll-mt-20">
-        <MappingSection integrations={integrations} onChanged={refresh} />
+        <MappingSection
+          keyStatus={Object.fromEntries(integrations.map((i) => [i.provider, i.status]))}
+          readOnly={
+            !integrations.some(
+              (i) => (i.provider === "heyreach" || i.provider === "instantly") && i.owner === "client",
+            )
+          }
+          onChanged={refresh}
+        />
       </div>
       <div id="mode" className="scroll-mt-20">
         <ModeSection mode={overview.profile.mode} onSaved={setOverview} />

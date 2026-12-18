@@ -18,7 +18,7 @@ HOW A GOOD MESSAGE SOUNDS
 - Specific to this person. If the message could be sent to anyone, rewrite it.
 - Confident but low-pressure. No begging, no hype, no flattery.
 - Plain text only. No bullet points, no bold, no emojis, no links in the first message.
-- Write in the lead's language if it is not English.
+- Write in the lead's language if it is not English. Use that one language for every message, LinkedIn and email alike.
 
 BE CREATIVE WITH THE ANGLE, NOT THE FACTS
 Pick ONE angle per first message, and a different one for each follow-up:

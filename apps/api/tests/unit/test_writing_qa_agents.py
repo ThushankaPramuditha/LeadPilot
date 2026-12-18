@@ -196,6 +196,67 @@ async def test_inexact_quote_still_fixes_the_sentence_it_meant() -> None:
     assert names(fake) == ["qa_review", "qa_fix"]
 
 
+async def test_a_researched_fact_called_unsupported_is_only_a_note() -> None:
+    # Every name and number of the sentence is in the brief (the Series B): the
+    # reviewer was wrong, so the text stays as written and nothing blocks.
+    flagged = issue(
+        "email_1_body",
+        "unsupported_fact",
+        "critical",
+        sentence="Congrats on the Series B.",
+        fix="Saw some recent updates.",
+    )
+    fake = FakeOpenAI().reply(structured_response(review(flagged)))
+    outcome = await qa(flat(), fake)
+    assert outcome.result.passed and outcome.result.fixed == 0
+    assert outcome.variables == flat()
+    note = outcome.result.issues[0]
+    assert note.severity == "minor" and "all in the research" in note.detail
+    assert names(fake) == ["qa_review"]
+
+
+def test_only_names_and_numbers_count_as_specific_terms() -> None:
+    from app.agents.qa.agent import supported_by_brief
+
+    assert supported_by_brief("Saw Northwind raised a Series B in 2026.", BRIEF, LEAD, SELLER)
+    assert not supported_by_brief("Congrats on your $40M Series C.", BRIEF, LEAD, SELLER)
+    # No names or numbers: the reviewer decides.
+    assert not supported_by_brief("Ana, you talk a lot about ramp.", BRIEF, LEAD, SELLER)
+
+
+async def test_a_suggested_fix_that_is_a_whole_message_is_not_pasted_in() -> None:
+    body = flat()["email_1_body"].replace("Congrats on the Series B.", INVENTED)
+    rewrite = "Ana, " + "here is a whole new message about pipeline and ramp. " * 4
+    flagged = issue("email_1_body", "unsupported_fact", "critical", sentence=INVENTED, fix=rewrite)
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(review(flagged)))
+        .reply(structured_response({"sentences": ["Is a new funding round on the way?"]}))
+    )
+    outcome = await qa(flat(email_1_body=body), fake)
+    assert outcome.result.passed
+    assert "whole new message" not in outcome.variables["email_1_body"]
+    assert "Is a new funding round on the way?" in outcome.variables["email_1_body"]
+    assert names(fake) == ["qa_review", "qa_fix"]
+
+
+async def test_a_fix_that_goes_over_the_limit_gets_one_trim() -> None:
+    followup = f"{INVENTED} Worth a chat, Ana?"
+    longer = "Is a new funding round on the way, " + "and is ramp a focus too, " * 8 + "Ana?"
+    short = "Is a new funding round on the way? Worth a chat, Ana?"
+    flagged = issue("li_followup_2", "unsupported_fact", "critical", sentence=INVENTED)
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(review(flagged)))
+        .reply(structured_response({"sentences": [longer]}))
+        .reply(structured_response({"messages": [{"variable": "li_followup_2", "text": short}]}))
+    )
+    outcome = await qa(flat(li_followup_2=followup), fake)
+    assert outcome.result.passed and outcome.result.trimmed == ["li_followup_2"]
+    assert outcome.variables["li_followup_2"] == short
+    assert names(fake) == ["qa_review", "qa_fix", "qa_trim"]
+
+
 async def test_quote_matching_nothing_in_the_message_still_goes_to_review() -> None:
     flagged = issue(
         "email_1_body", "unsupported_fact", "critical", sentence="Totally different words here."

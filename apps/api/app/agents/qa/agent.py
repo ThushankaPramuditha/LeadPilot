@@ -31,6 +31,7 @@ from app.agents.qa.schemas import (
     open_criticals,
 )
 from app.agents.research.schemas import ResearchBrief
+from app.agents.text import word_count
 from app.agents.writing.agent import brief_json, client_profile
 from app.agents.writing.schemas import (
     CHAR_LIMITS,
@@ -136,6 +137,37 @@ async def _trim(
     return out
 
 
+_FIX_SLACK_WORDS = 8
+
+
+def _specific_terms(sentence: str, lead: WritingLead, seller: WritingClient) -> set[str]:
+    """Names and numbers in a sentence: capitalised words (not the first word) and
+    anything with a digit, without the lead's, company's and client's own names."""
+    known = " ".join(
+        p for p in (lead.first_name, lead.last_name, lead.company_name, seller.name) if p
+    )
+    own = {t.lower() for t in _WORD.findall(known)}
+    terms = set()
+    for n, token in enumerate(_WORD.findall(sentence)):
+        if any(c.isdigit() for c in token) or (n > 0 and token[0].isupper()):
+            if token.lower() not in own:
+                terms.add(token.lower())
+    return terms
+
+
+def supported_by_brief(
+    sentence: str, brief: ResearchBrief, lead: WritingLead, seller: WritingClient
+) -> bool:
+    """True when the sentence names something specific and every name and number in it
+    is in the research brief: the reviewer called a researched fact unsupported. A
+    sentence with no names or numbers is left to the reviewer."""
+    terms = _specific_terms(sentence, lead, seller)
+    if not terms:
+        return False
+    in_brief = {t.lower() for t in _WORD.findall(brief.model_dump_json())}
+    return terms <= in_brief
+
+
 async def _fix_sentences(
     variables: MessageVariables,
     issues: list[QAIssue],
@@ -149,6 +181,12 @@ async def _fix_sentences(
         for i in issues
         if i.severity == "critical" and i.type in FIXABLE_TYPES and _locate(i, variables)
     ]
+    for issue in targets:
+        # A "fix" much longer than its sentence is a rewritten message, not a sentence:
+        # pasting it in would duplicate text. Ask the fix call for a sentence instead.
+        if issue.suggested_fix is not None and issue.sentence is not None:
+            if word_count(issue.suggested_fix) > word_count(issue.sentence) + _FIX_SLACK_WORDS:
+                issue.suggested_fix = None
     missing = [i for i in targets if i.suggested_fix is None]
     called = False
     if missing:
@@ -244,8 +282,21 @@ async def review_messages(
         for i in review.issues
         if i.variable in variables or i.variable == ""
     ]
+    # Cross-check in code: a fact whose names and numbers are all in the brief is a
+    # research fact, whatever the reviewer says. It is a note, and the text stays.
+    for issue in found:
+        if (
+            issue.severity == "critical"
+            and issue.type == "unsupported_fact"
+            and issue.sentence
+            and supported_by_brief(issue.sentence, brief, lead, seller)
+        ):
+            issue.severity = "minor"
+            issue.suggested_fix = None
+            issue.detail = f"{issue.detail} (names and numbers checked: all in the research)"
 
-    # 3. fix unsupported claims sentence by sentence, then re-check in code only
+    # 3. fix unsupported claims sentence by sentence, then re-check in code only; a fix
+    # that pushed a message over its limit gets one trim
     fixed_count = 0
     if fix and open_criticals(found):
         variables, called = await _fix_sentences(variables, found, brief, costs, client)
@@ -254,6 +305,14 @@ async def review_messages(
         fixed_count = sum(1 for i in found if i.fixed)
         if fixed_count:
             recheck = checks(variables)
+            long = sorted(
+                {i.variable for i in recheck if i.type == "too_long" and i.variable in variables}
+            )
+            if long:
+                variables = await _trim(variables, long, costs, client)
+                calls.append("qa_trim")
+                trimmed = sorted({*trimmed, *long})
+                recheck = checks(variables)
             seen = {(i.variable, i.type, i.detail) for i in issues}
             issues += [i for i in recheck if (i.variable, i.type, i.detail) not in seen]
 

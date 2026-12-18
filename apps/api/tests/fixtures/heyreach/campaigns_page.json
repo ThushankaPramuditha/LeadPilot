@@ -1,0 +1,23 @@
+{
+  "totalCount": "2",
+  "items": [
+    {
+      "id": 235,
+      "name": "Q1 founders outreach",
+      "status": "IN_PROGRESS",
+      "creationTime": "2026-11-02T10:00:00Z",
+      "linkedInUserListName": "Founders",
+      "linkedInUserListId": 77,
+      "campaignAccountIds": [123],
+      "progressStats": {"totalUsers": 40, "totalUsersInProgress": 10, "totalUsersPending": 25, "totalUsersFinished": 5, "totalUsersFailed": 0}
+    },
+    {
+      "id": 236,
+      "name": "Agency owners",
+      "status": null,
+      "creationTime": "2026-11-05T10:00:00Z",
+      "campaignAccountIds": [123, 456],
+      "progressStats": {"totalUsers": 0, "totalUsersInProgress": 0, "totalUsersPending": 0, "totalUsersFinished": 0, "totalUsersFailed": 0}
+    }
+  ]
+}

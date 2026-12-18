@@ -1,0 +1,11 @@
+{
+  "total_entries": 3,
+  "people": [
+    {"id": "p-001", "first_name": "Ana", "last_name_obfuscated": "Pe***z", "title": "VP of Sales", "has_email": true,
+     "organization": {"name": "Northwind", "has_industry": true, "has_employee_count": true}},
+    {"id": "p-002", "first_name": "Ben", "last_name_obfuscated": "Ch***n", "title": "Head of Growth", "has_email": true,
+     "organization": {"name": "Contoso", "has_industry": true, "has_employee_count": true}},
+    {"id": "p-003", "first_name": "Cy", "last_name_obfuscated": "Ok***e", "title": "Sales Director", "has_email": false,
+     "organization": {"name": "Fabrikam", "has_industry": true, "has_employee_count": true}}
+  ]
+}

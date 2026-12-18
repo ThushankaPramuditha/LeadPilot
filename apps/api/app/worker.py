@@ -1,0 +1,47 @@
+"""Celery app + beat schedule (ARCHITECTURE.md §10.4)."""
+
+from celery import Celery
+
+from app.config import get_settings
+from app.core.logging import configure_logging
+from app.core.monitoring import init_sentry
+
+configure_logging()
+init_sentry("worker")
+
+settings = get_settings()
+
+celery_app = Celery("leadpilot", broker=settings.redis_url, backend=settings.redis_url)
+celery_app.conf.update(
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
+    worker_prefetch_multiplier=1,
+)
+celery_app.autodiscover_tasks(["app.tasks"])
+
+celery_app.conf.beat_schedule = {
+    "run_sourcing": {"task": "app.tasks.scheduled.run_sourcing", "schedule": 24 * 3600},
+    "validate_new_leads": {"task": "app.tasks.scheduled.validate_new_leads", "schedule": 10 * 60},
+    "research_qualified_leads": {
+        "task": "app.tasks.scheduled.research_qualified_leads",
+        "schedule": 15 * 60,
+    },
+    # First pushes, staggered email and retries with backoff (ORC-02–06).
+    "push_due_leads": {"task": "app.tasks.scheduled.push_due_leads", "schedule": 5 * 60},
+    "close_finished_sequences": {
+        "task": "app.tasks.scheduled.close_finished_sequences",
+        "schedule": 3600,
+    },
+    "process_stale_webhook_events": {
+        "task": "app.tasks.scheduled.process_stale_webhook_events",
+        "schedule": 5 * 60,
+    },
+    "classify_pending_replies": {
+        "task": "app.tasks.scheduled.classify_pending_replies",
+        "schedule": 10 * 60,
+    },
+    # Alerts at 80% / 100% of the monthly budget (NFR-07).
+    "check_budgets": {"task": "app.tasks.scheduled.check_budgets", "schedule": 3600},
+}
+
+app = celery_app  # `celery -A app.worker` looks for `app` / `celery`

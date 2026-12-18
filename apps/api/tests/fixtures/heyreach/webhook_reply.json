@@ -1,0 +1,48 @@
+{
+  "_note": "Built from the documented VOICE_NOTE_RECEIVED envelope; reply payloads are not documented. Replace with a captured payload.",
+  "is_inmail": false,
+  "recent_messages": [
+    {
+      "creation_time": "2026-12-17T09:00:00Z",
+      "message": "Thanks for connecting, Ana!",
+      "is_reply": false,
+      "message_type": "Text"
+    },
+    {
+      "creation_time": "2026-12-17T10:14:11Z",
+      "message": "Happy to chat next week.",
+      "is_reply": true,
+      "message_type": "Text"
+    }
+  ],
+  "conversation_id": "2-abc123",
+  "campaign": {
+    "name": "Cold",
+    "id": 235,
+    "status": 1
+  },
+  "sender": {
+    "id": 77,
+    "first_name": "Sam",
+    "last_name": "Seller",
+    "full_name": "Sam Seller",
+    "email_address": "",
+    "profile_url": "https://www.linkedin.com/in/sam-seller"
+  },
+  "lead": {
+    "id": "724131259",
+    "profile_url": "https://www.linkedin.com/in/ana-1/",
+    "first_name": "Ana",
+    "last_name": "Perez1",
+    "full_name": "Ana Perez1",
+    "company_name": "Northwind",
+    "position": "VP of Sales",
+    "email_address": "ana1@northwind.example",
+    "tags": [],
+    "lists": []
+  },
+  "external_reference": null,
+  "timestamp": "2026-12-17T10:14:12Z",
+  "event_type": "message_reply_received",
+  "correlation_id": "7b0c7f8e-2d7a-4d39-9d36-0c8e0b1b6f11"
+}

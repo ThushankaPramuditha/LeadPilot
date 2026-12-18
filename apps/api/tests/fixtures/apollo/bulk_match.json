@@ -1,0 +1,35 @@
+{
+  "status": "success",
+  "error_code": null,
+  "error_message": null,
+  "total_requested_enrichments": 2,
+  "unique_enriched_records": 1,
+  "missing_records": 1,
+  "credits_consumed": 1,
+  "matches": [
+    {
+      "id": "p-001",
+      "first_name": "Ana",
+      "last_name": "Perez",
+      "name": "Ana Perez",
+      "title": "VP of Sales",
+      "email": "ana.perez@northwind.example",
+      "email_status": "verified",
+      "linkedin_url": "http://www.linkedin.com/in/ana-perez-123",
+      "seniority": "vp",
+      "city": "Austin",
+      "state": "Texas",
+      "country": "United States",
+      "match_confidence": "high",
+      "organization": {
+        "name": "Northwind",
+        "primary_domain": "northwind.example",
+        "website_url": "http://www.northwind.example",
+        "industry": "computer software",
+        "estimated_num_employees": 250
+      }
+    },
+    null
+  ],
+  "request_id_str": "1039995589705121975"
+}

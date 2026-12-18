@@ -1,0 +1,324 @@
+"""Pull new leads from a client's lead source within its quota (SRC-01–03, SRC-05).
+
+One run for one client:
+
+1. Read: client, quota left today, budget, the Apollo integration, the search cursor
+   and which Apollo people we already have. Then the transaction ends, so no
+   database transaction stays open during provider calls.
+2. Search the source (free) and enrich only new people (paid).
+3. Write: insert `new` leads (deduped), record data-credit costs, move the cursor,
+   audit. Leads are validated afterwards (``services.validation``).
+
+A failure part-way still stores what was already paid for.
+"""
+
+import hashlib
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.core import audit
+from app.core.db import client_session
+from app.core.tenancy import TenantContext
+from app.models.client import Client
+from app.models.cost_record import CostRecord
+from app.models.enums import CostKind, IntegrationProvider, IntegrationStatus, LeadSourceKind
+from app.models.integration import Integration
+from app.models.lead import Lead
+from app.models.source_cursor import SourceCursor
+from app.providers import factory
+from app.providers.base import ClientProfile, RawLead, SourcingResult
+from app.providers.http import ProviderAuthError, ProviderError
+from app.schemas.client import IcpProfile
+from app.services.clients import is_profile_complete
+from app.services.costs import month_to_date_spend
+from app.services.lead_intake import LeadInput, insert_new_leads
+from app.services.urls import normalize_domain, normalize_email, normalize_linkedin_url
+
+log = logging.getLogger(__name__)
+
+SOURCE = LeadSourceKind.APOLLO
+_TEXT_LIMITS = {
+    "first_name": 100,
+    "last_name": 100,
+    "title": 200,
+    "company_name": 200,
+    "seniority": 50,
+    "industry": 100,
+    "location": 200,
+}
+
+
+@dataclass
+class SourcingRun:
+    client_id: UUID
+    requested: int = 0
+    created_ids: list[UUID] = field(default_factory=list)
+    duplicates: int = 0
+    credits_used: int = 0
+    skipped: str | None = None  # why nothing was requested
+    error: str | None = None
+
+    @property
+    def created(self) -> int:
+        return len(self.created_ids)
+
+
+def profile_for(client: Client) -> ClientProfile:
+    icp = IcpProfile.model_validate(client.icp or {})
+    return ClientProfile(
+        titles=icp.titles,
+        seniorities=icp.seniorities,
+        industries=icp.industries,
+        company_size_min=icp.company_size_min,
+        company_size_max=icp.company_size_max,
+        locations=icp.locations,
+    )
+
+
+def query_hash(profile: ClientProfile) -> str:
+    return hashlib.sha256(profile.model_dump_json().encode()).hexdigest()
+
+
+def _day_start(now: datetime) -> datetime:
+    return now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _clip(value: str | None, key: str) -> str | None:
+    return value[: _TEXT_LIMITS[key]] if value else None
+
+
+def _safe(normalise: Callable[[str | None], str | None], value: str | None) -> str | None:
+    try:
+        return normalise(value)
+    except ValueError:
+        return None
+
+
+def to_lead_input(raw: RawLead) -> LeadInput:
+    """Normalise a source record. Malformed identity fields are dropped, not fatal."""
+    email = _safe(normalize_email, raw.email)
+    return LeadInput(
+        first_name=_clip(raw.first_name, "first_name"),
+        last_name=_clip(raw.last_name, "last_name"),
+        title=_clip(raw.title, "title"),
+        company_name=_clip(raw.company_name, "company_name"),
+        company_domain=_safe(normalize_domain, raw.company_domain),
+        email=email,
+        linkedin_url=_safe(normalize_linkedin_url, raw.linkedin_url),
+        seniority=_clip(raw.seniority, "seniority"),
+        industry=_clip(raw.industry, "industry"),
+        company_size=raw.company_size,
+        location=_clip(raw.location, "location"),
+        email_status=raw.email_status if email else LeadInput.email_status,
+    )
+
+
+async def _sourced_today(db: AsyncSession, client_id: UUID, now: datetime) -> int:
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(Lead)
+            .where(
+                Lead.client_id == client_id,
+                Lead.source == SOURCE,
+                Lead.created_at >= _day_start(now),
+            )
+        )
+    ) or 0
+
+
+async def budget_exhausted(db: AsyncSession, client: Client, now: datetime | None = None) -> bool:
+    if client.monthly_budget_usd is None:
+        return False
+    spend = await month_to_date_spend(db, TenantContext.system(client.id), now)
+    return sum(spend.values(), Decimal(0)) >= client.monthly_budget_usd
+
+
+@dataclass
+class _Plan:
+    integration: Integration
+    profile: ClientProfile
+    query_hash: str
+    start_page: int
+    limit: int
+    exclude_refs: set[str]
+
+
+async def _plan(
+    db: AsyncSession, run: SourcingRun, limit: int | None, now: datetime
+) -> _Plan | None:
+    client = await db.get(Client, run.client_id)
+    if client is None:
+        run.skipped = "client not found"
+        return None
+    if not is_profile_complete(client):
+        run.skipped = "profile incomplete"
+        return None
+    integration = await db.scalar(
+        select(Integration).where(
+            Integration.client_id == client.id, Integration.provider == IntegrationProvider.APOLLO
+        )
+    )
+    if integration is None or integration.status != IntegrationStatus.ACTIVE:
+        run.skipped = "Apollo not connected"
+        return None
+    if await budget_exhausted(db, client, now):
+        run.skipped = "monthly budget reached"
+        return None
+
+    if limit is None:  # scheduled run: what is left of today's quota
+        wanted = max(client.daily_lead_quota - await _sourced_today(db, client.id, now), 0)
+    else:  # explicit run (by hand): the caller's limit
+        wanted = limit
+    wanted = min(wanted, get_settings().sourcing_max_per_run)
+    if wanted <= 0:
+        run.skipped = "daily quota reached" if client.daily_lead_quota else "sourcing is off"
+        return None
+
+    profile = profile_for(client)
+    qhash = query_hash(profile)
+    cursor = await db.scalar(
+        select(SourceCursor).where(
+            SourceCursor.client_id == client.id, SourceCursor.source == SOURCE
+        )
+    )
+    start_page = 1
+    if cursor is not None and cursor.query_hash == qhash:
+        if cursor.next_page is None:
+            run.skipped = "no more search results; widen the ideal customer profile"
+            return None
+        start_page = cursor.next_page
+    refs = await db.scalars(
+        select(Lead.source_ref).where(
+            Lead.client_id == client.id, Lead.source == SOURCE, Lead.source_ref.is_not(None)
+        )
+    )
+    return _Plan(integration, profile, qhash, start_page, wanted, {r for r in refs if r})
+
+
+async def _save(
+    db: AsyncSession, run: SourcingRun, plan: _Plan, result: SourcingResult, now: datetime
+) -> None:
+    ctx = TenantContext.system(run.client_id)
+    intake = await insert_new_leads(
+        db,
+        ctx,
+        [(raw.source_ref[:255], to_lead_input(raw)) for raw in result.leads],
+        source=SOURCE,
+        reason="sourced from Apollo",
+        actor=ctx.actor,
+    )
+    run.created_ids = intake.created_ids
+    run.duplicates = intake.duplicates
+    run.credits_used = result.credits_used
+    run.error = result.error
+
+    if result.credits_used:
+        db.add(
+            CostRecord(
+                client_id=run.client_id,
+                kind=CostKind.DATA_CREDIT,
+                quantity=result.credits_used,
+                cost_usd=get_settings().apollo_usd_per_credit * result.credits_used,
+                model="apollo",
+            )
+        )
+
+    cursor = await db.scalar(
+        select(SourceCursor).where(
+            SourceCursor.client_id == run.client_id, SourceCursor.source == SOURCE
+        )
+    )
+    if cursor is None:
+        cursor = SourceCursor(client_id=run.client_id, source=SOURCE, query_hash=plan.query_hash)
+        db.add(cursor)
+    cursor.query_hash = plan.query_hash
+    cursor.next_page = result.next_page
+    cursor.total_available = result.total_available
+    cursor.last_run_at = now
+    cursor.last_error = result.error
+
+    audit.record(
+        db,
+        ctx,
+        "sourcing.run",
+        target_type="source",
+        target_id=SOURCE.value,
+        details={
+            "requested": run.requested,
+            "created": run.created,
+            "duplicates": run.duplicates,
+            "credits_used": run.credits_used,
+            "out_of_credits": result.out_of_credits,
+        },
+    )
+    await db.commit()
+
+
+async def _record_failure(client_id: UUID, plan: _Plan, exc: ProviderError, now: datetime) -> None:
+    async with client_session(client_id) as db:
+        if isinstance(exc, ProviderAuthError):
+            integration = await db.get(Integration, plan.integration.id)
+            if integration is not None:
+                integration.status = IntegrationStatus.INVALID
+        cursor = await db.scalar(
+            select(SourceCursor).where(
+                SourceCursor.client_id == client_id, SourceCursor.source == SOURCE
+            )
+        )
+        if cursor is None:
+            cursor = SourceCursor(
+                client_id=client_id,
+                source=SOURCE,
+                query_hash=plan.query_hash,
+                next_page=plan.start_page,
+            )
+            db.add(cursor)
+        cursor.last_run_at = now
+        cursor.last_error = str(exc)[:1000]
+        await db.commit()
+
+
+async def run_sourcing(
+    client_id: UUID, *, limit: int | None = None, now: datetime | None = None
+) -> SourcingRun:
+    """Source up to ``limit`` new leads; without a limit, what is left of today's quota."""
+    now = now or datetime.now(UTC)
+    run = SourcingRun(client_id=client_id)
+
+    async with client_session(client_id) as db:
+        plan = await _plan(db, run, limit, now)
+    if plan is None:
+        log.info("sourcing skipped client=%s reason=%s", client_id, run.skipped)
+        return run
+    run.requested = plan.limit
+
+    source = factory.lead_source_for(plan.integration)
+    try:
+        result = await source.search(
+            plan.profile, plan.limit, start_page=plan.start_page, exclude_refs=plan.exclude_refs
+        )
+    except ProviderError as exc:
+        run.error = str(exc)
+        await _record_failure(client_id, plan, exc, now)
+        log.warning("sourcing failed client=%s error=%s", client_id, type(exc).__name__)
+        return run
+
+    async with client_session(client_id) as db:
+        await _save(db, run, plan, result, now)
+    log.info(
+        "sourcing done client=%s created=%d duplicates=%d credits=%d",
+        client_id,
+        run.created,
+        run.duplicates,
+        run.credits_used,
+    )
+    return run

@@ -1,0 +1,211 @@
+"""Apollo search/enrichment and MillionVerifier adapters (respx; no network)."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+
+from app.models.enums import EmailStatus
+from app.providers.base import ClientProfile
+from app.providers.http import (
+    ProviderAuthError,
+    ProviderHTTP,
+    ProviderOutOfCredits,
+    ProviderUnavailable,
+)
+from app.providers.sources.apollo import BASE_URL as AP
+from app.providers.sources.apollo import ApolloClient, search_params
+from app.providers.verification.verifier import BASE_URL as MV
+from app.providers.verification.verifier import MillionVerifierClient
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def fixture(path: str) -> Any:
+    return json.loads((FIXTURES / path).read_text(encoding="utf-8"))
+
+
+async def _no_sleep(_: float) -> None:
+    return None
+
+
+def apollo() -> ApolloClient:
+    return ApolloClient(
+        "ap-key", ProviderHTTP("apollo", AP, {"x-api-key": "ap-key"}, attempts=2, sleep=_no_sleep)
+    )
+
+
+def verifier() -> MillionVerifierClient:
+    return MillionVerifierClient(
+        "mv-key", ProviderHTTP("verifier", MV, {}, attempts=2, sleep=_no_sleep)
+    )
+
+
+PROFILE = ClientProfile(
+    titles=["VP Sales"],
+    seniorities=["c_suite", "vp"],
+    industries=["Computer Software"],
+    company_size_min=50,
+    locations=["United States"],
+)
+
+
+# ---------------------------------------------------------------- Apollo
+
+
+def test_search_params_map_icp_to_apollo_filters() -> None:
+    params = search_params(PROFILE, page=3)
+    assert params == {
+        "page": 3,
+        "per_page": 100,
+        "person_titles[]": ["VP Sales"],
+        "person_seniorities[]": ["c_suite", "owner", "founder", "partner", "vp"],
+        "person_locations[]": ["United States"],
+        "organization_industries[]": ["computer software"],
+        "organization_num_employees_ranges[]": ["50,1000000"],
+    }
+    assert search_params(ClientProfile(), 1) == {"page": 1, "per_page": 100}
+
+
+@respx.mock
+async def test_search_skips_known_people_and_enriches_the_rest() -> None:
+    search = respx.post(f"{AP}/mixed_people/api_search").respond(
+        200, json=fixture("apollo/people_search_page.json")
+    )
+    enrich = respx.post(f"{AP}/people/bulk_match").respond(
+        200, json=fixture("apollo/bulk_match.json")
+    )
+
+    result = await apollo().search(PROFILE, 10, exclude_refs={"apollo:p-003"})
+
+    assert search.calls.last.request.headers["x-api-key"] == "ap-key"
+    assert "person_titles%5B%5D=VP+Sales" in str(search.calls.last.request.url)
+    sent = json.loads(enrich.calls.last.request.content)
+    assert sent == {"details": [{"id": "p-001"}, {"id": "p-002"}]}  # p-003 was known
+    assert "reveal_personal_emails=false" in str(enrich.calls.last.request.url)
+
+    [lead] = result.leads  # p-002 did not match (null)
+    assert lead.model_dump() == {
+        "source_ref": "apollo:p-001",
+        "first_name": "Ana",
+        "last_name": "Perez",
+        "title": "VP of Sales",
+        "company_name": "Northwind",
+        "company_domain": "northwind.example",
+        "email": "ana.perez@northwind.example",
+        "email_status": EmailStatus.VALID,
+        "linkedin_url": "http://www.linkedin.com/in/ana-perez-123",
+        "seniority": "vp",
+        "industry": "computer software",
+        "company_size": 250,
+        "location": "Austin, Texas, United States",
+    }
+    assert (result.credits_used, result.total_available) == (1, 3)
+    assert result.next_page is None  # a short page: no more results
+
+
+@respx.mock
+async def test_search_stops_mid_page_and_resumes_there() -> None:
+    respx.post(f"{AP}/mixed_people/api_search").respond(
+        200, json=fixture("apollo/people_search_page.json")
+    )
+    enrich = respx.post(f"{AP}/people/bulk_match").respond(
+        200, json=fixture("apollo/bulk_match.json")
+    )
+    result = await apollo().search(PROFILE, 1, start_page=4)
+    assert json.loads(enrich.calls.last.request.content) == {"details": [{"id": "p-001"}]}
+    assert result.next_page == 4
+
+
+@respx.mock
+async def test_search_keeps_paid_leads_when_credits_run_out() -> None:
+    page = {"total_entries": 500, "people": [{"id": f"p-{i}"} for i in range(100)]}
+    respx.post(f"{AP}/mixed_people/api_search").respond(200, json=page)
+    respx.post(f"{AP}/people/bulk_match").mock(
+        side_effect=[
+            httpx.Response(200, json=fixture("apollo/bulk_match.json")),
+            httpx.Response(422, json={"error": "You have insufficient credits"}),
+        ]
+    )
+    result = await apollo().search(PROFILE, 50, start_page=2)
+    assert len(result.leads) == 1 and result.credits_used == 1
+    assert result.out_of_credits and result.error and result.next_page == 2
+
+
+@respx.mock
+async def test_search_with_bad_key_raises_auth_error() -> None:
+    respx.post(f"{AP}/mixed_people/api_search").respond(401, json={"error": "Invalid key"})
+    with pytest.raises(ProviderAuthError):
+        await apollo().search(PROFILE, 5)
+
+
+@respx.mock
+async def test_locked_email_placeholder_is_dropped() -> None:
+    body = fixture("apollo/bulk_match.json")
+    body["matches"][0]["email"] = "email_not_unlocked@domain.com"
+    respx.post(f"{AP}/people/bulk_match").respond(200, json=body)
+    [lead], _ = await apollo().enrich(["p-001", "p-002"])
+    assert lead.email is None and lead.email_status == EmailStatus.UNKNOWN
+
+
+# ---------------------------------------------------------------- MillionVerifier
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("verify_ok", EmailStatus.VALID),
+        ("verify_catch_all", EmailStatus.RISKY),
+        ("verify_unknown", EmailStatus.UNKNOWN),
+        ("verify_invalid", EmailStatus.INVALID),
+        ("verify_disposable", EmailStatus.INVALID),
+    ],
+)
+async def test_verifier_maps_results(name: str, status: EmailStatus) -> None:
+    route = respx.get(f"{MV}/").respond(200, json=fixture(f"millionverifier/{name}.json"))
+    assert await verifier().verify(["a@x.example", "a@x.example"]) == {"a@x.example": status}
+    assert route.call_count == 1  # duplicates checked once
+    params = route.calls.last.request.url.params
+    assert (params["api"], params["email"], params["timeout"]) == ("mv-key", "a@x.example", "20")
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("name", "error"),
+    [("verify_error_apikey", ProviderAuthError), ("verify_error_credits", ProviderOutOfCredits)],
+)
+async def test_verifier_account_errors_raise(name: str, error: type[Exception]) -> None:
+    respx.get(f"{MV}/").respond(200, json=fixture(f"millionverifier/{name}.json"))
+    with pytest.raises(error):
+        await verifier().verify(["a@x.example"])
+
+
+@respx.mock
+async def test_verifier_retries_cloudflare_errors() -> None:
+    respx.get(f"{MV}/").mock(
+        side_effect=[
+            httpx.Response(520, text="error code: 520"),
+            httpx.Response(200, json=fixture("millionverifier/verify_ok.json")),
+        ]
+    )
+    assert await verifier().verify(["a@x.example"]) == {"a@x.example": EmailStatus.VALID}
+
+
+@respx.mock
+async def test_verifier_gives_up_when_down() -> None:
+    respx.get(f"{MV}/").respond(520, text="error code: 520")
+    with pytest.raises(ProviderUnavailable):
+        await verifier().verify(["a@x.example"])
+
+
+@respx.mock
+async def test_verifier_check_credentials() -> None:
+    route = respx.get(f"{MV}/credits").respond(200, json={"credits": 1200})
+    assert await verifier().check_credentials() is True
+    assert route.calls.last.request.url.params["api"] == "mv-key"
+    route.respond(200, json=fixture("millionverifier/credits_bad_key.json"))
+    assert await verifier().check_credentials() is False

@@ -109,30 +109,6 @@ class ExternalCampaign(BaseModel):
     account_ids: list[str] = []  # HeyReach: LinkedIn sender accounts on the campaign
 
 
-class LoginState(BaseModel):
-    """Where a LinkedIn account's connection stands (HeyReach)."""
-
-    state: Literal["connecting", "needs_pin", "connected", "failed"]
-    reason: str | None = None  # why it failed, as the provider said
-    name: str | None = None  # the profile's name once known
-    profile_url: str | None = None
-
-
-class InboxSetup(BaseModel):
-    """An email inbox to add to the sending workspace (Instantly), IMAP/SMTP based.
-    Holds the inbox password: never store or log it."""
-
-    email: str
-    first_name: str
-    last_name: str
-    provider_code: int  # Instantly: 1 custom IMAP/SMTP, 2 Google, 3 Microsoft
-    password: str
-    imap_host: str
-    imap_port: int
-    smtp_host: str
-    smtp_port: int
-
-
 class CredentialCheck(Protocol):
     async def check_credentials(self) -> bool:
         """True if the key works, False if the provider rejects it.
@@ -184,32 +160,6 @@ class LinkedInSender(Protocol):  # HeyReach
     async def list_campaigns(self) -> list[ExternalCampaign]: ...
 
     async def check_credentials(self) -> bool: ...
-
-
-class LinkedInAccounts(Protocol):  # HeyReach: connecting a client's LinkedIn account
-    async def connect_account(self, username: str, password: str, proxy_country: str) -> str:
-        """Start connecting; returns the account id. Poll ``account_status``."""
-        ...
-
-    async def account_status(self, account_id: str) -> LoginState: ...
-
-    async def submit_pin(self, account_id: str, pin: str) -> None: ...
-
-    async def add_accounts_to_campaign(self, campaign_id: str, account_ids: list[str]) -> None:
-        """Add sender accounts to a campaign; the ones already there stay."""
-        ...
-
-    async def remove_account(self, account_id: str) -> None: ...
-
-
-class InboxAccounts(Protocol):  # Instantly: connecting a client's inbox
-    async def create_account(self, inbox: InboxSetup) -> None: ...
-
-    async def add_account_to_campaign(self, campaign_id: str, email: str) -> None:
-        """Add a sending inbox to a campaign; the inboxes already there stay."""
-        ...
-
-    async def delete_account(self, email: str) -> None: ...
 
 
 class EmailSender(Protocol):  # Instantly

@@ -1,6 +1,6 @@
 """Fake Instantly adapter (EmailSender)."""
 
-from app.providers.base import InboxSetup, OutboundLead, PushResult
+from app.providers.base import OutboundLead, PushResult
 from tests.fakes.heyreach import FakeHeyReach
 
 
@@ -14,15 +14,3 @@ class FakeInstantly(FakeHeyReach):
 
     async def stop_lead(self, campaign_id: str, email: str) -> None:  # type: ignore[override]
         self._stop(campaign_id, email, None)
-
-    async def create_account(self, inbox: InboxSetup) -> None:
-        self.state.calls.append("create_account")
-        if self.state.connect_error is not None:
-            raise self.state.connect_error
-        self.state.inboxes.append(inbox)
-
-    async def add_account_to_campaign(self, campaign_id: str, email: str) -> None:
-        self.state.campaign_accounts.append((campaign_id, email))
-
-    async def delete_account(self, email: str) -> None:
-        self.state.removed.append(email)

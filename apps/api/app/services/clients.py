@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.llm.catalog import MODEL_IDS, MODEL_OPTIONS, STEP_INFO, STEPS
@@ -13,8 +13,7 @@ from app.core.errors import NotFound, PermissionDenied, Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
-from app.models.enums import Channel, ClientMode, IntegrationProvider, SenderStatus, UserRole
-from app.models.sender_account import SenderAccount
+from app.models.enums import Channel, ClientMode, IntegrationProvider, UserRole
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
 from app.services import credentials
@@ -148,21 +147,7 @@ async def setup_status(db: AsyncSession, ctx: TenantContext, client: Client) -> 
             )
         ).all()
     )
-    connected = dict(
-        (
-            await db.execute(
-                select(SenderAccount.channel, func.count())
-                .where(
-                    SenderAccount.client_id == ctx.client_id,
-                    SenderAccount.status == SenderStatus.CONNECTED,
-                )
-                .group_by(SenderAccount.channel)
-            )
-        ).all()
-    )
     return SetupStatus(
-        connected_linkedin=connected.get(Channel.LINKEDIN, 0),
-        connected_inboxes=connected.get(Channel.EMAIL, 0),
         start_blockers=await start_blockers(db, ctx, client),
         profile_complete=is_profile_complete(client),
         integrations={provider: key.status for provider, key in keys.items()},

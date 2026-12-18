@@ -13,7 +13,6 @@ from app.api import (
     replies,
     reports,
     review,
-    senders,
     sending,
     sourcing,
     uploads,
@@ -31,7 +30,6 @@ api_router.include_router(uploads.router)
 api_router.include_router(leads.router)
 api_router.include_router(review.router)
 api_router.include_router(sending.router)
-api_router.include_router(senders.router)
 api_router.include_router(sourcing.router)
 api_router.include_router(replies.router)
 api_router.include_router(reports.router)

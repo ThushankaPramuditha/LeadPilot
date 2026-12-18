@@ -15,7 +15,6 @@ from app.models.plan import Plan
 from app.models.platform_credential import PlatformCredential
 from app.models.reply import Reply
 from app.models.research_brief import ResearchBriefRecord
-from app.models.sender_account import SenderAccount
 from app.models.source_cursor import SourceCursor
 from app.models.suppression import Suppression
 from app.models.user import User
@@ -37,7 +36,6 @@ __all__ = [
     "PlatformCredential",
     "Reply",
     "ResearchBriefRecord",
-    "SenderAccount",
     "SourceCursor",
     "Suppression",
     "User",

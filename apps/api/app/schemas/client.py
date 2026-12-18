@@ -63,8 +63,6 @@ class SetupStatus(BaseModel):
     integrations: dict[IntegrationProvider, IntegrationStatus]
     linkedin_mapped: bool
     email_mapped: bool
-    connected_linkedin: int = 0  # the client's LinkedIn accounts connected for sending
-    connected_inboxes: int = 0
     start_blockers: list[str] = []  # what must be done before Start (empty: ready)
 
 

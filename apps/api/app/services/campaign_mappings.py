@@ -14,11 +14,10 @@ from app.core import audit
 from app.core.errors import Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
-from app.models.enums import Channel, IntegrationProvider, SenderStatus
-from app.models.sender_account import SenderAccount
+from app.models.enums import Channel, IntegrationProvider
 from app.providers.base import ExternalCampaign
 from app.schemas.campaign_mapping import CampaignMappingIn
-from app.services import integrations, senders
+from app.services import integrations
 
 CHANNEL_PROVIDER = {
     Channel.LINKEDIN: IntegrationProvider.HEYREACH,
@@ -40,32 +39,20 @@ async def list_mappings(db: AsyncSession, ctx: TenantContext) -> Sequence[Campai
     return result.all()
 
 
-def _account_for(
-    item: CampaignMappingIn, campaign: ExternalCampaign, own: Sequence[str] = ()
-) -> str | None:
-    """The LinkedIn sender for the mapping. ``own``: the client's LinkedIn accounts
-    connected from onboarding, usable on a campaign that has no sender yet (they are
-    added to it once mapped)."""
+def _account_for(item: CampaignMappingIn, campaign: ExternalCampaign) -> str | None:
     if item.channel != Channel.LINKEDIN:
         if item.linkedin_account_id:
             raise Unprocessable("linkedin_account_id applies to the LinkedIn channel only")
         return None
     accounts = campaign.account_ids
     if item.linkedin_account_id:
-        if item.linkedin_account_id in own:
-            return item.linkedin_account_id
         if accounts and item.linkedin_account_id not in accounts:
             raise Unprocessable(
                 f"LinkedIn account {item.linkedin_account_id} is not a sender on this campaign"
             )
         return item.linkedin_account_id
-    mine = [a for a in accounts if a in own]
-    if mine:
-        return mine[0]
     if len(accounts) == 1:
         return accounts[0]
-    if not accounts and own:
-        return own[0]
     if not accounts:
         raise Unprocessable("This HeyReach campaign has no LinkedIn sender account yet")
     raise Unprocessable("This campaign has several sender accounts; choose linkedin_account_id")
@@ -78,17 +65,6 @@ async def replace_mappings(
     if len(channels) != len(set(channels)):
         raise Unprocessable("Map each channel at most once")
 
-    own = [
-        str(a)
-        for a in await db.scalars(
-            select(SenderAccount.external_id).where(
-                SenderAccount.client_id == ctx.client_id,
-                SenderAccount.channel == Channel.LINKEDIN,
-                SenderAccount.status == SenderStatus.CONNECTED,
-                SenderAccount.external_id.is_not(None),
-            )
-        )
-    ]
     rows: list[CampaignMapping] = []
     for item in items:
         provider = CHANNEL_PROVIDER[item.channel]
@@ -104,7 +80,7 @@ async def replace_mappings(
                 channel=item.channel,
                 external_campaign_id=campaign.id,
                 external_campaign_name=campaign.name[:300],
-                linkedin_account_id=_account_for(item, campaign, own),
+                linkedin_account_id=_account_for(item, campaign),
             )
         )
 
@@ -126,6 +102,4 @@ async def replace_mappings(
         },
     )
     await db.commit()
-    # Accounts connected from onboarding join the campaigns just chosen.
-    await senders.attach_pending(db, ctx)
     return await list_mappings(db, ctx)

@@ -17,17 +17,6 @@
   that campaign lead (``DELETE /leads/{id}``, scope ``leads:delete``), which ends
   its sends. Confirm on a test campaign that the Unibox thread is kept.
 
-Connecting a client's inbox (checked 2026-12-18):
-
-- ``POST /accounts`` (scope ``accounts:create``): ``email``, ``first_name``,
-  ``last_name``, ``provider_code`` (1 custom IMAP/SMTP, 2 Google, 3 Microsoft),
-  ``imap_username/password/host/port``, ``smtp_username/password/host/port``. Not
-  retried: a repeat could add the inbox twice.
-- Sending inboxes of a campaign: ``email_list`` on ``GET`` / ``PATCH
-  /campaigns/{id}``. The docs do not say whether PATCH replaces or appends, so we
-  read the list, add the inbox and send the whole list.
-- ``DELETE /accounts/{email}`` removes an inbox.
-
 Webhooks (``parse_webhook``, guide "Webhook events"): ``event_type``, ``timestamp``,
 ``campaign_id``, ``lead_email``, ``step``, ``email_id``, ``reply_text`` /
 ``reply_text_snippet``, ``reply_subject``, ``bounce_type``. No signature; the
@@ -39,16 +28,8 @@ spellings are accepted.
 import hashlib
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote
 
-from app.providers.base import (
-    EventKind,
-    ExternalCampaign,
-    InboundEvent,
-    InboxSetup,
-    OutboundLead,
-    PushResult,
-)
+from app.providers.base import EventKind, ExternalCampaign, InboundEvent, OutboundLead, PushResult
 from app.providers.http import ProviderAuthError, ProviderHTTP
 
 BASE_URL = "https://api.instantly.ai/api/v2"
@@ -75,9 +56,6 @@ class InstantlyClient:
     def __init__(self, api_key: str, http: ProviderHTTP | None = None) -> None:
         self._http = http or ProviderHTTP(
             self.name, BASE_URL, {"Authorization": f"Bearer {api_key}"}
-        )
-        self._http_once = http or ProviderHTTP(
-            self.name, BASE_URL, {"Authorization": f"Bearer {api_key}"}, attempts=1
         )
 
     async def check_credentials(self) -> bool:
@@ -134,39 +112,6 @@ class InstantlyClient:
         for item in data.get("items") or []:
             if str(item.get("email") or "").strip().lower() == wanted and item.get("id"):
                 await self._http.request("DELETE", f"/leads/{item['id']}")
-
-    # ------------------------------------------------------------ inboxes
-
-    async def create_account(self, inbox: InboxSetup) -> None:
-        body = {
-            "email": inbox.email,
-            "first_name": inbox.first_name,
-            "last_name": inbox.last_name,
-            "provider_code": inbox.provider_code,
-            "imap_username": inbox.email,
-            "imap_password": inbox.password,
-            "imap_host": inbox.imap_host,
-            "imap_port": inbox.imap_port,
-            "smtp_username": inbox.email,
-            "smtp_password": inbox.password,
-            "smtp_host": inbox.smtp_host,
-            "smtp_port": inbox.smtp_port,
-        }
-        await self._http_once.request("POST", "/accounts", json=body)
-
-    async def add_account_to_campaign(self, campaign_id: str, email: str) -> None:
-        data: dict[str, Any] = (
-            await self._http.request("GET", f"/campaigns/{quote(campaign_id)}")
-        ).json()
-        current = [str(e) for e in (data or {}).get("email_list") or []]
-        if email.lower() in {e.lower() for e in current}:
-            return
-        await self._http.request(
-            "PATCH", f"/campaigns/{quote(campaign_id)}", json={"email_list": [*current, email]}
-        )
-
-    async def delete_account(self, email: str) -> None:
-        await self._http.request("DELETE", f"/accounts/{quote(email)}")
 
 
 def idempotency_key(campaign_id: str, leads: list[OutboundLead]) -> str:

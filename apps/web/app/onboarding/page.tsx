@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
-import { AccountsSection } from "@/components/onboarding/AccountsSection";
 import { IntegrationsSection } from "@/components/onboarding/IntegrationsSection";
 import { MappingSection } from "@/components/onboarding/MappingSection";
 import { ModeSection } from "@/components/onboarding/ModeSection";
@@ -19,17 +18,15 @@ import { cn } from "@/lib/utils";
 function Steps({ overview }: { overview: ClientOverview }) {
   const { setup, profile } = overview;
   const onPlan = Boolean(profile.plan_id);
-  const accounts = (setup.connected_linkedin ?? 0) + (setup.connected_inboxes ?? 0);
   const started = Boolean(profile.started_at);
   const steps = [
     { id: "plan", title: "Choose your plan", note: onPlan ? "Chosen" : "What LeadPilot does for you", done: onPlan },
     { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
-    { id: "accounts", title: "Connect accounts", note: accounts ? `${accounts} connected` : "LinkedIn and inboxes", done: accounts > 0 },
     { id: "mode", title: "Approval mode", note: profile.mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
     { id: "start", title: "Start", note: started ? "Running" : "Find your first leads", done: started },
   ];
   return (
-    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-5">
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
       {steps.map((step, i) => (
         <li key={step.id}>
           <a
@@ -82,7 +79,7 @@ export default function OnboardingPage() {
     <PageHeader
       section="Onboarding"
       title="Set up your workspace"
-      description="Choose a plan, tell LeadPilot what you sell, connect the accounts it sends from, then press Start. LeadPilot runs lead search, email checks and sending for you."
+      description="Choose a plan, tell LeadPilot what you sell, then press Start. LeadPilot runs lead search, email checks and sending for you through its HeyReach and Instantly accounts."
     />
   );
   if (error)
@@ -121,9 +118,6 @@ export default function OnboardingPage() {
           profile={overview.profile}
           onSaved={setOverview}
         />
-      </div>
-      <div id="accounts" className="scroll-mt-20">
-        <AccountsSection onChanged={refresh} />
       </div>
       <div id="mode" className="scroll-mt-20">
         <ModeSection mode={overview.profile.mode} onSaved={setOverview} />

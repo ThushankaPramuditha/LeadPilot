@@ -19,7 +19,6 @@ export function StartSection({
   const { setup, profile } = overview;
   const started = Boolean(profile.started_at);
   const blockers = setup.start_blockers ?? [];
-  const senders = (setup.connected_linkedin ?? 0) + (setup.connected_inboxes ?? 0);
 
   async function act(go: () => Promise<ClientOverview>, fallback: string) {
     setBusy(true);
@@ -36,7 +35,7 @@ export function StartSection({
   return (
     <section className="card section flex flex-col gap-4" aria-labelledby="start-title">
       <div className="flex flex-col gap-1">
-        <h2 id="start-title">5. Start</h2>
+        <h2 id="start-title">4. Start</h2>
         <p className="small muted m-0">
           {started
             ? `LeadPilot is running: it finds up to ${profile.daily_lead_quota} new leads a day, researches them and writes their messages.`
@@ -53,12 +52,6 @@ export function StartSection({
             ))}
           </ul>
         </div>
-      )}
-      {senders === 0 && (
-        <p className="small muted m-0">
-          No LinkedIn account or inbox is connected yet (step 3): messages are written but wait
-          until one is.
-        </p>
       )}
       {profile.mode === "copilot" && (
         <p className="small muted m-0">

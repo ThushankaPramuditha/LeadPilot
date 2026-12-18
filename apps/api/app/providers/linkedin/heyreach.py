@@ -14,23 +14,6 @@
   ``leadUrl`` (all required). The member id comes from webhooks (``lead.id``) or from
   ``POST /lead/GetLead`` (``{"profileUrl"}`` → ``linkedin_id``).
 
-Connecting a client's LinkedIn account (Login API, Postman collection 2026-09-16;
-"Requires the Account Login API feature" on the HeyReach workspace):
-
-- ``POST /li_account/Connect`` ``{username, password, proxyCountryCode,
-  inboxScrapeMode}`` returns ``{linkedInAccountId}`` at once; the login runs in the
-  background. Not retried: a repeat would start a second login.
-- ``GET /li_account/GetAccountStatus/{id}`` (cached 10 s): ``status``,
-  ``failureReason``, ``profile{fullName, profileUrl}``. Only ``Disconnected`` is
-  documented as a value; the others are matched loosely (``_login_state``). Confirm
-  the exact values with a live connection.
-- ``POST /li_account/SubmitPin`` ``{accountId, pin}`` when LinkedIn asks for a code
-  (409 if none is awaited).
-- ``POST /campaign/AddLinkedInAccountsToCampaign`` ``{campaignId,
-  linkedInAccountIds}``: adds senders, keeps the others; per-account results with
-  ``errorStatus``. ``DELETE /li_account/RemoveAccount/{id}?force=true`` removes it
-  (from active campaigns first).
-
 Webhooks (``parse_webhook``): HeyReach sends no signature and the API cannot set
 custom headers, so the secret travels in the URL (``?token=``). Only the
 VOICE_NOTE_RECEIVED payload is documented; reply and connection payloads are assumed
@@ -41,13 +24,12 @@ webhook; the parser accepts both snake_case and UPPER_CASE event names.
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
 from app.providers.base import (
     EventKind,
     ExternalCampaign,
     InboundEvent,
-    LoginState,
     OutboundLead,
     PushResult,
 )
@@ -65,10 +47,6 @@ class HeyReachClient:
 
     def __init__(self, api_key: str, http: ProviderHTTP | None = None) -> None:
         self._http = http or ProviderHTTP(self.name, BASE_URL, {"X-API-KEY": api_key})
-        # Starting a login is not repeated on a retry (it would start a second one).
-        self._http_once = http or ProviderHTTP(
-            self.name, BASE_URL, {"X-API-KEY": api_key}, attempts=1
-        )
 
     async def check_credentials(self) -> bool:
         try:
@@ -136,61 +114,6 @@ class HeyReachClient:
         }
         await self._http.request("POST", "/campaign/StopLeadInCampaign", json=body)
 
-    # ------------------------------------------------------------ LinkedIn accounts
-
-    async def connect_account(self, username: str, password: str, proxy_country: str) -> str:
-        body = {
-            "username": username,
-            "password": password,
-            "proxyCountryCode": proxy_country,
-            "inboxScrapeMode": "HeyReachOnly",
-        }
-        data: dict[str, Any] = (
-            await self._http_once.request("POST", "/li_account/Connect", json=body)
-        ).json()
-        account_id = data.get("linkedInAccountId") if isinstance(data, dict) else None
-        if account_id is None:
-            raise ProviderError(self.name, "HeyReach did not return an account id")
-        return str(account_id)
-
-    async def account_status(self, account_id: str) -> LoginState:
-        data: dict[str, Any] = (
-            await self._http.request(
-                "GET", f"/li_account/GetAccountStatus/{_int_id(account_id, 'account')}"
-            )
-        ).json()
-        profile = data.get("profile") or {}
-        return LoginState(
-            state=_login_state(str(data.get("status") or ""), data.get("failureReason")),
-            reason=(str(data["failureReason"])[:300] if data.get("failureReason") else None),
-            name=profile.get("fullName") or None,
-            profile_url=profile.get("profileUrl") or None,
-        )
-
-    async def submit_pin(self, account_id: str, pin: str) -> None:
-        body = {"accountId": _int_id(account_id, "account"), "pin": pin}
-        await self._http_once.request("POST", "/li_account/SubmitPin", json=body)
-
-    async def add_accounts_to_campaign(self, campaign_id: str, account_ids: list[str]) -> None:
-        body = {
-            "campaignId": _int_id(campaign_id, "campaign"),
-            "linkedInAccountIds": [_int_id(a, "account") for a in account_ids],
-        }
-        data: dict[str, Any] = (
-            await self._http.request("POST", "/campaign/AddLinkedInAccountsToCampaign", json=body)
-        ).json()
-        for result in (data or {}).get("linkedInAccountAdditionResults") or []:
-            status = result.get("errorStatus")
-            if not result.get("success") and status != "AccountAlreadyAssignedToThisCampaign":
-                raise ProviderError(self.name, f"could not add the account: {status}")
-
-    async def remove_account(self, account_id: str) -> None:
-        await self._http.request(
-            "DELETE",
-            f"/li_account/RemoveAccount/{_int_id(account_id, 'account')}",
-            params={"force": "true"},
-        )
-
     async def member_id(self, linkedin_url: str) -> str:
         data: dict[str, Any] = (
             await self._http.request("POST", "/lead/GetLead", json={"profileUrl": linkedin_url})
@@ -199,20 +122,6 @@ class HeyReachClient:
         if not member:
             raise ProviderError(self.name, "HeyReach does not know this LinkedIn profile")
         return str(member)
-
-
-def _login_state(
-    status: str, failure: object
-) -> Literal["connecting", "needs_pin", "connected", "failed"]:
-    """HeyReach's login status, read loosely (only "Disconnected" is documented)."""
-    s = status.replace("_", "").replace(" ", "").lower()
-    if "pin" in s or "verif" in s or "2fa" in s or "twofactor" in s:
-        return "needs_pin"
-    if s in {"connected", "active", "loggedin", "success", "succeeded"}:
-        return "connected"
-    if failure or any(w in s for w in ("disconnect", "fail", "error", "invalid", "denied")):
-        return "failed"
-    return "connecting"
 
 
 def _campaign(item: dict[str, Any]) -> ExternalCampaign:

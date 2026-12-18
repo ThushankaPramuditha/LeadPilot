@@ -49,8 +49,6 @@ export type ClientSending = Schemas["ClientSendingOut"];
 export type Plan = Schemas["PlanOut"];
 export type PlanIn = Schemas["PlanIn"];
 export type ClientPlan = Schemas["ClientPlanOut"];
-export type Sender = Schemas["SenderOut"];
-export type InboxConnect = Schemas["InboxConnectIn"];
 
 export interface CsvExport {
   blob: Blob;
@@ -238,19 +236,6 @@ export const api = {
     request<Campaign[]>(`/integrations/${provider}/campaigns`),
   startClient: () => request<ClientOverview>("/client/start", { method: "POST" }),
   pauseClient: () => request<ClientOverview>("/client/pause", { method: "POST" }),
-
-  // The client's LinkedIn accounts and inboxes (passwords go to the sending tool only).
-  senders: () => request<Sender[]>("/senders"),
-  connectLinkedIn: (email: string, password: string, country: string) =>
-    request<Sender>("/senders/linkedin", jsonBody("POST", { email, password, country })),
-  refreshSender: (id: string) =>
-    request<Sender>(`/senders/${encodeURIComponent(id)}/refresh`, { method: "POST" }),
-  submitPin: (id: string, pin: string) =>
-    request<Sender>(`/senders/${encodeURIComponent(id)}/pin`, jsonBody("POST", { pin })),
-  connectInbox: (body: InboxConnect) =>
-    request<Sender>("/senders/email", jsonBody("POST", body)),
-  removeSender: (id: string) =>
-    request<void>(`/senders/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   myPlan: () => request<ClientPlan>("/client/plan"),
   offeredPlans: () => request<Plan[]>("/client/plans"),

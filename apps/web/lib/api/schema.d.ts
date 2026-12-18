@@ -323,6 +323,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sourcing/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run
+         * @description Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo
+         *     credits (about one per new person) and checks the monthly budget first. Leads found
+         *     count toward today's quota, so the daily job then finds that many fewer. Can take up
+         *     to a minute.
+         */
+        post: operations["run_api_v1_sourcing_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/replies": {
         parameters: {
             query?: never;
@@ -1615,6 +1638,31 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** SourcingRunIn */
+        SourcingRunIn: {
+            /**
+             * Limit
+             * @description How many new leads to look for
+             */
+            limit: number;
+        };
+        /** SourcingRunOut */
+        SourcingRunOut: {
+            /** Requested */
+            requested: number;
+            /** Created */
+            created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Credits Used */
+            credits_used: number;
+            /** Skipped */
+            skipped: string | null;
+            /** Error */
+            error: string | null;
+            /** Checks Queued */
+            checks_queued: boolean;
+        };
         /** UploadResult */
         UploadResult: {
             /** Created */
@@ -2255,6 +2303,39 @@ export interface operations {
                 };
                 content: {
                     "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_api_v1_sourcing_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcingRunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcingRunOut"];
                 };
             };
             /** @description Validation Error */

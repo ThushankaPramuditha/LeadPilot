@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { Search, Users } from "lucide-react";
 
+import { ApolloSearch } from "@/components/ApolloSearch";
 import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { LeadSheet } from "@/components/LeadSheet";
@@ -85,6 +86,8 @@ function LeadsView() {
     void load();
   }, [load]);
 
+  const refresh = () => (offset === 0 ? void load() : setOffset(0));
+
   function filterChanged<T>(set: (v: T) => void) {
     return (value: T) => {
       set(value);
@@ -101,10 +104,13 @@ function LeadsView() {
       <PageHeader
         section="Leads"
         title="Leads"
-        description={`${total.toLocaleString()} lead(s). Import a CSV, or let Apollo source new ones each day.`}
+        description={`${total.toLocaleString()} lead(s). Find new ones from Apollo, import a CSV, or let Apollo add some each day.`}
       />
 
-      <LeadUpload onUploaded={() => (offset === 0 ? void load() : setOffset(0))} />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        <ApolloSearch onFound={refresh} />
+        <LeadUpload onUploaded={refresh} />
+      </div>
 
       {error && <p className="error">{error}</p>}
 

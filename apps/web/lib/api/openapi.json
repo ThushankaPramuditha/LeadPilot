@@ -963,6 +963,53 @@
         ]
       }
     },
+    "/api/v1/sourcing/run": {
+      "post": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Run",
+        "description": "Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo\ncredits (about one per new person) and checks the monthly budget first. Leads found\ncount toward today's quota, so the daily job then finds that many fewer. Can take up\nto a minute.",
+        "operationId": "run_api_v1_sourcing_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcingRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcingRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/replies": {
       "get": {
         "tags": [
@@ -4336,6 +4383,79 @@
           "title"
         ],
         "title": "SourceOut"
+      },
+      "SourcingRunIn": {
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "How many new leads to look for"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit"
+        ],
+        "title": "SourcingRunIn"
+      },
+      "SourcingRunOut": {
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "checks_queued": {
+            "type": "boolean",
+            "title": "Checks Queued"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested",
+          "created",
+          "duplicates",
+          "credits_used",
+          "skipped",
+          "error",
+          "checks_queued"
+        ],
+        "title": "SourcingRunOut"
       },
       "UploadResult": {
         "properties": {

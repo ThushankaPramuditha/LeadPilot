@@ -23,6 +23,9 @@ import asyncio
 import logging
 import time
 import weakref
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -87,11 +90,30 @@ _clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, AsyncOpenAI]" = 
 )
 
 
+# The current client's model choices ({step: model}, steps as in catalog.STEPS), set by
+# the services around agent calls with ``use_models``. Unset steps use .env.
+_client_models: ContextVar[Mapping[str, str] | None] = ContextVar("client_models", default=None)
+
+
+@contextmanager
+def use_models(models: Mapping[str, str] | None) -> Iterator[None]:
+    """Run agent calls with a client's model choices (falling back to .env per step)."""
+    token = _client_models.set({k: v for k, v in (models or {}).items() if v})
+    try:
+        yield
+    finally:
+        _client_models.reset(token)
+
+
 def require_model(setting: str) -> str:
-    """The model named by a setting (e.g. "model_writing"); LLMError when it is unset."""
-    value: str = getattr(get_settings(), setting)
+    """The model for a step setting (e.g. "model_writing"): the client's choice, else
+    the .env value; LLMError when neither is set."""
+    chosen = (_client_models.get() or {}).get(setting.removeprefix("model_"))
+    value: str = chosen or getattr(get_settings(), setting)
     if not value.strip():
-        raise LLMError(f"{setting.upper()} is not set: choose a model in .env")
+        raise LLMError(
+            f"{setting.upper()} is not set: choose a model in Settings or set it in .env"
+        )
     return value.strip()
 
 

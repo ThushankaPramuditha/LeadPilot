@@ -266,10 +266,10 @@ def structure_request(
 
 
 def models_used(notes: ResearchNotes) -> dict[str, Any]:
-    settings = get_settings()
+    """The models this lead's research used (the client's choices, else .env)."""
     return {
-        "research": settings.model_research if notes.web_calls else None,
-        "structure": settings.model_structure,
+        "research": require_model("model_research") if notes.web_calls else None,
+        "structure": require_model("model_structure"),
         "person_researched": notes.person_researched,
     }
 

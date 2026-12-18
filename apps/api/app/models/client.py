@@ -28,3 +28,6 @@ class Client(Base):
     # New leads to source per day (SRC-05). 0 = sourcing off, so no credits are spent
     # until the client opts in.
     daily_lead_quota: Mapped[int] = mapped_column(default=0, server_default="0")
+    # AI model per pipeline step ({research, structure, writing, qa}: model id), chosen
+    # in Settings. A missing step uses the .env model (§7, §15).
+    ai_models: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict, server_default="{}")

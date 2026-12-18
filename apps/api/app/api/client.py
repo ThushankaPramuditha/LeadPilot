@@ -1,9 +1,11 @@
-"""GET /client, PUT /client/profile, PUT /client/mode (ONB-01, ONB-03, ONB-07)."""
+"""GET /client, PUT /client/profile, PUT /client/mode (ONB-01, ONB-03, ONB-07),
+GET / PUT /client/ai-models (AI model per pipeline step, §7)."""
 
 from fastapi import APIRouter
 
 from app.core.tenancy import AdminTenant, Tenant, TenantDB
 from app.models.client import Client
+from app.schemas.ai_models import AIModelsOut, AIModelsUpdate
 from app.schemas.client import ClientOverview, ClientProfileOut, ClientProfileUpdate, ModeUpdate
 from app.services import clients as clients_service
 
@@ -32,3 +34,16 @@ async def update_profile(
 @router.put("/mode", response_model=ClientOverview)
 async def set_mode(body: ModeUpdate, ctx: AdminTenant, db: TenantDB) -> ClientOverview:
     return await _overview(db, ctx, await clients_service.set_mode(db, ctx, body.mode))
+
+
+@router.get("/ai-models", response_model=AIModelsOut)
+async def get_ai_models(ctx: Tenant, db: TenantDB) -> AIModelsOut:
+    """The model used for each pipeline step, with prices and typical usage per lead
+    so the page can estimate the cost of a choice."""
+    return clients_service.ai_models_overview(await clients_service.get_client(db, ctx))
+
+
+@router.put("/ai-models", response_model=AIModelsOut)
+async def set_ai_models(body: AIModelsUpdate, ctx: AdminTenant, db: TenantDB) -> AIModelsOut:
+    """Choose a model per step (null = the .env default). Applies to new work only."""
+    return clients_service.ai_models_overview(await clients_service.set_ai_models(db, ctx, body))

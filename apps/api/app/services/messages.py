@@ -17,14 +17,14 @@ LLM failures leave the lead `qualified` for a later run.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.llm import CostTracker, LLMClient, LLMError
+from app.agents.llm import CostTracker, LLMClient, LLMError, use_models
 from app.agents.qa import QAOutcome, review_messages
 from app.agents.research.schemas import ResearchBrief
 from app.agents.writing import (
@@ -70,6 +70,7 @@ class WritingContext:
     seller: WritingClient
     brief: ResearchBrief
     channels: list[Channel]
+    models: dict[str, str] = field(default_factory=dict)  # the client's AI model choices
 
     @property
     def expected(self) -> tuple[str, ...]:
@@ -103,6 +104,7 @@ async def load_context(db: AsyncSession, client: Client, lead: Lead) -> WritingC
         ),
         brief=ResearchBrief.model_validate(record.brief),
         channels=channels_for(lead),
+        models=dict(client.ai_models or {}),
     )
 
 
@@ -114,10 +116,19 @@ async def check(
     *,
     fix: bool = True,
 ) -> QAOutcome:
-    """QA for one lead's messages. ``fix=False`` (human edits) never changes the text."""
-    return await review_messages(
-        variables, ctx.expected, ctx.lead, ctx.seller, ctx.brief, costs=costs, client=llm, fix=fix
-    )
+    """QA for one lead's messages, on the client's QA model. ``fix=False`` (human edits)
+    never changes the text."""
+    with use_models(ctx.models):
+        return await review_messages(
+            variables,
+            ctx.expected,
+            ctx.lead,
+            ctx.seller,
+            ctx.brief,
+            costs=costs,
+            client=llm,
+            fix=fix,
+        )
 
 
 async def next_version(db: AsyncSession, client_id: UUID, lead_id: UUID) -> int:
@@ -165,20 +176,21 @@ async def write_for_lead(
     # 2. write once → QA (trim and sentence fixes inside QA)
     costs = DbCostTracker(client_id, lead_id)
     try:
-        if get_settings().use_openai_batch:
-            model, params = writing_request(ctx.lead, ctx.seller, ctx.brief, ctx.channels)
-            await queue_job(
-                client_id,
-                lead_id,
-                "write",
-                model,
-                params,
-                context={"channels": [c.value for c in ctx.channels]},
+        with use_models(ctx.models):
+            if get_settings().use_openai_batch:
+                model, params = writing_request(ctx.lead, ctx.seller, ctx.brief, ctx.channels)
+                await queue_job(
+                    client_id,
+                    lead_id,
+                    "write",
+                    model,
+                    params,
+                    context={"channels": [c.value for c in ctx.channels]},
+                )
+                return WriteRun(lead_id, "queued", "writing in an OpenAI batch")
+            written = await write_messages(
+                ctx.lead, ctx.seller, ctx.brief, ctx.channels, costs=costs, client=llm
             )
-            return WriteRun(lead_id, "queued", "writing in an OpenAI batch")
-        written = await write_messages(
-            ctx.lead, ctx.seller, ctx.brief, ctx.channels, costs=costs, client=llm
-        )
         outcome = await check(ctx, written.variables, costs, llm)
     except LLMError as exc:
         log.warning("writing failed client=%s lead=%s: %s", client_id, lead_id, type(exc).__name__)

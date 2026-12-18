@@ -3,6 +3,9 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.llm.catalog import MODEL_IDS, MODEL_OPTIONS, STEP_INFO, STEPS
+from app.agents.llm.costs import WEB_SEARCH_USD_PER_CALL, price_for
+from app.config import get_settings
 from app.core import audit
 from app.core.errors import NotFound, Unprocessable
 from app.core.tenancy import TenantContext
@@ -10,6 +13,7 @@ from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
 from app.models.enums import Channel, ClientMode
 from app.models.integration import Integration
+from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
 
 
@@ -118,3 +122,70 @@ def _clean_list(items: list[str]) -> list[str]:
         if text and text.casefold() not in seen:
             seen[text.casefold()] = text
     return list(seen.values())
+
+
+# ---------------------------------------------------------------- AI models (§7)
+
+
+def ai_models_overview(client: Client) -> AIModelsOut:
+    """Each step's choice, the .env default, and the prices for a cost estimate."""
+    settings = get_settings()
+    chosen = client.ai_models or {}
+    defaults = {s: getattr(settings, f"model_{s}").strip() or None for s in STEPS}
+    steps = [
+        StepModelOut(
+            step=s,
+            label=STEP_INFO[s].label,
+            description=STEP_INFO[s].description,
+            chosen=chosen.get(s),
+            default=defaults[s],
+            recommended=STEP_INFO[s].recommended,
+            input_tokens=STEP_INFO[s].input_tokens,
+            output_tokens=STEP_INFO[s].output_tokens,
+            web_searches=STEP_INFO[s].web_searches,
+        )
+        for s in STEPS
+    ]
+    options = [(m.id, m.label, m.note, True) for m in MODEL_OPTIONS]
+    extra = sorted({m for m in [*defaults.values(), *chosen.values()] if m and m not in MODEL_IDS})
+    options += [(m, m, "Set in .env; not offered in the list.", False) for m in extra]
+    models = []
+    for model_id, label, note, selectable in options:
+        price = price_for(model_id)
+        models.append(
+            ModelOptionOut(
+                id=model_id,
+                label=label,
+                note=note,
+                input_usd_per_million=price.input if price else None,
+                cached_input_usd_per_million=price.cached_input if price else None,
+                output_usd_per_million=price.output if price else None,
+                selectable=selectable,
+            )
+        )
+    return AIModelsOut(steps=steps, models=models, web_search_usd=WEB_SEARCH_USD_PER_CALL)
+
+
+async def set_ai_models(db: AsyncSession, ctx: TenantContext, body: AIModelsUpdate) -> Client:
+    client = await get_client(db, ctx)
+    wanted = {s: m.strip() for s, m in body.model_dump().items() if m and m.strip()}
+    unknown = sorted({m for m in wanted.values() if m not in MODEL_IDS})
+    if unknown:
+        raise Unprocessable(
+            "Unknown model: "
+            + ", ".join(unknown)
+            + ". Choose one of "
+            + ", ".join(sorted(MODEL_IDS))
+        )
+    if wanted != (client.ai_models or {}):
+        audit.record(
+            db,
+            ctx,
+            "client.ai_models_changed",
+            target_type="client",
+            target_id=client.id,
+            details={"from": client.ai_models or {}, "to": wanted},
+        )
+    client.ai_models = wanted
+    await db.commit()
+    return client

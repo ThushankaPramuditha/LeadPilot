@@ -237,6 +237,7 @@ def test_no_hard_coded_model_names_in_agents() -> None:
     offenders = [
         str(p.relative_to(agents_dir))
         for p in agents_dir.rglob("*.py")
-        if p.name != "costs.py" and pattern.search(p.read_text("utf-8"))
+        # Price table and the models offered in Settings: data, never a model an agent calls.
+        if p.name not in {"costs.py", "catalog.py"} and pattern.search(p.read_text("utf-8"))
     ]
     assert offenders == [], f"model names come from config (MODEL_*): {offenders}"

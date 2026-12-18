@@ -170,6 +170,78 @@
         ]
       }
     },
+    "/api/v1/client/ai-models": {
+      "get": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Get Ai Models",
+        "description": "The model used for each pipeline step, with prices and typical usage per lead\nso the page can estimate the cost of a choice.",
+        "operationId": "get_ai_models_api_v1_client_ai_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Set Ai Models",
+        "description": "Choose a model per step (null = the .env default). Applies to new work only.",
+        "operationId": "set_ai_models_api_v1_client_ai_models_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIModelsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/integrations": {
       "get": {
         "tags": [
@@ -1766,6 +1838,87 @@
   },
   "components": {
     "schemas": {
+      "AIModelsOut": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepModelOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOptionOut"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "web_search_usd": {
+            "type": "string",
+            "title": "Web Search Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps",
+          "models",
+          "web_search_usd"
+        ],
+        "title": "AIModelsOut"
+      },
+      "AIModelsUpdate": {
+        "properties": {
+          "research": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure"
+          },
+          "writing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writing"
+          },
+          "qa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AIModelsUpdate",
+        "description": "A model id per step; null = use the .env default."
+      },
       "Body_upload_leads_api_v1_uploads_leads_post": {
         "properties": {
           "file": {
@@ -3697,6 +3850,70 @@
         ],
         "title": "ModeUpdate"
       },
+      "ModelOptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "input_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Usd Per Million"
+          },
+          "cached_input_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Usd Per Million"
+          },
+          "output_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Usd Per Million"
+          },
+          "selectable": {
+            "type": "boolean",
+            "title": "Selectable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "note",
+          "input_usd_per_million",
+          "cached_input_usd_per_million",
+          "output_usd_per_million",
+          "selectable"
+        ],
+        "title": "ModelOptionOut"
+      },
       "OnboardingDraft": {
         "properties": {
           "offer": {
@@ -4738,6 +4955,79 @@
           "lead_ids"
         ],
         "title": "SourcingRunOut"
+      },
+      "StepModelOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "research",
+              "structure",
+              "writing",
+              "qa"
+            ],
+            "title": "Step"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "recommended": {
+            "type": "string",
+            "title": "Recommended"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "web_searches": {
+            "type": "integer",
+            "title": "Web Searches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "label",
+          "description",
+          "chosen",
+          "default",
+          "recommended",
+          "input_tokens",
+          "output_tokens",
+          "web_searches"
+        ],
+        "title": "StepModelOut"
       },
       "UploadResult": {
         "properties": {

@@ -20,7 +20,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.agents.llm import LLMClient, LLMError, Source
+from app.agents.llm import LLMClient, LLMError, Source, use_models
 from app.agents.research import (
     ClientBrief,
     CompanyNotes,
@@ -147,29 +147,30 @@ async def research_lead(
             icp_score=lead.icp_score,
         )
         seller = client_brief(client)
+        models = dict(client.ai_models or {})
 
-    # 2. research, outside any transaction
+    # 2. research, outside any transaction, with the client's model choices
     costs = DbCostTracker(client_id, lead_id)
+    cache = DbCompanyCache(now)
     try:
-        if get_settings().use_openai_batch:
-            notes = await gather_notes(
-                facts, seller, costs=costs, cache=DbCompanyCache(now), client=llm
-            )
-            model, params = structure_request(facts, seller, notes)
-            await queue_job(
-                client_id,
-                lead_id,
-                "structure",
-                model,
-                params,
-                context={
-                    "sources": [{"url": s.url, "title": s.title} for s in notes.sources],
-                    "models": models_used(notes),
-                    "company_cached": notes.company_cached,
-                },
-            )
-            return ResearchRun(lead_id, "queued", "structuring in an OpenAI batch")
-        result = await run_agent(facts, seller, costs=costs, cache=DbCompanyCache(now), client=llm)
+        with use_models(models):
+            if get_settings().use_openai_batch:
+                notes = await gather_notes(facts, seller, costs=costs, cache=cache, client=llm)
+                model, params = structure_request(facts, seller, notes)
+                await queue_job(
+                    client_id,
+                    lead_id,
+                    "structure",
+                    model,
+                    params,
+                    context={
+                        "sources": [{"url": s.url, "title": s.title} for s in notes.sources],
+                        "models": models_used(notes),
+                        "company_cached": notes.company_cached,
+                    },
+                )
+                return ResearchRun(lead_id, "queued", "structuring in an OpenAI batch")
+            result = await run_agent(facts, seller, costs=costs, cache=cache, client=llm)
     except LLMError as exc:
         log.warning("research failed client=%s lead=%s: %s", client_id, lead_id, type(exc).__name__)
         return ResearchRun(lead_id, "failed", type(exc).__name__)

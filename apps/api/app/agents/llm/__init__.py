@@ -16,6 +16,7 @@ from app.agents.llm.client import (
     parse_structured,
     require_model,
     structured_params,
+    use_models,
 )
 from app.agents.llm.costs import CostEntry, CostTracker, MemoryCostTracker
 
@@ -38,4 +39,5 @@ __all__ = [
     "parse_structured",
     "require_model",
     "structured_params",
+    "use_models",
 ]

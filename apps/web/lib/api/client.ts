@@ -17,6 +17,8 @@ export type Stage = Schemas["LeadProgressOut"]["stage"];
 export type ClientOverview = Schemas["ClientOverview"];
 export type ClientProfileUpdate = Schemas["ClientProfileUpdate"];
 export type ClientMode = Schemas["ClientMode"];
+export type AIModels = Schemas["AIModelsOut"];
+export type AIModelsUpdate = Schemas["AIModelsUpdate"];
 export type IcpProfile = Schemas["IcpProfile"];
 export type DraftResponse = Schemas["DraftResponse"];
 export type IntegrationOut = Schemas["IntegrationOut"];
@@ -60,7 +62,11 @@ export class ApiError extends Error {
 }
 
 function jsonBody(method: string, body: unknown): RequestInit {
-  return { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
+  return {
+    method,
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  };
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -72,7 +78,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let detail = resp.statusText;
     try {
       const body = await resp.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      detail =
+        typeof body.detail === "string"
+          ? body.detail
+          : JSON.stringify(body.detail);
     } catch {
       /* non-JSON error body */
     }
@@ -84,12 +93,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 /** A file download (CSV), with the lead count from a header. POST when there is a body. */
 async function download(path: string, body?: unknown): Promise<CsvExport> {
-  const resp = await fetch(`${BASE}${path}`, body === undefined ? {} : jsonBody("POST", body));
+  const resp = await fetch(
+    `${BASE}${path}`,
+    body === undefined ? {} : jsonBody("POST", body),
+  );
   if (!resp.ok) {
     let detail = resp.statusText;
     try {
       const err = await resp.json();
-      detail = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
+      detail =
+        typeof err.detail === "string"
+          ? err.detail
+          : JSON.stringify(err.detail);
     } catch {
       /* non-JSON error body */
     }
@@ -126,17 +141,20 @@ function toSearch(query: LeadQuery | ReplyQuery): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "") continue;
-    for (const v of Array.isArray(value) ? value : [value]) params.append(key, String(v));
+    for (const v of Array.isArray(value) ? value : [value])
+      params.append(key, String(v));
   }
   const s = params.toString();
   return s ? `?${s}` : "";
 }
 
 export const api = {
-  listLeads: (query: LeadQuery = {}) => request<LeadPage>(`/leads${toSearch(query)}`),
+  listLeads: (query: LeadQuery = {}) =>
+    request<LeadPage>(`/leads${toSearch(query)}`),
   leadProgress: (lead_ids: string[]) =>
     request<Progress>("/leads/progress", jsonBody("POST", { lead_ids })),
-  getLead: (id: string) => request<LeadDetail>(`/leads/${encodeURIComponent(id)}`),
+  getLead: (id: string) =>
+    request<LeadDetail>(`/leads/${encodeURIComponent(id)}`),
   findLeads: (limit: number) =>
     request<SourcingRun>("/sourcing/run", jsonBody("POST", { limit })),
   uploadLeads: (file: File) => {
@@ -149,39 +167,70 @@ export const api = {
   listReview: (offset = 0, limit = 20) =>
     request<ReviewPage>(`/review?offset=${offset}&limit=${limit}`),
   approveMessages: (id: string) =>
-    request<MessageSet>(`/review/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+    request<MessageSet>(`/review/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+    }),
   rejectMessages: (id: string, reason: string) =>
-    request<Lead>(`/review/${encodeURIComponent(id)}/reject`, jsonBody("POST", { reason })),
+    request<Lead>(
+      `/review/${encodeURIComponent(id)}/reject`,
+      jsonBody("POST", { reason }),
+    ),
   editMessages: (id: string, variables: Record<string, string>) =>
-    request<MessageSet>(`/review/${encodeURIComponent(id)}`, jsonBody("PUT", { variables })),
+    request<MessageSet>(
+      `/review/${encodeURIComponent(id)}`,
+      jsonBody("PUT", { variables }),
+    ),
   sendingStatus: () => request<ChannelStatus[]>("/sending"),
   exportApproved: (channel: Channel, mark_sent: boolean) =>
     download("/exports/approved", { channel, mark_sent }),
-  listReplies: (query: ReplyQuery = {}) => request<ReplyPage>(`/replies${toSearch(query)}`),
+  listReplies: (query: ReplyQuery = {}) =>
+    request<ReplyPage>(`/replies${toSearch(query)}`),
   classifyReply: (id: string, body: ClassifyIn) =>
-    request<Reply>(`/replies/${encodeURIComponent(id)}/classification`, jsonBody("PUT", body)),
+    request<Reply>(
+      `/replies/${encodeURIComponent(id)}/classification`,
+      jsonBody("PUT", body),
+    ),
   interested: (offset = 0, limit = 20) =>
-    request<InterestedPage>(`/reports/interested?offset=${offset}&limit=${limit}`),
+    request<InterestedPage>(
+      `/reports/interested?offset=${offset}&limit=${limit}`,
+    ),
   exportInterested: () => download("/reports/interested.csv"),
   dashboard: () => request<DashboardSummary>("/dashboard/summary"),
-  repliesByWeek: (weeks = 12) => request<RepliesByWeek>(`/dashboard/replies?weeks=${weeks}`),
+  repliesByWeek: (weeks = 12) =>
+    request<RepliesByWeek>(`/dashboard/replies?weeks=${weeks}`),
   me: () => request<Me>("/me"),
   changePassword: (new_password: string, current_password?: string) =>
-    request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),
+    request<void>(
+      "/me/password",
+      jsonBody("PUT", { new_password, current_password }),
+    ),
 
   // Onboarding and settings
   getClient: () => request<ClientOverview>("/client"),
   updateProfile: (profile: ClientProfileUpdate) =>
     request<ClientOverview>("/client/profile", jsonBody("PUT", profile)),
-  setMode: (mode: ClientMode) => request<ClientOverview>("/client/mode", jsonBody("PUT", { mode })),
+  setMode: (mode: ClientMode) =>
+    request<ClientOverview>("/client/mode", jsonBody("PUT", { mode })),
+  aiModels: () => request<AIModels>("/client/ai-models"),
+  setAiModels: (body: AIModelsUpdate) =>
+    request<AIModels>("/client/ai-models", jsonBody("PUT", body)),
   draftProfile: (website_url: string) =>
-    request<DraftResponse>("/onboarding/draft", jsonBody("POST", { website_url })),
+    request<DraftResponse>(
+      "/onboarding/draft",
+      jsonBody("POST", { website_url }),
+    ),
   listIntegrations: () => request<IntegrationOut[]>("/integrations"),
   saveIntegration: (provider: IntegrationProvider, api_key: string) =>
-    request<IntegrationSaved>(`/integrations/${provider}`, jsonBody("PUT", { api_key })),
+    request<IntegrationSaved>(
+      `/integrations/${provider}`,
+      jsonBody("PUT", { api_key }),
+    ),
   listCampaigns: (provider: IntegrationProvider) =>
     request<Campaign[]>(`/integrations/${provider}/campaigns`),
   getMappings: () => request<CampaignMappings>("/campaign-mappings"),
   saveMappings: (mappings: CampaignMappingIn[]) =>
-    request<CampaignMappings>("/campaign-mappings", jsonBody("PUT", { mappings })),
+    request<CampaignMappings>(
+      "/campaign-mappings",
+      jsonBody("PUT", { mappings }),
+    ),
 };

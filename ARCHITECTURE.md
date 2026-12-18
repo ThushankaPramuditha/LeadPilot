@@ -158,6 +158,7 @@ providers → external HTTP only (no DB access)
 ```
 
 - Routers and Celery tasks are thin. Logic lives in `services/`, `agents/` or `orchestrator/`.
+- Every task module is listed in `worker.py` (`conf.include`); a new one must be added there (`tests/unit/test_worker.py` checks that every beat job and task module is registered).
 - Only `providers/` calls external services (except OpenAI, which goes through `agents/llm/`).
 - Prompts live next to their agent in `prompts.py`, never inline in services.
 
@@ -361,7 +362,7 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 
 #### 10.2.1 Sourcing and validation details
 
-- **Sourcing** (`services/sourcing.py`) runs per client: only with a complete profile, an `active` Apollo integration, budget left and `daily_lead_quota` not used up today (an explicit limit, e.g. from `scripts/pipeline.py`, replaces the quota). It reads the client's `source_cursors` row (reset when the ICP-derived search changes) and the source refs already stored, calls the source outside any DB transaction, then inserts `new` leads, a `data_credit` cost record, the new cursor and an audit row.
+- **Sourcing** (`services/sourcing.py`) runs per client: only with a complete profile, an `active` Apollo integration, budget left and `daily_lead_quota` not used up today (an explicit limit, from `POST /sourcing/run` or `scripts/pipeline.py`, replaces the quota; leads found that way still count toward today's quota, so the daily run finds fewer). One run per client at a time: a Postgres advisory lock keyed on the client id is held for the whole run, and a second run returns `skipped` without calling Apollo. It reads the client's `source_cursors` row (reset when the ICP-derived search changes) and the source refs already stored, calls the source outside any DB transaction, then inserts `new` leads, a `data_credit` cost record, the new cursor and an audit row.
 - **Dedupe** happens when leads are created (`services/lead_intake.py`, shared by CSV upload and sourcing): a lead whose normalised email or LinkedIn URL already exists for the client is never stored.
 - **Validation** (`services/validation.py`) per batch of `new` leads: suppression → recontact cooldown → role mailbox check (`info@`, `sales@` … count as undeliverable) → paid email check only where needed (emails the source marked verified are trusted when `TRUST_SOURCE_VERIFIED_EMAILS`) → `verified` → score → `qualified` | `rejected`. Each lead is finished in its own transaction.
 - A lead whose email cannot be checked yet (no verifier, verifier down, out of credits, budget reached) **stays `new`** and is retried by `validate_new_leads`.
@@ -493,6 +494,7 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Campaign mapping | `GET /campaign-mappings`, `PUT /campaign-mappings` |
 | Account | `GET /me`, `PUT /me/password` |
 | Lists | `POST /uploads/leads` (CSV), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
+| Sourcing | `POST /sourcing/run` (client admin; `{limit}` 1–100): search Apollo now with the profile's filters, return created / duplicates / credits used / `skipped` reason / `error`, and queue `validate_client` for the new leads (`checks_queued`; the 10-minute job covers a down queue) |
 | Leads | `GET /leads` (filters: status, score, source, channel, `q` text search over full name, title, company, domain and email; case-insensitive, `%` and `_` literal, max 100 chars), `GET /leads/{id}` (with brief, messages, history) |
 | Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA). 409 when the version is stale or the lead is no longer waiting |
 | Sending | `GET /sending` (per channel: ready, why not, leads waiting), `POST /exports/approved` (`{channel, mark_sent}` → CSV) |
@@ -630,7 +632,7 @@ Build in this order; each milestone ends with passing tests.
 | --- | --- |
 | ONB-01, ONB-03–07 | `api/onboarding.py`, `api/integrations.py`, `services/clients.py`, `apps/web/app/onboarding/` |
 | ONB-02 | `agents/onboarding/` |
-| SRC-01–03, SRC-05 | `providers/sources/`, `services/sourcing.py`, `tasks/sourcing.py` |
+| SRC-01–03, SRC-05 | `providers/sources/`, `services/sourcing.py`, `tasks/sourcing.py`, `api/sourcing.py`, `apps/web/components/ApolloSearch.tsx` |
 | VAL-01–05 | `services/validation.py`, `services/lead_intake.py`, `services/scoring.py`, `providers/verification/` |
 | RES-01–05 | `agents/research/`, `models/company_research_cache.py` |
 | WRT-01–05 | `agents/writing/` |

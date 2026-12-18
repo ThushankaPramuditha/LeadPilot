@@ -46,6 +46,7 @@ export type PlatformKey = Schemas["PlatformKeyOut"];
 export type PlatformKeySaved = Schemas["PlatformKeySaved"];
 export type ClientHealth = Schemas["ClientHealthOut"];
 export type ClientSending = Schemas["ClientSendingOut"];
+export type ClientKeySaved = Schemas["ClientKeySaved"];
 export type Plan = Schemas["PlanOut"];
 export type PlanIn = Schemas["PlanIn"];
 export type ClientPlan = Schemas["ClientPlanOut"];
@@ -264,6 +265,16 @@ export const api = {
     clients: () => request<ClientHealth[]>("/admin/clients"),
     clientSending: (clientId: string) =>
       request<ClientSending>(`/admin/clients/${encodeURIComponent(clientId)}/sending`),
+    saveClientKey: (clientId: string, provider: IntegrationProvider, api_key: string) =>
+      request<ClientKeySaved>(
+        `/admin/clients/${encodeURIComponent(clientId)}/keys/${provider}`,
+        jsonBody("PUT", { api_key }),
+      ),
+    removeClientKey: (clientId: string, provider: IntegrationProvider) =>
+      request<{ campaign_cleared: boolean }>(
+        `/admin/clients/${encodeURIComponent(clientId)}/keys/${provider}`,
+        { method: "DELETE" },
+      ),
     clientCampaigns: (clientId: string, provider: IntegrationProvider) =>
       request<Campaign[]>(
         `/admin/clients/${encodeURIComponent(clientId)}/campaigns/${provider}`,

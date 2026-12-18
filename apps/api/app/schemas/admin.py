@@ -76,6 +76,24 @@ class ClientKeyOut(BaseModel):
     status: IntegrationStatus | None
 
 
+class ClientKeySaved(ClientKeyOut):
+    """A client's own key, saved by a platform admin."""
+
+    webhook_secret: str | None = Field(
+        description="Shown once, when first created: this client's webhook secret for its "
+        "own workspace (HeyReach: ?token= on the URL; Instantly: X-Webhook-Secret header)"
+    )
+    webhook_url: str | None = None
+    campaign_cleared: bool = Field(
+        description="The channel's campaign was in the other workspace and was removed; "
+        "choose one from the new workspace"
+    )
+
+
+class ClientKeyRemoved(BaseModel):
+    campaign_cleared: bool
+
+
 class ClientSendingOut(BaseModel):
     """What a platform admin needs to set up one client's sending."""
 

@@ -13,7 +13,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -21,7 +21,8 @@ from app.core import audit
 from app.core.crypto import generate_webhook_secret, hash_webhook_secret
 from app.core.errors import NotFound, PermissionDenied, Unprocessable, UpstreamUnavailable
 from app.core.tenancy import TenantContext
-from app.models.enums import IntegrationProvider, IntegrationStatus, UserRole
+from app.models.campaign_mapping import CampaignMapping
+from app.models.enums import Channel, IntegrationProvider, IntegrationStatus, UserRole
 from app.models.integration import Integration
 from app.providers import factory
 from app.providers.base import ExternalCampaign
@@ -40,6 +41,7 @@ CLIENT_PROVIDERS = (IntegrationProvider.SLACK,)
 class SaveResult:
     integration: Integration
     webhook_secret: str | None  # plaintext, only when newly generated
+    campaign_cleared: bool = False  # the channel's campaign was in the other workspace
 
 
 @dataclass(frozen=True)
@@ -112,6 +114,9 @@ async def save_integration(
 
     integration = await _get(db, ctx, provider)
     created = integration is None
+    # A client's own key is a different workspace: its campaigns are not the ones
+    # mapped so far, so the channel's mapping is cleared (chosen again afterwards).
+    cleared = created and await _clear_campaign(db, ctx, provider)
     if integration is None:
         integration = Integration(client_id=ctx.client_id, provider=provider)
         db.add(integration)
@@ -133,12 +138,55 @@ async def save_integration(
             "provider": provider.value,
             "created": created,
             "webhook_secret_issued": bool(secret),
+            "campaign_cleared": cleared,
         },
     )
     await db.commit()
     await db.refresh(integration)
     log.info("integration saved client=%s provider=%s", ctx.client_id, provider.value)
-    return SaveResult(integration=integration, webhook_secret=secret)
+    return SaveResult(integration=integration, webhook_secret=secret, campaign_cleared=cleared)
+
+
+async def _clear_campaign(
+    db: AsyncSession, ctx: TenantContext, provider: IntegrationProvider
+) -> bool:
+    channel = {
+        IntegrationProvider.HEYREACH: Channel.LINKEDIN,
+        IntegrationProvider.INSTANTLY: Channel.EMAIL,
+    }.get(provider)
+    if channel is None:
+        return False
+    result = await db.execute(
+        delete(CampaignMapping).where(
+            CampaignMapping.client_id == ctx.client_id, CampaignMapping.channel == channel
+        )
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def remove_integration(
+    db: AsyncSession, ctx: TenantContext, provider: IntegrationProvider
+) -> bool:
+    """Drop the client's own key: it runs on the platform key again. Platform admins
+    only for the providers LeadPilot manages. Returns whether a campaign was cleared."""
+    if provider not in CLIENT_PROVIDERS and ctx.role != UserRole.PLATFORM_ADMIN:
+        raise PermissionDenied(f"{provider.value} is managed by LeadPilot")
+    integration = await _get(db, ctx, provider)
+    if integration is None:
+        raise NotFound(f"This client has no own {provider.value} key")
+    await db.delete(integration)
+    cleared = await _clear_campaign(db, ctx, provider)
+    audit.record(
+        db,
+        ctx,
+        "integration.removed",
+        target_type="integration",
+        target_id=provider.value,
+        details={"provider": provider.value, "campaign_cleared": cleared},
+    )
+    await db.commit()
+    log.info("integration removed client=%s provider=%s", ctx.client_id, provider.value)
+    return cleared
 
 
 async def list_campaigns(

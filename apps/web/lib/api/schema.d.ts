@@ -766,6 +766,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/clients/{client_id}/keys/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Client Key
+         * @description Give one client its own key (e.g. its own HeyReach or Instantly workspace). It
+         *     replaces the platform key for that client only. The key is checked first. A new
+         *     workspace clears the channel's campaign: choose one from the new workspace.
+         */
+        put: operations["save_client_key_api_v1_admin_clients__client_id__keys__provider__put"];
+        post?: never;
+        /**
+         * Remove Client Key
+         * @description Drop the client's own key: it runs on the platform key again (its campaign for
+         *     that channel is cleared, as it was in the client's workspace).
+         */
+        delete: operations["remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
         parameters: {
             query?: never;
@@ -1158,6 +1185,33 @@ export interface components {
             /** Owner */
             owner: ("client" | "platform") | null;
             status: components["schemas"]["IntegrationStatus"] | null;
+        };
+        /** ClientKeyRemoved */
+        ClientKeyRemoved: {
+            /** Campaign Cleared */
+            campaign_cleared: boolean;
+        };
+        /**
+         * ClientKeySaved
+         * @description A client's own key, saved by a platform admin.
+         */
+        ClientKeySaved: {
+            provider: components["schemas"]["IntegrationProvider"];
+            /** Owner */
+            owner: ("client" | "platform") | null;
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /**
+             * Webhook Secret
+             * @description Shown once, when first created: this client's webhook secret for its own workspace (HeyReach: ?token= on the URL; Instantly: X-Webhook-Secret header)
+             */
+            webhook_secret: string | null;
+            /** Webhook Url */
+            webhook_url?: string | null;
+            /**
+             * Campaign Cleared
+             * @description The channel's campaign was in the other workspace and was removed; choose one from the new workspace
+             */
+            campaign_cleared: boolean;
         };
         /**
          * ClientMode
@@ -3671,6 +3725,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientSendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_client_key_api_v1_admin_clients__client_id__keys__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKeySaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKeyRemoved"];
                 };
             };
             /** @description Validation Error */

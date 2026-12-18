@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.campaign_mappings import mappings_out
 from app.core.db import system_session, tenant_session
-from app.core.errors import NotFound
+from app.core.errors import NotFound, Unprocessable
 from app.core.tenancy import TenantContext, TenantDB, require_role
 from app.models.client import Client
 from app.models.enums import IntegrationProvider, UserRole
@@ -19,6 +19,8 @@ from app.schemas.admin import (
     ClientCostsOut,
     ClientHealthOut,
     ClientKeyOut,
+    ClientKeyRemoved,
+    ClientKeySaved,
     ClientSendingOut,
     CostsOut,
     PlatformKeyOut,
@@ -136,6 +138,45 @@ async def client_sending(client_id: UUID, admin: PlatformAdmin) -> ClientSending
         },
         mappings=mappings_out(mappings),
     )
+
+
+def _client_key_provider(provider: IntegrationProvider) -> None:
+    if provider not in credentials.PLATFORM_PROVIDERS:
+        raise Unprocessable(f"{provider.value} is set by the client (Settings)")
+
+
+@router.put("/clients/{client_id}/keys/{provider}", response_model=ClientKeySaved)
+async def save_client_key(
+    client_id: UUID, provider: IntegrationProvider, body: IntegrationSave, admin: PlatformAdmin
+) -> ClientKeySaved:
+    """Give one client its own key (e.g. its own HeyReach or Instantly workspace). It
+    replaces the platform key for that client only. The key is checked first. A new
+    workspace clears the channel's campaign: choose one from the new workspace."""
+    _client_key_provider(provider)
+    ctx, _ = await _acting_for(admin, client_id)
+    async with tenant_session(ctx) as db:
+        saved = await integrations_service.save_integration(db, ctx, provider, body.api_key)
+    return ClientKeySaved(
+        provider=provider,
+        owner="client",
+        status=saved.integration.status,
+        webhook_secret=saved.webhook_secret,
+        webhook_url=integrations_service.webhook_url(ctx, provider),
+        campaign_cleared=saved.campaign_cleared,
+    )
+
+
+@router.delete("/clients/{client_id}/keys/{provider}", response_model=ClientKeyRemoved)
+async def remove_client_key(
+    client_id: UUID, provider: IntegrationProvider, admin: PlatformAdmin
+) -> ClientKeyRemoved:
+    """Drop the client's own key: it runs on the platform key again (its campaign for
+    that channel is cleared, as it was in the client's workspace)."""
+    _client_key_provider(provider)
+    ctx, _ = await _acting_for(admin, client_id)
+    async with tenant_session(ctx) as db:
+        cleared = await integrations_service.remove_integration(db, ctx, provider)
+    return ClientKeyRemoved(campaign_cleared=cleared)
 
 
 @router.get("/clients/{client_id}/campaigns/{provider}", response_model=list[CampaignOut])

@@ -2048,6 +2048,128 @@
         }
       }
     },
+    "/api/v1/admin/clients/{client_id}/keys/{provider}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Save Client Key",
+        "description": "Give one client its own key (e.g. its own HeyReach or Instantly workspace). It\nreplaces the platform key for that client only. The key is checked first. A new\nworkspace clears the channel's campaign: choose one from the new workspace.",
+        "operationId": "save_client_key_api_v1_admin_clients__client_id__keys__provider__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientKeySaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove Client Key",
+        "description": "Drop the client's own key: it runs on the platform key again (its campaign for\nthat channel is cleared, as it was in the client's workspace).",
+        "operationId": "remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientKeyRemoved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
       "get": {
         "tags": [
@@ -3082,6 +3204,89 @@
           "status"
         ],
         "title": "ClientKeyOut"
+      },
+      "ClientKeyRemoved": {
+        "properties": {
+          "campaign_cleared": {
+            "type": "boolean",
+            "title": "Campaign Cleared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "campaign_cleared"
+        ],
+        "title": "ClientKeyRemoved"
+      },
+      "ClientKeySaved": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client",
+                  "platform"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret",
+            "description": "Shown once, when first created: this client's webhook secret for its own workspace (HeyReach: ?token= on the URL; Instantly: X-Webhook-Secret header)"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "campaign_cleared": {
+            "type": "boolean",
+            "title": "Campaign Cleared",
+            "description": "The channel's campaign was in the other workspace and was removed; choose one from the new workspace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "owner",
+          "status",
+          "webhook_secret",
+          "campaign_cleared"
+        ],
+        "title": "ClientKeySaved",
+        "description": "A client's own key, saved by a platform admin."
       },
       "ClientMode": {
         "type": "string",

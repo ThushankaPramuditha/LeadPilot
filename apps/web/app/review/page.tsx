@@ -61,7 +61,7 @@ export default function ReviewPage() {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[320px_1fr]">
           <nav
             aria-label="Leads waiting for review"
-            className="overflow-hidden rounded-lg border border-border bg-white lg:sticky lg:top-24 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto"
+            className="overflow-hidden rounded-lg border border-border bg-white lg:sticky lg:top-8 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto"
           >
             <ul className="m-0 list-none p-0">
               {items.map(({ lead, message_set: set }) => {

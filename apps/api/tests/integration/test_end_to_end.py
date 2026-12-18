@@ -3,7 +3,7 @@
 Apollo → validation → research → writing + QA → review approval → push (LinkedIn, then
 email after the stagger) → email reply webhook → LinkedIn stopped → classified
 interested → admins alerted → interested report and CSV → dashboard. The live
-equivalent, against a pilot client's sandbox campaigns, is in the README (pilot run).
+equivalent, against a pilot client's sandbox campaigns, is in docs/DEVELOPMENT.md (pilot run).
 """
 
 from datetime import UTC, datetime, timedelta

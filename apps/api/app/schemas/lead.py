@@ -1,9 +1,10 @@
 """API schemas for leads."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.research.schemas import ResearchBrief
 from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
@@ -69,3 +70,27 @@ class LeadDetail(LeadOut):
     history: list[LeadHistoryOut]
     research: ResearchOut | None = None
     messages: list[MessageSetOut] = []  # newest version first
+
+
+Stage = Literal["checking", "researching", "writing", "review", "approved", "sent", "rejected"]
+
+
+class ProgressIn(BaseModel):
+    lead_ids: list[UUID] = Field(min_length=1, max_length=1000)
+
+
+class LeadProgressOut(BaseModel):
+    id: UUID
+    first_name: str | None
+    last_name: str | None
+    title: str | None
+    company_name: str | None
+    status: LeadStatus
+    stage: Stage
+    reason: str | None  # why it was rejected, when it was
+
+
+class ProgressOut(BaseModel):
+    total: int  # of the ids given, those that are this client's leads
+    stages: dict[Stage, int]
+    leads: list[LeadProgressOut]  # first 100, in the order given

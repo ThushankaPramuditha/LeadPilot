@@ -401,7 +401,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UploadResult"
+                  "$ref": "#/components/schemas/LeadUploadResult"
                 }
               }
             }
@@ -615,6 +615,53 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/leads/progress": {
+      "post": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Lead Progress",
+        "description": "Where each lead of a batch is in the pipeline (checking \u2192 researching \u2192 writing \u2192\nreview \u2192 approved / sent, or rejected). A read, sent as POST for the id list.",
+        "operationId": "lead_progress_api_v1_leads_progress_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/leads/{lead_id}": {
@@ -3328,6 +3375,98 @@
         ],
         "title": "LeadPage"
       },
+      "LeadProgressOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeadStatus"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "checking",
+              "researching",
+              "writing",
+              "review",
+              "approved",
+              "sent",
+              "rejected"
+            ],
+            "title": "Stage"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "first_name",
+          "last_name",
+          "title",
+          "company_name",
+          "status",
+          "stage",
+          "reason"
+        ],
+        "title": "LeadProgressOut"
+      },
       "LeadSourceKind": {
         "type": "string",
         "enum": [
@@ -3352,6 +3491,51 @@
           "rejected"
         ],
         "title": "LeadStatus"
+      },
+      "LeadUploadResult": {
+        "properties": {
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "invalid": {
+            "type": "integer",
+            "title": "Invalid"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/RowErrorOut"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lead Ids"
+          },
+          "checks_queued": {
+            "type": "boolean",
+            "title": "Checks Queued",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "duplicates",
+          "invalid",
+          "errors",
+          "lead_ids"
+        ],
+        "title": "LeadUploadResult"
       },
       "MeOut": {
         "properties": {
@@ -3688,6 +3872,65 @@
           "confidence"
         ],
         "title": "PersonalizationHook"
+      },
+      "ProgressIn": {
+        "properties": {
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Lead Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lead_ids"
+        ],
+        "title": "ProgressIn"
+      },
+      "ProgressOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "stages": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "checking",
+                "researching",
+                "writing",
+                "review",
+                "approved",
+                "sent",
+                "rejected"
+              ]
+            },
+            "type": "object",
+            "title": "Stages"
+          },
+          "leads": {
+            "items": {
+              "$ref": "#/components/schemas/LeadProgressOut"
+            },
+            "type": "array",
+            "title": "Leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "stages",
+          "leads"
+        ],
+        "title": "ProgressOut"
       },
       "QAIssue": {
         "properties": {
@@ -4443,6 +4686,14 @@
           "checks_queued": {
             "type": "boolean",
             "title": "Checks Queued"
+          },
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lead Ids"
           }
         },
         "type": "object",
@@ -4453,7 +4704,8 @@
           "credits_used",
           "skipped",
           "error",
-          "checks_queued"
+          "checks_queued",
+          "lead_ids"
         ],
         "title": "SourcingRunOut"
       },

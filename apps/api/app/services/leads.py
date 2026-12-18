@@ -13,6 +13,7 @@ from app.core.tenancy import TenantContext
 from app.models.enums import Channel, LeadSourceKind, LeadStatus
 from app.models.lead import Lead
 from app.models.lead_status_history import LeadStatusHistory
+from app.models.message_set import MessageSet
 from app.models.research_brief import ResearchBriefRecord
 
 
@@ -84,3 +85,62 @@ async def get_lead(
         )
     )
     return lead, history.all(), brief
+
+
+# ---------------------------------------------------------------- pipeline progress
+
+# Where a lead is in the pipeline, for the progress view (in order; `rejected` aside).
+STAGES = ("checking", "researching", "writing", "review", "approved", "sent", "rejected")
+MAX_PROGRESS_IDS = 1000
+MAX_PROGRESS_ROWS = 100
+
+_STAGE_BY_STATUS: dict[LeadStatus, str] = {
+    LeadStatus.NEW: "checking",
+    LeadStatus.VERIFIED: "checking",
+    LeadStatus.QUALIFIED: "researching",
+    LeadStatus.APPROVED: "approved",
+    LeadStatus.IN_SEQUENCE: "sent",
+    LeadStatus.REPLIED: "sent",
+    LeadStatus.INTERESTED: "sent",
+    LeadStatus.NOT_NOW: "sent",
+    LeadStatus.CLOSED: "sent",
+    LeadStatus.REJECTED: "rejected",
+}
+
+
+def stage_of(status: LeadStatus, has_messages: bool) -> str:
+    """`researched` splits on whether messages are written yet (writing → review)."""
+    if status == LeadStatus.RESEARCHED:
+        return "review" if has_messages else "writing"
+    return _STAGE_BY_STATUS[status]
+
+
+@dataclass
+class LeadProgress:
+    lead: Lead
+    stage: str
+
+
+async def progress(
+    db: AsyncSession, ctx: TenantContext, lead_ids: Sequence[uuid.UUID]
+) -> tuple[dict[str, int], list[LeadProgress]]:
+    """Stage counts for a batch of the client's leads, and the first rows of it (in the
+    order given). Ids of other clients' leads are ignored."""
+    has_messages = (
+        select(MessageSet.id)
+        .where(MessageSet.lead_id == Lead.id, MessageSet.client_id == ctx.client_id)
+        .exists()
+    )
+    rows = await db.execute(
+        select(Lead, has_messages).where(
+            Lead.client_id == ctx.client_id, Lead.id.in_(list(lead_ids))
+        )
+    )
+    found = {
+        lead.id: LeadProgress(lead, stage_of(lead.status, bool(written))) for lead, written in rows
+    }
+    counts = dict.fromkeys(STAGES, 0)
+    for item in found.values():
+        counts[item.stage] += 1
+    ordered = [found[i] for i in dict.fromkeys(lead_ids) if i in found]
+    return counts, ordered[:MAX_PROGRESS_ROWS]

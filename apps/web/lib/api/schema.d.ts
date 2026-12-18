@@ -201,6 +201,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/leads/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lead Progress
+         * @description Where each lead of a batch is in the pipeline (checking → researching → writing →
+         *     review → approved / sent, or rejected). A read, sent as POST for the id list.
+         */
+        post: operations["lead_progress_api_v1_leads_progress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leads/{lead_id}": {
         parameters: {
             query?: never;
@@ -1221,6 +1242,30 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** LeadProgressOut */
+        LeadProgressOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** First Name */
+            first_name: string | null;
+            /** Last Name */
+            last_name: string | null;
+            /** Title */
+            title: string | null;
+            /** Company Name */
+            company_name: string | null;
+            status: components["schemas"]["LeadStatus"];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "checking" | "researching" | "writing" | "review" | "approved" | "sent" | "rejected";
+            /** Reason */
+            reason: string | null;
+        };
         /**
          * LeadSourceKind
          * @enum {string}
@@ -1231,6 +1276,24 @@ export interface components {
          * @enum {string}
          */
         LeadStatus: "new" | "verified" | "qualified" | "researched" | "approved" | "in_sequence" | "replied" | "interested" | "not_now" | "closed" | "rejected";
+        /** LeadUploadResult */
+        LeadUploadResult: {
+            /** Created */
+            created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Invalid */
+            invalid: number;
+            /** Errors */
+            errors: components["schemas"]["RowErrorOut"][];
+            /** Lead Ids */
+            lead_ids: string[];
+            /**
+             * Checks Queued
+             * @default false
+             */
+            checks_queued: boolean;
+        };
         /** MeOut */
         MeOut: {
             /**
@@ -1395,6 +1458,22 @@ export interface components {
              * @enum {string}
              */
             confidence: "high" | "medium" | "low";
+        };
+        /** ProgressIn */
+        ProgressIn: {
+            /** Lead Ids */
+            lead_ids: string[];
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            /** Total */
+            total: number;
+            /** Stages */
+            stages: {
+                [key: string]: number;
+            };
+            /** Leads */
+            leads: components["schemas"]["LeadProgressOut"][];
         };
         /** QAIssue */
         QAIssue: {
@@ -1662,6 +1741,8 @@ export interface components {
             error: string | null;
             /** Checks Queued */
             checks_queued: boolean;
+            /** Lead Ids */
+            lead_ids: string[];
         };
         /** UploadResult */
         UploadResult: {
@@ -2015,7 +2096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UploadResult"];
+                    "application/json": components["schemas"]["LeadUploadResult"];
                 };
             };
             /** @description Validation Error */
@@ -2086,6 +2167,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lead_progress_api_v1_leads_progress_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
                 };
             };
             /** @description Validation Error */

@@ -7,7 +7,15 @@ from fastapi import APIRouter, Query
 
 from app.core.tenancy import Tenant, TenantDB
 from app.models.enums import Channel, LeadSourceKind, LeadStatus
-from app.schemas.lead import LeadDetail, LeadHistoryOut, LeadOut, LeadPage
+from app.schemas.lead import (
+    LeadDetail,
+    LeadHistoryOut,
+    LeadOut,
+    LeadPage,
+    LeadProgressOut,
+    ProgressIn,
+    ProgressOut,
+)
 from app.schemas.review import MessageSetOut
 from app.services import leads as leads_service
 from app.services import review as review_service
@@ -33,6 +41,30 @@ async def list_leads(
     items, total = await leads_service.list_leads(db, ctx, filters, limit=limit, offset=offset)
     return LeadPage(
         items=[LeadOut.model_validate(x) for x in items], total=total, limit=limit, offset=offset
+    )
+
+
+@router.post("/progress", response_model=ProgressOut)
+async def lead_progress(body: ProgressIn, ctx: Tenant, db: TenantDB) -> ProgressOut:
+    """Where each lead of a batch is in the pipeline (checking → researching → writing →
+    review → approved / sent, or rejected). A read, sent as POST for the id list."""
+    counts, rows = await leads_service.progress(db, ctx, body.lead_ids)
+    return ProgressOut(
+        total=sum(counts.values()),
+        stages=counts,
+        leads=[
+            LeadProgressOut(
+                id=r.lead.id,
+                first_name=r.lead.first_name,
+                last_name=r.lead.last_name,
+                title=r.lead.title,
+                company_name=r.lead.company_name,
+                status=r.lead.status,
+                stage=r.stage,
+                reason=r.lead.rejected_reason if r.stage == "rejected" else None,
+            )
+            for r in rows
+        ],
     )
 
 

@@ -1,5 +1,7 @@
 """API schemas for CSV uploads."""
 
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -17,3 +19,8 @@ class UploadResult(BaseModel):
     duplicates: int
     invalid: int
     errors: list[RowErrorOut]  # first 100 only
+
+
+class LeadUploadResult(UploadResult):
+    lead_ids: list[UUID]  # leads created, for the progress view
+    checks_queued: bool = False  # created leads handed to the worker for checks

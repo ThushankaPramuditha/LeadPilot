@@ -39,7 +39,7 @@ function skippedText(reason: string): { text: string; fix?: { href: string; labe
 }
 
 /** Find leads from Apollo now, instead of waiting for the daily run. */
-export function ApolloSearch({ onFound }: { onFound: () => void }) {
+export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void }) {
   const [count, setCount] = useState("10");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SourcingRun | null>(null);
@@ -55,7 +55,7 @@ export function ApolloSearch({ onFound }: { onFound: () => void }) {
     try {
       const run = await api.findLeads(n);
       setResult(run);
-      if (run.created > 0) onFound();
+      if (run.created > 0) onFound(run);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The search failed. Try again.");
     } finally {

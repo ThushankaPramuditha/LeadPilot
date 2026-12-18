@@ -10,6 +10,7 @@ import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { LeadSheet } from "@/components/LeadSheet";
 import { LeadUpload } from "@/components/LeadUpload";
+import { loadBatch, PipelineProgress, saveBatch, type Batch } from "@/components/PipelineProgress";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { ChannelBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,15 @@ function LeadsView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [batch, setBatch] = useState<Batch | null>(null);
+
+  // The last batch survives leaving the page, until it is dismissed.
+  useEffect(() => setBatch(loadBatch()), []);
+
+  function follow(next: Batch | null) {
+    saveBatch(next);
+    setBatch(next);
+  }
 
   useEffect(() => {
     setSearch(urlQ);
@@ -108,9 +118,38 @@ function LeadsView() {
       />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <ApolloSearch onFound={refresh} />
-        <LeadUpload onUploaded={refresh} />
+        <ApolloSearch
+          onFound={(run) => {
+            refresh();
+            follow({
+              label: `${run.created} new lead(s) from Apollo`,
+              ids: run.lead_ids,
+              startedAt: Date.now(),
+            });
+          }}
+        />
+        <LeadUpload
+          onUploaded={(result) => {
+            refresh();
+            if (result.lead_ids.length)
+              follow({
+                label: `${result.created} new lead(s) from your CSV`,
+                ids: result.lead_ids,
+                startedAt: Date.now(),
+              });
+          }}
+        />
       </div>
+
+      {batch && (
+        <PipelineProgress
+          key={batch.startedAt}
+          batch={batch}
+          onDismiss={() => follow(null)}
+          onChange={() => void load()}
+          onOpenLead={setOpenId}
+        />
+      )}
 
       {error && <p className="error">{error}</p>}
 

@@ -100,6 +100,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/client/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan
+         * @description The client's plan (null: none yet) and how much of it is used this month.
+         */
+        get: operations["get_plan_api_v1_client_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations": {
         parameters: {
             query?: never;
@@ -721,6 +741,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plans
+         * @description Every plan, offered or not, with how many clients are on it.
+         */
+        get: operations["plans_api_v1_admin_plans_get"];
+        put?: never;
+        /** Create Plan */
+        post: operations["create_plan_api_v1_admin_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Plan
+         * @description Replaces the plan and re-applies it to every client on it.
+         */
+        put: operations["update_plan_api_v1_admin_plans__plan_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Plan
+         * @description Put a client on a plan (its quota, budget and AI models follow the plan).
+         */
+        put: operations["assign_plan_api_v1_admin_clients__client_id__plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/heyreach/{client_id}": {
         parameters: {
             query?: never;
@@ -807,6 +888,11 @@ export interface components {
             models: components["schemas"]["ModelOptionOut"][];
             /** Web Search Usd */
             web_search_usd: string;
+            /**
+             * Set By Plan
+             * @default false
+             */
+            set_by_plan: boolean;
         };
         /**
          * AIModelsUpdate
@@ -970,6 +1056,10 @@ export interface components {
             created_at: string;
             /** Budget */
             budget: string | null;
+            /** Plan */
+            plan: string | null;
+            /** Plan Id */
+            plan_id?: string | null;
             /** Spend Month */
             spend_month: string;
             /** Leads */
@@ -1014,6 +1104,19 @@ export interface components {
             profile: components["schemas"]["ClientProfileOut"];
             setup: components["schemas"]["SetupStatus"];
         };
+        /**
+         * ClientPlanOut
+         * @description A client's plan and how much of it is used this month.
+         */
+        ClientPlanOut: {
+            plan: components["schemas"]["PlanOut"] | null;
+            /** Leads This Month */
+            leads_this_month: number;
+            /** Spend This Month */
+            spend_this_month: string;
+            /** Users */
+            users: number;
+        };
         /** ClientProfileOut */
         ClientProfileOut: {
             /**
@@ -1037,6 +1140,8 @@ export interface components {
             monthly_budget_usd: string | null;
             /** Daily Lead Quota */
             daily_lead_quota: number;
+            /** Plan Id */
+            plan_id?: string | null;
         };
         /**
          * ClientProfileUpdate
@@ -1668,6 +1773,123 @@ export interface components {
              */
             confidence: "high" | "medium" | "low";
         };
+        /** PlanAssign */
+        PlanAssign: {
+            /**
+             * Plan Id
+             * @description null: no plan; limits are then set by hand
+             */
+            plan_id: string | null;
+        };
+        /**
+         * PlanIn
+         * @description Create or replace a plan (platform admins).
+         */
+        PlanIn: {
+            /**
+             * Key
+             * @description e.g. growth; lowercase, dashes
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Price Usd Month */
+            price_usd_month: number | string;
+            /** Leads Per Month */
+            leads_per_month: number;
+            /** Daily Lead Quota */
+            daily_lead_quota: number;
+            /** Monthly Budget Usd */
+            monthly_budget_usd: number | string;
+            /** Channels */
+            channels: string[];
+            /** Linkedin Accounts */
+            linkedin_accounts: number;
+            /** Inboxes */
+            inboxes: number;
+            /** Seats */
+            seats: number;
+            /**
+             * Ai Models
+             * @description step -> model id
+             */
+            ai_models?: {
+                [key: string]: string;
+            };
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** PlanOut */
+        PlanOut: {
+            /**
+             * Key
+             * @description e.g. growth; lowercase, dashes
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Price Usd Month */
+            price_usd_month: string;
+            /** Leads Per Month */
+            leads_per_month: number;
+            /** Daily Lead Quota */
+            daily_lead_quota: number;
+            /** Monthly Budget Usd */
+            monthly_budget_usd: string;
+            /** Channels */
+            channels: string[];
+            /** Linkedin Accounts */
+            linkedin_accounts: number;
+            /** Inboxes */
+            inboxes: number;
+            /** Seats */
+            seats: number;
+            /**
+             * Ai Models
+             * @description step -> model id
+             */
+            ai_models?: {
+                [key: string]: string;
+            };
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Clients
+             * @default 0
+             */
+            clients: number;
+        };
         /**
          * PlatformKeyOut
          * @description A platform key's state. The key itself is never returned.
@@ -2290,6 +2512,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_v1_client_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
                 };
             };
         };
@@ -3320,6 +3562,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignMappingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plans_api_v1_admin_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
+                };
+            };
+        };
+    };
+    create_plan_api_v1_admin_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plan_api_v1_admin_plans__plan_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_plan_api_v1_admin_clients__client_id__plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanAssign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
                 };
             };
             /** @description Validation Error */

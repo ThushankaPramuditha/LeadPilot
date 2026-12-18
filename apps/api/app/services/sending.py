@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.writing.schemas import CHANNEL_VARIABLES
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
+from app.models.client import Client
 from app.models.enums import (
     Channel,
     EmailStatus,
@@ -32,7 +33,7 @@ from app.models.enums import (
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
 from app.providers.factory import Credential
-from app.services import credentials
+from app.services import credentials, plans
 from app.services.lead_status import transition
 from app.services.suppression import SuppressionMatch, find_suppression
 
@@ -91,6 +92,8 @@ class ChannelSetup:
 
 async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, ChannelSetup]:
     integrations = await credentials.resolve_all(db, client_id, CHANNEL_PROVIDER.values())
+    client = await db.get(Client, client_id)
+    allowed = await plans.allowed_channels(db, client) if client else None
     mappings = {
         m.channel: m
         for m in await db.scalars(
@@ -102,7 +105,9 @@ async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, Chan
         integration, mapping = integrations.get(provider), mappings.get(channel)
         label = PROVIDER_LABEL[provider]
         problem: str | None = None
-        if integration is None:
+        if allowed is not None and channel not in allowed:
+            problem = f"{channel.value.capitalize()} is not part of your plan"
+        elif integration is None:
             problem = f"{label} is not set up"
         elif integration.status == IntegrationStatus.INVALID:
             problem = f"{label} rejected the API key; it needs a new key"

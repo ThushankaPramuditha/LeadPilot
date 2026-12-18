@@ -20,6 +20,7 @@ from app.models.enums import LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
+from app.models.plan import Plan
 from app.models.platform_credential import PlatformCredential
 from app.models.reply import Reply
 from app.models.webhook_event import WebhookEvent
@@ -36,6 +37,8 @@ class ClientHealth:
     mode: str
     created_at: datetime
     budget: Decimal | None
+    plan: str | None = None  # the plan's name; None: no plan
+    plan_id: UUID | None = None
     spend_month: Decimal = Decimal(0)
     leads: dict[str, int] = field(default_factory=dict)  # per status
     integrations: dict[str, str] = field(default_factory=dict)  # provider -> status
@@ -74,6 +77,11 @@ async def client_health(now: datetime | None = None) -> list[ClientHealth]:
             c.id: ClientHealth(c.id, c.name, c.mode.value, c.created_at, c.monthly_budget_usd)
             for c in clients
         }
+
+        plan_names = dict((await db.execute(select(Plan.id, Plan.name))).all())
+        for c in clients:
+            out[c.id].plan = plan_names.get(c.plan_id) if c.plan_id else None
+            out[c.id].plan_id = c.plan_id
 
         def get(client_id: UUID) -> ClientHealth | None:
             return out.get(client_id)

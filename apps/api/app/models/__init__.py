@@ -11,6 +11,7 @@ from app.models.lead import Lead
 from app.models.lead_status_history import LeadStatusHistory
 from app.models.llm_batch_job import LLMBatchJob
 from app.models.message_set import MessageSet
+from app.models.plan import Plan
 from app.models.platform_credential import PlatformCredential
 from app.models.reply import Reply
 from app.models.research_brief import ResearchBriefRecord
@@ -31,6 +32,7 @@ __all__ = [
     "LLMBatchJob",
     "LeadStatusHistory",
     "MessageSet",
+    "Plan",
     "PlatformCredential",
     "Reply",
     "ResearchBriefRecord",

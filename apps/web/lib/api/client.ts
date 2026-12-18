@@ -46,6 +46,9 @@ export type PlatformKey = Schemas["PlatformKeyOut"];
 export type PlatformKeySaved = Schemas["PlatformKeySaved"];
 export type ClientHealth = Schemas["ClientHealthOut"];
 export type ClientSending = Schemas["ClientSendingOut"];
+export type Plan = Schemas["PlanOut"];
+export type PlanIn = Schemas["PlanIn"];
+export type ClientPlan = Schemas["ClientPlanOut"];
 
 export interface CsvExport {
   blob: Blob;
@@ -231,6 +234,7 @@ export const api = {
     ),
   listCampaigns: (provider: IntegrationProvider) =>
     request<Campaign[]>(`/integrations/${provider}/campaigns`),
+  myPlan: () => request<ClientPlan>("/client/plan"),
   getMappings: () => request<CampaignMappings>("/campaign-mappings"),
   saveMappings: (mappings: CampaignMappingIn[]) =>
     request<CampaignMappings>(
@@ -262,6 +266,15 @@ export const api = {
       request<CampaignMappings>(
         `/admin/clients/${encodeURIComponent(clientId)}/campaign-mappings`,
         jsonBody("PUT", { mappings }),
+      ),
+    plans: () => request<Plan[]>("/admin/plans"),
+    createPlan: (body: PlanIn) => request<Plan>("/admin/plans", jsonBody("POST", body)),
+    updatePlan: (planId: string, body: PlanIn) =>
+      request<Plan>(`/admin/plans/${encodeURIComponent(planId)}`, jsonBody("PUT", body)),
+    assignPlan: (clientId: string, plan_id: string | null) =>
+      request<ClientPlan>(
+        `/admin/clients/${encodeURIComponent(clientId)}/plan`,
+        jsonBody("PUT", { plan_id }),
       ),
   },
 };

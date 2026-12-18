@@ -39,7 +39,7 @@ from app.providers.base import ClientProfile, RawLead, SourcingResult
 from app.providers.factory import Credential
 from app.providers.http import ProviderAuthError, ProviderError
 from app.schemas.client import IcpProfile
-from app.services import credentials
+from app.services import credentials, plans
 from app.services.clients import is_profile_complete
 from app.services.costs import month_to_date_spend
 from app.services.lead_intake import LeadInput, insert_new_leads
@@ -178,6 +178,12 @@ async def _plan(
     else:  # explicit run (by hand): the caller's limit
         wanted = limit
     wanted = min(wanted, get_settings().sourcing_max_per_run)
+    month_left = await plans.remaining_leads(db, client, now)
+    if month_left is not None and month_left <= 0:
+        run.skipped = "monthly lead limit reached"
+        return None
+    if month_left is not None:
+        wanted = min(wanted, month_left)
     if wanted <= 0:
         run.skipped = "daily quota reached" if client.daily_lead_quota else "sourcing is off"
         return None

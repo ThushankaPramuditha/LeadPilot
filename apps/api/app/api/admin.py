@@ -5,6 +5,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.campaign_mappings import mappings_out
 from app.core.db import system_session, tenant_session
@@ -25,10 +27,13 @@ from app.schemas.admin import (
 )
 from app.schemas.campaign_mapping import CampaignMappingsOut, CampaignMappingsUpdate
 from app.schemas.integration import CampaignOut, IntegrationSave
+from app.schemas.plan import ClientPlanOut, PlanAssign, PlanIn, PlanOut
 from app.services import admin as admin_service
 from app.services import campaign_mappings as mappings_service
 from app.services import credentials
 from app.services import integrations as integrations_service
+from app.services import plans as plans_service
+from app.services.plans import client_plan
 
 PlatformAdmin = Annotated[TenantContext, Depends(require_role(UserRole.PLATFORM_ADMIN))]
 
@@ -153,3 +158,51 @@ async def client_campaign_mappings(
     async with tenant_session(ctx) as db:
         rows = await mappings_service.replace_mappings(db, ctx, body.mappings)
     return mappings_out(rows)
+
+
+# ---------------------------------------------------------------- plans
+
+
+async def _plans_out(db: AsyncSession) -> list[PlanOut]:
+    counts = dict(
+        (
+            await db.execute(
+                select(Client.plan_id, func.count())
+                .where(Client.plan_id.is_not(None))
+                .group_by(Client.plan_id)
+            )
+        ).all()
+    )
+    return [
+        PlanOut.model_validate(p).model_copy(update={"clients": counts.get(p.id, 0)})
+        for p in await plans_service.list_plans(db)
+    ]
+
+
+@router.get("/plans", response_model=list[PlanOut])
+async def plans(_: PlatformAdmin) -> list[PlanOut]:
+    """Every plan, offered or not, with how many clients are on it."""
+    async with system_session() as db:
+        return await _plans_out(db)
+
+
+@router.post("/plans", response_model=PlanOut, status_code=201)
+async def create_plan(body: PlanIn, ctx: PlatformAdmin, db: TenantDB) -> PlanOut:
+    return PlanOut.model_validate(await plans_service.create_plan(db, ctx, body))
+
+
+@router.put("/plans/{plan_id}", response_model=PlanOut)
+async def update_plan(plan_id: UUID, body: PlanIn, ctx: PlatformAdmin, db: TenantDB) -> PlanOut:
+    """Replaces the plan and re-applies it to every client on it."""
+    plan = await plans_service.update_plan(db, ctx, plan_id, body)
+    async with system_session() as sdb:
+        return next(p for p in await _plans_out(sdb) if p.id == plan.id)
+
+
+@router.put("/clients/{client_id}/plan", response_model=ClientPlanOut)
+async def assign_plan(client_id: UUID, body: PlanAssign, admin: PlatformAdmin) -> ClientPlanOut:
+    """Put a client on a plan (its quota, budget and AI models follow the plan)."""
+    ctx, _ = await _acting_for(admin, client_id)
+    await plans_service.assign_plan(ctx, body.plan_id)
+    async with tenant_session(ctx) as db:
+        return await client_plan(db, ctx)

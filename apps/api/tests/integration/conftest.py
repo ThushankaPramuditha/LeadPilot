@@ -77,7 +77,7 @@ async def database_url() -> AsyncIterator[str]:
 async def clean_db(database_url: str) -> None:
     async with core_db.system_session() as session:
         await session.execute(
-            text("TRUNCATE clients, company_research_cache, platform_credentials CASCADE")
+            text("TRUNCATE clients, company_research_cache, platform_credentials, plans CASCADE")
         )
         await session.commit()
 

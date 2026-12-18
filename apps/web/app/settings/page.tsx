@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AIModelsCard } from "@/components/AIModelsCard";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { PasswordForm } from "@/components/PasswordForm";
+import { PlanCard } from "@/components/PlanCard";
 
 export default function SettingsPage() {
   return (
@@ -10,8 +11,9 @@ export default function SettingsPage() {
       <PageHeader
         section="Settings"
         title="Settings"
-        description="Your account, password and the AI models your pipeline uses."
+        description="Your plan, your password and the AI models your pipeline uses."
       />
+      <PlanCard />
       <PasswordForm />
       <AIModelsCard />
       <p className="muted">

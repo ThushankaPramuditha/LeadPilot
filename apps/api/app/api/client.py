@@ -7,7 +7,9 @@ from app.core.tenancy import AdminTenant, Tenant, TenantDB
 from app.models.client import Client
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate
 from app.schemas.client import ClientOverview, ClientProfileOut, ClientProfileUpdate, ModeUpdate
+from app.schemas.plan import ClientPlanOut
 from app.services import clients as clients_service
+from app.services import plans as plans_service
 
 router = APIRouter(prefix="/client", tags=["client"])
 
@@ -47,3 +49,9 @@ async def get_ai_models(ctx: Tenant, db: TenantDB) -> AIModelsOut:
 async def set_ai_models(body: AIModelsUpdate, ctx: AdminTenant, db: TenantDB) -> AIModelsOut:
     """Choose a model per step (null = the .env default). Applies to new work only."""
     return clients_service.ai_models_overview(await clients_service.set_ai_models(db, ctx, body))
+
+
+@router.get("/plan", response_model=ClientPlanOut)
+async def get_plan(ctx: Tenant, db: TenantDB) -> ClientPlanOut:
+    """The client's plan (null: none yet) and how much of it is used this month."""
+    return await plans_service.client_plan(db, ctx)

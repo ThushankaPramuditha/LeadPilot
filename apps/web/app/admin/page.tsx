@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 
 import { ClientSendingCard } from "@/components/admin/ClientSendingCard";
+import { PlansCard } from "@/components/admin/PlansCard";
 import { PlatformKeysCard } from "@/components/admin/PlatformKeysCard";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { api } from "@/lib/api/client";
 
 export default function AdminPage() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [plansVersion, setPlansVersion] = useState(0);
 
   useEffect(() => {
     api
@@ -21,7 +23,7 @@ export default function AdminPage() {
     <PageHeader
       section="Admin"
       title="Platform admin"
-      description="LeadPilot's own provider keys, and each client's sending setup."
+      description="LeadPilot's provider keys, the plans clients buy, and each client's setup."
     />
   );
   if (allowed === null)
@@ -42,7 +44,8 @@ export default function AdminPage() {
     <Page narrow>
       {header}
       <PlatformKeysCard />
-      <ClientSendingCard />
+      <PlansCard onChanged={() => setPlansVersion((v) => v + 1)} />
+      <ClientSendingCard plansVersion={plansVersion} />
     </Page>
   );
 }

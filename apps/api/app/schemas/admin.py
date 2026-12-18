@@ -19,6 +19,8 @@ class ClientHealthOut(BaseModel):
     mode: str
     created_at: datetime
     budget: Decimal | None
+    plan: str | None
+    plan_id: UUID | None = None
     spend_month: Decimal
     leads: dict[str, int]
     integrations: dict[str, str]

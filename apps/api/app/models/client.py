@@ -1,9 +1,10 @@
 """`clients` table (§6): one row per subscribing business."""
 
+import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Numeric, String, Text
+from sqlalchemy import ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,7 +16,11 @@ class Client(Base):
     __tablename__ = "clients"
 
     name: Mapped[str] = mapped_column(String(200))
-    plan: Mapped[str] = mapped_column(String(50), default="mvp")
+    # The package the client pays for (``services/plans.py``). None: no plan, the limits
+    # below are set by hand. On a plan, the plan sets quota, budget and AI models.
+    plan_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("plans.id", ondelete="RESTRICT"), index=True
+    )
     mode: Mapped[ClientMode] = mapped_column(
         str_enum(ClientMode, "client_mode"), default=ClientMode.COPILOT
     )

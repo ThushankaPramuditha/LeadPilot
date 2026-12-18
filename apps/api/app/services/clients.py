@@ -7,11 +7,11 @@ from app.agents.llm.catalog import MODEL_IDS, MODEL_OPTIONS, STEP_INFO, STEPS
 from app.agents.llm.costs import WEB_SEARCH_USD_PER_CALL, price_for
 from app.config import get_settings
 from app.core import audit
-from app.core.errors import NotFound, Unprocessable
+from app.core.errors import NotFound, PermissionDenied, Unprocessable
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
-from app.models.enums import Channel, ClientMode, IntegrationProvider
+from app.models.enums import Channel, ClientMode, IntegrationProvider, UserRole
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
 from app.services import credentials
@@ -47,8 +47,9 @@ async def update_profile(db: AsyncSession, ctx: TenantContext, body: ClientProfi
     client.brand_voice = body.brand_voice.strip() or None
     client.banned_phrases = _clean_list(body.banned_phrases)
     client.score_threshold = body.score_threshold
-    client.monthly_budget_usd = body.monthly_budget_usd
-    client.daily_lead_quota = body.daily_lead_quota
+    if client.plan_id is None:  # on a plan, the plan sets quota and budget
+        client.monthly_budget_usd = body.monthly_budget_usd
+        client.daily_lead_quota = body.daily_lead_quota
     after = _snapshot(client)
     changed = sorted(k for k in after if after[k] != before[k])
     if changed:
@@ -162,11 +163,18 @@ def ai_models_overview(client: Client) -> AIModelsOut:
                 selectable=selectable,
             )
         )
-    return AIModelsOut(steps=steps, models=models, web_search_usd=WEB_SEARCH_USD_PER_CALL)
+    return AIModelsOut(
+        steps=steps,
+        models=models,
+        web_search_usd=WEB_SEARCH_USD_PER_CALL,
+        set_by_plan=client.plan_id is not None,
+    )
 
 
 async def set_ai_models(db: AsyncSession, ctx: TenantContext, body: AIModelsUpdate) -> Client:
     client = await get_client(db, ctx)
+    if client.plan_id is not None and ctx.role != UserRole.PLATFORM_ADMIN:
+        raise PermissionDenied("The AI models are set by your plan")
     wanted = {s: m.strip() for s, m in body.model_dump().items() if m and m.strip()}
     unknown = sorted({m for m in wanted.values() if m not in MODEL_IDS})
     if unknown:

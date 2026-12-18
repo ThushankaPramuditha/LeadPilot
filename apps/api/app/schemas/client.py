@@ -77,6 +77,7 @@ class ClientProfileOut(BaseModel):
     score_threshold: int
     monthly_budget_usd: Decimal | None
     daily_lead_quota: int
+    plan_id: uuid.UUID | None = None  # on a plan, quota, budget and AI models are the plan's
 
 
 class ClientOverview(BaseModel):

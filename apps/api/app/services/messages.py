@@ -44,6 +44,7 @@ from app.models.lead import Lead
 from app.models.message_set import MessageSet
 from app.models.research_brief import ResearchBriefRecord
 from app.schemas.client import IcpProfile
+from app.services import plans
 from app.services.batch_queue import has_active_job, no_active_job, queue_job
 from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
@@ -87,6 +88,8 @@ async def load_context(db: AsyncSession, client: Client, lead: Lead) -> WritingC
     if record is None:
         return None
     icp = IcpProfile.model_validate(client.icp or {})
+    allowed = await plans.allowed_channels(db, client)  # None: no plan, every channel
+    channels = [c for c in channels_for(lead) if allowed is None or c in allowed]
     return WritingContext(
         lead=WritingLead(
             first_name=lead.first_name,
@@ -103,7 +106,7 @@ async def load_context(db: AsyncSession, client: Client, lead: Lead) -> WritingC
             ideal_customer=icp.description or ", ".join([*icp.titles, *icp.industries]),
         ),
         brief=ResearchBrief.model_validate(record.brief),
-        channels=channels_for(lead),
+        channels=channels,
         models=dict(client.ai_models or {}),
     )
 

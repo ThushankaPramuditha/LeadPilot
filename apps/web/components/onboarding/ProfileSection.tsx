@@ -146,6 +146,7 @@ export function ProfileSection({
 
   const set = (key: keyof Form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
+  const onPlan = Boolean(profile.plan_id); // the plan sets the budget and daily leads
 
   // A small tag on fields the website draft filled, until the profile is saved.
   const tag = (key: keyof Form) =>
@@ -300,18 +301,29 @@ export function ProfileSection({
             />
           </label>
           <label>
-            Monthly budget (USD)
-            <input type="number" min={0} step="0.01" value={form.budget} onChange={set("budget")} />
+            Monthly budget (USD){onPlan && <span className="hint">set by your plan</span>}
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={form.budget}
+              onChange={set("budget")}
+              disabled={onPlan}
+            />
           </label>
         </div>
         <label>
-          New leads per day <span className="hint">from Apollo, about 1 credit each; 0 = off</span>
+          New leads per day{" "}
+          <span className="hint">
+            {onPlan ? "set by your plan" : "from Apollo, about 1 credit each; 0 = off"}
+          </span>
           <input
             type="number"
             min={0}
             max={5000}
             value={form.dailyQuota}
             onChange={set("dailyQuota")}
+            disabled={onPlan}
           />
         </label>
       </div>

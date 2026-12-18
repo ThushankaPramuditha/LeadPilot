@@ -36,6 +36,7 @@ class AIModelsOut(BaseModel):
     steps: list[StepModelOut]
     models: list[ModelOptionOut]
     web_search_usd: Decimal  # per search, on top of tokens, whatever the model
+    set_by_plan: bool = False  # the client's plan chooses the models
 
 
 class AIModelsUpdate(BaseModel):

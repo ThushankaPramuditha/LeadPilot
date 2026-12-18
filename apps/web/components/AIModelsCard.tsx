@@ -79,6 +79,8 @@ export function AIModelsCard() {
   const searchUsd = Number(data?.web_search_usd ?? 0);
 
   if (!data || !choice) return error ? <p className="error">{error}</p> : null;
+  // On a plan the plan picks the models; only LeadPilot changes them.
+  const editable = admin && !data.set_by_plan;
 
   const rows = data.steps.map((step) => {
     const effective = choice[step.step] || step.default;
@@ -175,7 +177,7 @@ export function AIModelsCard() {
                 <select
                   id={id}
                   value={choice[step.step]}
-                  disabled={!admin || busy}
+                  disabled={!editable || busy}
                   onChange={(e) => {
                     setChoice({ ...choice, [step.step]: e.target.value });
                     setMessage(null);
@@ -232,7 +234,7 @@ export function AIModelsCard() {
             </span>
           )}
         </div>
-        {admin && (
+        {editable && (
           <div className="flex gap-2">
             <Button variant="outline" onClick={useRecommended} disabled={busy}>
               Use recommended
@@ -261,7 +263,9 @@ export function AIModelsCard() {
         </span>
         <span>
           Actual spend is shown on each lead&apos;s page and on the dashboard.
-          {!admin && " Only admins can change the models."}
+          {data.set_by_plan
+            ? " These models come with your plan."
+            : !admin && " Only admins can change the models."}
         </span>
       </div>
 

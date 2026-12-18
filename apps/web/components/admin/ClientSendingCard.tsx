@@ -141,7 +141,9 @@ function PlanPicker({
   return (
     <div className="flex flex-wrap items-end gap-3">
       <label className="flex min-w-60 flex-1 flex-col gap-1">
-        <span className="label">Plan</span>
+        <span className="label">
+          Plan <span className="hint">clients choose their own; change it here only to override</span>
+        </span>
         <select value={value} onChange={(e) => setValue(e.target.value)}>
           <option value="">No plan (limits set by hand)</option>
           {choices.map((p) => (

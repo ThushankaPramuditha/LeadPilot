@@ -112,6 +112,31 @@ export interface paths {
          * @description The client's plan (null: none yet) and how much of it is used this month.
          */
         get: operations["get_plan_api_v1_client_plan_get"];
+        /**
+         * Choose Plan
+         * @description Choose a plan (client admins). No payment step yet: it applies at once, and its
+         *     quota, budget and AI models replace the client's.
+         */
+        put: operations["choose_plan_api_v1_client_plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offered Plans
+         * @description The plans a client can choose.
+         */
+        get: operations["offered_plans_api_v1_client_plans_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1782,6 +1807,17 @@ export interface components {
             plan_id: string | null;
         };
         /**
+         * PlanChoice
+         * @description A client choosing its own plan (no payment step yet: it applies at once).
+         */
+        PlanChoice: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+        };
+        /**
          * PlanIn
          * @description Create or replace a plan (platform admins).
          */
@@ -2532,6 +2568,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientPlanOut"];
+                };
+            };
+        };
+    };
+    choose_plan_api_v1_client_plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offered_plans_api_v1_client_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
                 };
             };
         };

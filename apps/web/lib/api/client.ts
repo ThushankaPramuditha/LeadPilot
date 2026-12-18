@@ -235,6 +235,9 @@ export const api = {
   listCampaigns: (provider: IntegrationProvider) =>
     request<Campaign[]>(`/integrations/${provider}/campaigns`),
   myPlan: () => request<ClientPlan>("/client/plan"),
+  offeredPlans: () => request<Plan[]>("/client/plans"),
+  choosePlan: (plan_id: string) =>
+    request<ClientPlan>("/client/plan", jsonBody("PUT", { plan_id })),
   getMappings: () => request<CampaignMappings>("/campaign-mappings"),
   saveMappings: (mappings: CampaignMappingIn[]) =>
     request<CampaignMappings>(

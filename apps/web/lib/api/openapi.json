@@ -267,6 +267,82 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "put": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Choose Plan",
+        "description": "Choose a plan (client admins). No payment step yet: it applies at once, and its\nquota, budget and AI models replace the client's.",
+        "operationId": "choose_plan_api_v1_client_plan_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/client/plans": {
+      "get": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Offered Plans",
+        "description": "The plans a client can choose.",
+        "operationId": "offered_plans_api_v1_client_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanOut"
+                  },
+                  "type": "array",
+                  "title": "Response Offered Plans Api V1 Client Plans Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/integrations": {
@@ -4819,6 +4895,22 @@
           "plan_id"
         ],
         "title": "PlanAssign"
+      },
+      "PlanChoice": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Plan Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id"
+        ],
+        "title": "PlanChoice",
+        "description": "A client choosing its own plan (no payment step yet: it applies at once)."
       },
       "PlanIn": {
         "properties": {

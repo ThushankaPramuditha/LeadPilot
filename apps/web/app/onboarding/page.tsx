@@ -9,23 +9,33 @@ import { MappingSection } from "@/components/onboarding/MappingSection";
 import { ModeSection } from "@/components/onboarding/ModeSection";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
 import { Page, PageHeader } from "@/components/PageHeader";
+import { PlanChooser } from "@/components/PlanChooser";
 import { api, ApiError, type ClientOverview, type IntegrationOut } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 /** Numbered step tiles (DESIGN.md §6.6): black while open, blue with a check when done. */
-function Steps({ setup, mode }: { setup: ClientOverview["setup"]; mode: string }) {
+function Steps({
+  setup,
+  mode,
+  onPlan,
+}: {
+  setup: ClientOverview["setup"];
+  mode: string;
+  onPlan: boolean;
+}) {
   const tools = [setup.integrations.heyreach, setup.integrations.instantly].filter(
     (s) => s === "active",
   ).length;
   const campaigns = [setup.linkedin_mapped, setup.email_mapped].filter(Boolean).length;
   const steps = [
+    { id: "plan", title: "Choose your plan", note: onPlan ? "Chosen" : "What LeadPilot does for you", done: onPlan },
     { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
     { id: "tools", title: "Tools", note: tools === 2 ? "Ready" : "Being set up by LeadPilot", done: tools === 2 },
     { id: "campaigns", title: "Choose campaigns", note: `${campaigns} of 2 campaigns chosen`, done: campaigns === 2 },
     { id: "mode", title: "Approval mode", note: mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
   ];
   return (
-    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-5">
       {steps.map((step, i) => (
         <li key={step.id}>
           <a
@@ -99,9 +109,28 @@ export default function OnboardingPage() {
   return (
     <Page narrow>
       {header}
-      <Steps setup={overview.setup} mode={overview.profile.mode} />
+      <Steps
+        setup={overview.setup}
+        mode={overview.profile.mode}
+        onPlan={Boolean(overview.profile.plan_id)}
+      />
+      <section id="plan" className="card section flex scroll-mt-20 flex-col gap-4" aria-labelledby="plan-title">
+        <div className="flex flex-col gap-1">
+          <h2 id="plan-title">Choose your plan</h2>
+          <p className="small muted m-0">
+            Your plan sets how many new leads LeadPilot finds for you, the channels it uses and
+            your AI and data budget. You can change it later in Settings.
+          </p>
+        </div>
+        <PlanChooser currentPlanId={overview.profile.plan_id} onChosen={refresh} />
+      </section>
       <div id="profile" className="scroll-mt-20">
-        <ProfileSection profile={overview.profile} onSaved={setOverview} />
+        {/* Remounts when the plan changes, to show the plan's budget and daily leads. */}
+        <ProfileSection
+          key={overview.profile.plan_id ?? "no-plan"}
+          profile={overview.profile}
+          onSaved={setOverview}
+        />
       </div>
       <div id="tools" className="scroll-mt-20">
         <IntegrationsSection integrations={integrations} onChanged={refresh} />

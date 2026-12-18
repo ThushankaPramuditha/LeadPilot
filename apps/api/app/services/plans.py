@@ -1,6 +1,8 @@
 """Plans: the packages clients buy, and what a plan allows (placeholders for now).
 
-A platform admin edits plans and assigns one per client. On a plan:
+A platform admin edits plans. A client chooses its own plan (onboarding, settings);
+there is no payment step yet, so the choice applies at once. A platform admin can also
+put a client on any plan (an override). On a plan:
 
 - the daily lead quota, monthly budget and AI models are the plan's: they are copied
   onto the client on assignment and whenever the plan changes, so the pipeline reads
@@ -124,9 +126,13 @@ async def update_plan(db: AsyncSession, ctx: TenantContext, plan_id: UUID, body:
     return plan
 
 
-async def assign_plan(ctx: TenantContext, plan_id: UUID | None) -> Client:
-    """Put ``ctx.client_id`` on a plan (a platform admin acting for that client), or take
-    it off one (``None``: the current limits stay and can be set by hand)."""
+async def assign_plan(
+    ctx: TenantContext, plan_id: UUID | None, *, check_seats: bool = False
+) -> Client:
+    """Put ``ctx.client_id`` on a plan, or take it off one (``None``: the current limits
+    stay and can be set by hand). ``ctx`` is the client's own user choosing a plan, or a
+    platform admin acting for the client. ``check_seats``: refuse a plan with fewer
+    seats than the client has users (a client choosing; an admin may override)."""
     async with tenant_session(ctx) as db:
         client = await db.get(Client, ctx.client_id)
         if client is None:
@@ -141,6 +147,14 @@ async def assign_plan(ctx: TenantContext, plan_id: UUID | None) -> Client:
                 raise NotFound("Plan not found")
             if not plan.active and plan.id != before:
                 raise Unprocessable("This plan is no longer offered")
+            if check_seats:
+                users = await db.scalar(
+                    select(func.count()).select_from(User).where(User.client_id == client.id)
+                )
+                if (users or 0) > plan.seats:
+                    raise Unprocessable(
+                        f"You have {users} users; the {plan.name} plan allows {plan.seats}"
+                    )
             apply_plan(client, plan)
             plan_key = plan.key
         audit.record(

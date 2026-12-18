@@ -1,9 +1,11 @@
 "use client";
 
 import { Package } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { IconTile } from "@/components/IconTile";
+import { PlanChooser } from "@/components/PlanChooser";
+import { Button } from "@/components/ui/button";
 import { api, ApiError, type ClientPlan } from "@/lib/api/client";
 
 const money = (v: string | number, digits = 0) =>
@@ -44,13 +46,21 @@ const CHANNEL_LABEL: Record<string, string> = { linkedin: "LinkedIn", email: "Em
 export function PlanCard() {
   const [data, setData] = useState<ClientPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api
       .myPlan()
       .then(setData)
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load your plan"));
   }, []);
+
+  useEffect(() => load(), [load]);
+
+  const chosen = () => {
+    setChanging(false);
+    load();
+  };
 
   const plan = data?.plan;
   return (
@@ -68,9 +78,10 @@ export function PlanCard() {
       </header>
       {error && <p className="error">{error}</p>}
       {data && !plan && (
-        <p className="small muted m-0">
-          Your workspace is not on a plan yet. LeadPilot will set one up for you.
-        </p>
+        <>
+          <p className="small muted m-0">Your workspace is not on a plan yet. Choose one:</p>
+          <PlanChooser currentPlanId={null} onChosen={chosen} />
+        </>
       )}
       {data && plan && (
         <>
@@ -104,6 +115,18 @@ export function PlanCard() {
               {plan.inboxes} email inbox{plan.inboxes === 1 ? "" : "es"}
             </li>
           </ul>
+          {changing ? (
+            <>
+              <PlanChooser currentPlanId={plan.id} onChosen={chosen} />
+              <Button variant="outline" className="self-start" onClick={() => setChanging(false)}>
+                Keep my plan
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" className="self-start" onClick={() => setChanging(true)}>
+              Change plan
+            </Button>
+          )}
         </>
       )}
     </section>

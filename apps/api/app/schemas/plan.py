@@ -40,6 +40,14 @@ class PlanAssign(BaseModel):
     plan_id: UUID | None = Field(description="null: no plan; limits are then set by hand")
 
 
+class PlanChoice(BaseModel):
+    """A client choosing its own plan (no payment step yet: it applies at once)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: UUID
+
+
 class ClientPlanOut(BaseModel):
     """A client's plan and how much of it is used this month."""
 

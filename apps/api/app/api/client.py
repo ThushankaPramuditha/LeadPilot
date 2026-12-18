@@ -1,5 +1,6 @@
 """GET /client, PUT /client/profile, PUT /client/mode (ONB-01, ONB-03, ONB-07),
-GET / PUT /client/ai-models (AI model per pipeline step, §7)."""
+GET / PUT /client/ai-models (AI model per pipeline step, §7),
+GET /client/plans, GET / PUT /client/plan (the client's plan)."""
 
 from fastapi import APIRouter
 
@@ -7,7 +8,7 @@ from app.core.tenancy import AdminTenant, Tenant, TenantDB
 from app.models.client import Client
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate
 from app.schemas.client import ClientOverview, ClientProfileOut, ClientProfileUpdate, ModeUpdate
-from app.schemas.plan import ClientPlanOut
+from app.schemas.plan import ClientPlanOut, PlanChoice, PlanOut
 from app.services import clients as clients_service
 from app.services import plans as plans_service
 
@@ -54,4 +55,18 @@ async def set_ai_models(body: AIModelsUpdate, ctx: AdminTenant, db: TenantDB) ->
 @router.get("/plan", response_model=ClientPlanOut)
 async def get_plan(ctx: Tenant, db: TenantDB) -> ClientPlanOut:
     """The client's plan (null: none yet) and how much of it is used this month."""
+    return await plans_service.client_plan(db, ctx)
+
+
+@router.get("/plans", response_model=list[PlanOut])
+async def offered_plans(_: Tenant, db: TenantDB) -> list[PlanOut]:
+    """The plans a client can choose."""
+    return [PlanOut.model_validate(p) for p in await plans_service.list_plans(db, active_only=True)]
+
+
+@router.put("/plan", response_model=ClientPlanOut)
+async def choose_plan(body: PlanChoice, ctx: AdminTenant, db: TenantDB) -> ClientPlanOut:
+    """Choose a plan (client admins). No payment step yet: it applies at once, and its
+    quota, budget and AI models replace the client's."""
+    await plans_service.assign_plan(ctx, body.plan_id, check_seats=True)
     return await plans_service.client_plan(db, ctx)

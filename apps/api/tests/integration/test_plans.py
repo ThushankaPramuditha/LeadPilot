@@ -1,6 +1,7 @@
-"""Plans: the packages clients buy. A platform admin edits them and puts each client on
-one; the plan's limits then bind the client (quota, budget, AI models, monthly leads,
-channels, seats) and the client cannot change them."""
+"""Plans: the packages clients buy. A platform admin edits them; a client chooses one
+(it applies at once: no payment step yet), or a platform admin puts it on one. The
+plan's limits then bind the client (quota, budget, AI models, monthly leads, channels,
+seats) and the client cannot change them."""
 
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -152,6 +153,46 @@ async def test_an_inactive_plan_cannot_be_given_to_new_clients(
     )
     assert (await _assign(api, platform, tenant_b, plan["id"])).status_code == 422
     assert (await _assign(api, platform, tenant_a, plan["id"])).status_code == 200  # kept
+
+
+async def test_a_client_admin_chooses_a_plan_from_those_offered(
+    api: AsyncClient, tenant_a: SeededTenant, platform: SeededTenant
+) -> None:
+    starter = await _create(api, platform)
+    old = await _create(api, platform, key="legacy", name="Legacy", active=False)
+    h = tenant_a.admin_headers
+
+    offered = (await api.get("/api/v1/client/plans", headers=tenant_a.member_headers)).json()
+    assert [p["key"] for p in offered] == ["starter"]  # not the one no longer offered
+
+    member = await api.put(
+        "/api/v1/client/plan", json={"plan_id": starter["id"]}, headers=tenant_a.member_headers
+    )
+    assert member.status_code == 403
+    gone = await api.put("/api/v1/client/plan", json={"plan_id": old["id"]}, headers=h)
+    assert gone.status_code == 422
+    # A client cannot take itself off a plan (only LeadPilot can).
+    assert (
+        await api.put("/api/v1/client/plan", json={"plan_id": None}, headers=h)
+    ).status_code == 422
+
+    chosen = await api.put("/api/v1/client/plan", json={"plan_id": starter["id"]}, headers=h)
+    assert chosen.status_code == 200 and chosen.json()["plan"]["key"] == "starter"
+    client = await _client(tenant_a)
+    assert (client.daily_lead_quota, client.monthly_budget_usd) == (3, Decimal("50.00"))
+
+
+async def test_a_client_cannot_choose_a_plan_with_fewer_seats_than_its_users(
+    api: AsyncClient, tenant_a: SeededTenant, platform: SeededTenant
+) -> None:
+    solo = await _create(api, platform, key="solo", name="Solo", seats=1)
+    resp = await api.put(
+        "/api/v1/client/plan", json={"plan_id": solo["id"]}, headers=tenant_a.admin_headers
+    )
+    assert resp.status_code == 422 and "2 users" in resp.json()["detail"]
+    assert (await _client(tenant_a)).plan_id is None
+    # A platform admin can still put the client on it (an override).
+    assert (await _assign(api, platform, tenant_a, solo["id"])).status_code == 200
 
 
 # ---------------------------------------------------------------- what a plan locks

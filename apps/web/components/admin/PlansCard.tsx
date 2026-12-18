@@ -289,8 +289,8 @@ export function PlansCard({ onChanged }: { onChanged?: () => void }) {
         <div className="flex flex-col gap-1">
           <h2 id="plans-title">Plans</h2>
           <p className="small muted m-0">
-            What each package allows. A client on a plan gets its daily quota, budget and AI
-            models, and cannot change them.
+            The packages clients choose from on their onboarding page. A client on a plan gets
+            its daily quota, budget and AI models, and cannot change them.
           </p>
         </div>
       </header>

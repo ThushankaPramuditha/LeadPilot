@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { api, ApiError, type UploadResult } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-export function LeadUpload({ onUploaded }: { onUploaded: () => void }) {
+export function LeadUpload({ onUploaded }: { onUploaded: (result: UploadResult) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<UploadResult | null>(null);
@@ -20,8 +20,9 @@ export function LeadUpload({ onUploaded }: { onUploaded: () => void }) {
     setError(null);
     setResult(null);
     try {
-      setResult(await api.uploadLeads(file));
-      onUploaded();
+      const uploaded = await api.uploadLeads(file);
+      setResult(uploaded);
+      onUploaded(uploaded);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Upload failed");
     } finally {

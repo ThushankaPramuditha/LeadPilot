@@ -7,6 +7,7 @@ and common aliases are accepted (see ``LEAD_COLUMNS``).
 
 import csv
 import io
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -78,6 +79,7 @@ class ImportResult:
     duplicates: int = 0
     invalid: int = 0
     errors: list[RowError] = field(default_factory=list)
+    lead_ids: list[uuid.UUID] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- parsing
@@ -211,6 +213,7 @@ async def import_leads(
         actor=actor,
     )
     result.created = len(intake.created_ids)
+    result.lead_ids = intake.created_ids
     result.duplicates = intake.duplicates
     audit.record(
         db,

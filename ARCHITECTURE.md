@@ -158,6 +158,7 @@ providers → external HTTP only (no DB access)
 ```
 
 - Routers and Celery tasks are thin. Logic lives in `services/`, `agents/` or `orchestrator/`.
+- Every task module is listed in `worker.py` (`conf.include`); a new one must be added there (`tests/unit/test_worker.py` checks that every beat job and task module is registered).
 - Only `providers/` calls external services (except OpenAI, which goes through `agents/llm/`).
 - Prompts live next to their agent in `prompts.py`, never inline in services.
 
@@ -361,7 +362,7 @@ Each arrow is a Celery task that loads the lead by id, checks its current status
 
 #### 10.2.1 Sourcing and validation details
 
-- **Sourcing** (`services/sourcing.py`) runs per client: only with a complete profile, an `active` Apollo integration, budget left and `daily_lead_quota` not used up today (an explicit limit, e.g. from `scripts/pipeline.py`, replaces the quota). It reads the client's `source_cursors` row (reset when the ICP-derived search changes) and the source refs already stored, calls the source outside any DB transaction, then inserts `new` leads, a `data_credit` cost record, the new cursor and an audit row.
+- **Sourcing** (`services/sourcing.py`) runs per client: only with a complete profile, an `active` Apollo integration, budget left and `daily_lead_quota` not used up today (an explicit limit, from `POST /sourcing/run` or `scripts/pipeline.py`, replaces the quota; leads found that way still count toward today's quota, so the daily run finds fewer). One run per client at a time: a Postgres advisory lock keyed on the client id is held for the whole run, and a second run returns `skipped` without calling Apollo. It reads the client's `source_cursors` row (reset when the ICP-derived search changes) and the source refs already stored, calls the source outside any DB transaction, then inserts `new` leads, a `data_credit` cost record, the new cursor and an audit row.
 - **Dedupe** happens when leads are created (`services/lead_intake.py`, shared by CSV upload and sourcing): a lead whose normalised email or LinkedIn URL already exists for the client is never stored.
 - **Validation** (`services/validation.py`) per batch of `new` leads: suppression → recontact cooldown → role mailbox check (`info@`, `sales@` … count as undeliverable) → paid email check only where needed (emails the source marked verified are trusted when `TRUST_SOURCE_VERIFIED_EMAILS`) → `verified` → score → `qualified` | `rejected`. Each lead is finished in its own transaction.
 - A lead whose email cannot be checked yet (no verifier, verifier down, out of credits, budget reached) **stays `new`** and is retried by `validate_new_leads`.
@@ -492,8 +493,9 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Integrations | `PUT /integrations/{provider}` (save + validate key), `GET /integrations`, `GET /integrations/{provider}/campaigns` |
 | Campaign mapping | `GET /campaign-mappings`, `PUT /campaign-mappings` |
 | Account | `GET /me`, `PUT /me/password` |
-| Lists | `POST /uploads/leads` (CSV), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
-| Leads | `GET /leads` (filters: status, score, source, channel, `q` text search over full name, title, company, domain and email; case-insensitive, `%` and `_` literal, max 100 chars), `GET /leads/{id}` (with brief, messages, history) |
+| Lists | `POST /uploads/leads` (CSV; returns the new `lead_ids` and queues `validate_client` for them, `checks_queued`), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
+| Sourcing | `POST /sourcing/run` (client admin; `{limit}` 1–100): search Apollo now with the profile's filters, return created / duplicates / credits used / `skipped` reason / `error`, and queue `validate_client` for the new leads (`lead_ids`, `checks_queued`; the 10-minute job covers a down queue) |
+| Leads | `GET /leads` (filters: status, score, source, channel, `q` text search over full name, title, company, domain and email; case-insensitive, `%` and `_` literal, max 100 chars), `GET /leads/{id}` (with brief, messages, history), `POST /leads/progress` (`{lead_ids}` ≤ 1000; a read sent as POST: stage counts and the first 100 leads with stage and rejection reason; stages `checking` = new/verified, `researching` = qualified, `writing` = researched without messages, `review` = researched with messages, `approved`, `sent` = in sequence or later, `rejected`; other clients' ids ignored) |
 | Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA). 409 when the version is stale or the lead is no longer waiting |
 | Sending | `GET /sending` (per channel: ready, why not, leads waiting), `POST /exports/approved` (`{channel, mark_sent}` → CSV) |
 | Replies | `GET /replies` (filters: needs_review, classification incl. `unclassified`, lead_id; paged), `PUT /replies/{id}/classification` (`{label, follow_up_date, referral, summary}`; 404 for another client's reply) |
@@ -514,6 +516,7 @@ The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/li
 - **Primitives** in `components/ui/` are shadcn/ui components restyled to the tokens (button variants incl. the one-per-page yellow `highlight` pill, 12px cards without shadow, mono-header tables, underline tabs, 40px inputs, right-side sheet).
 - **Shared components** in `components/`: `Page`/`PageHeader` (section label, title, description, actions), `SectionLabel`, `StatCard` (one navy `highlight` per dashboard), `StatusBadge` + `ChannelBadge`, `IconTile`, `EmptyState`, `DataTable`/`NameCell`, `RepliesChart`, `LeadSheet`, `TopBar`, `Nav`. Pages compose these rather than restyling per page.
 - **Shell:** navy sidebar (yellow Review count from `GET /review`), drawer below 1024px; white top bar with lead search (→ `/leads?q=`); content on the muted canvas, max width 1280.
+- **Pipeline progress:** after an Apollo search or CSV upload, the Leads page follows that batch (`components/PipelineProgress.tsx`): polls `POST /leads/progress` every 3 s until every lead is ready or rejected, shows Checking → Researching → Writing & QA → Ready with live counts and per-lead tracks, refreshes the table as counts move, and keeps the batch in `localStorage` until dismissed.
 - **Screens:** split-screen sign-in; onboarding step tiles; dashboard (highlight + stat cards, replies-over-time chart, pipeline bars, latest interested, waiting and spend); leads table with a side sheet (Overview · Research brief · Messages · Activity); two-panel review queue; replies with underline tabs.
 - **Charts** follow DESIGN.md §6.8 colours, one axis, and always have a legend, a hover tooltip and a table view (sky is below 3:1 on white).
 - Older form styles that are not yet on primitives (`.card`, `.form-grid`, `.issue-blocker`, …) are token-based classes in the `components` layer of `globals.css`, so Tailwind utilities override them.
@@ -630,7 +633,7 @@ Build in this order; each milestone ends with passing tests.
 | --- | --- |
 | ONB-01, ONB-03–07 | `api/onboarding.py`, `api/integrations.py`, `services/clients.py`, `apps/web/app/onboarding/` |
 | ONB-02 | `agents/onboarding/` |
-| SRC-01–03, SRC-05 | `providers/sources/`, `services/sourcing.py`, `tasks/sourcing.py` |
+| SRC-01–03, SRC-05 | `providers/sources/`, `services/sourcing.py`, `tasks/sourcing.py`, `api/sourcing.py`, `apps/web/components/ApolloSearch.tsx` |
 | VAL-01–05 | `services/validation.py`, `services/lead_intake.py`, `services/scoring.py`, `providers/verification/` |
 | RES-01–05 | `agents/research/`, `models/company_research_cache.py` |
 | WRT-01–05 | `agents/writing/` |

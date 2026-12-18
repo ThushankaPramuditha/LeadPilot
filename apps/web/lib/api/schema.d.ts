@@ -201,6 +201,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/leads/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lead Progress
+         * @description Where each lead of a batch is in the pipeline (checking → researching → writing →
+         *     review → approved / sent, or rejected). A read, sent as POST for the id list.
+         */
+        post: operations["lead_progress_api_v1_leads_progress_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leads/{lead_id}": {
         parameters: {
             query?: never;
@@ -317,6 +338,29 @@ export interface paths {
         put?: never;
         /** Export Approved */
         post: operations["export_approved_api_v1_exports_approved_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sourcing/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run
+         * @description Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo
+         *     credits (about one per new person) and checks the monthly budget first. Leads found
+         *     count toward today's quota, so the daily job then finds that many fewer. Can take up
+         *     to a minute.
+         */
+        post: operations["run_api_v1_sourcing_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1198,6 +1242,30 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** LeadProgressOut */
+        LeadProgressOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** First Name */
+            first_name: string | null;
+            /** Last Name */
+            last_name: string | null;
+            /** Title */
+            title: string | null;
+            /** Company Name */
+            company_name: string | null;
+            status: components["schemas"]["LeadStatus"];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "checking" | "researching" | "writing" | "review" | "approved" | "sent" | "rejected";
+            /** Reason */
+            reason: string | null;
+        };
         /**
          * LeadSourceKind
          * @enum {string}
@@ -1208,6 +1276,24 @@ export interface components {
          * @enum {string}
          */
         LeadStatus: "new" | "verified" | "qualified" | "researched" | "approved" | "in_sequence" | "replied" | "interested" | "not_now" | "closed" | "rejected";
+        /** LeadUploadResult */
+        LeadUploadResult: {
+            /** Created */
+            created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Invalid */
+            invalid: number;
+            /** Errors */
+            errors: components["schemas"]["RowErrorOut"][];
+            /** Lead Ids */
+            lead_ids: string[];
+            /**
+             * Checks Queued
+             * @default false
+             */
+            checks_queued: boolean;
+        };
         /** MeOut */
         MeOut: {
             /**
@@ -1270,6 +1356,10 @@ export interface components {
         /**
          * OnboardingDraft
          * @description A first draft of a client's profile, for a client admin to edit and confirm.
+         *
+         *     The first six fields are always drafted (cautiously where the site says little). The
+         *     rest are filled only when the research states them; otherwise null or empty, so the
+         *     form keeps what the person already entered.
          */
         OnboardingDraft: {
             /**
@@ -1302,6 +1392,31 @@ export interface components {
              * @description Industries to target, 2-6 items
              */
             suggested_industries: string[];
+            /**
+             * Company Name
+             * @description The company's name as written on its site; null if unclear
+             */
+            company_name?: string | null;
+            /**
+             * Suggested Seniorities
+             * @description Seniority of the likely buyers, only if the research supports it
+             */
+            suggested_seniorities?: ("c_suite" | "vp" | "head" | "director" | "manager" | "senior" | "entry")[];
+            /**
+             * Target Locations
+             * @description Countries or regions the company serves, only if stated; else empty
+             */
+            target_locations?: string[];
+            /**
+             * Customer Size Min
+             * @description Smallest customer size in employees, only if stated
+             */
+            customer_size_min?: number | null;
+            /**
+             * Customer Size Max
+             * @description Largest customer size in employees, only if stated
+             */
+            customer_size_max?: number | null;
         };
         /** PasswordChange */
         PasswordChange: {
@@ -1343,6 +1458,22 @@ export interface components {
              * @enum {string}
              */
             confidence: "high" | "medium" | "low";
+        };
+        /** ProgressIn */
+        ProgressIn: {
+            /** Lead Ids */
+            lead_ids: string[];
+        };
+        /** ProgressOut */
+        ProgressOut: {
+            /** Total */
+            total: number;
+            /** Stages */
+            stages: {
+                [key: string]: number;
+            };
+            /** Leads */
+            leads: components["schemas"]["LeadProgressOut"][];
         };
         /** QAIssue */
         QAIssue: {
@@ -1585,6 +1716,33 @@ export interface components {
             url: string;
             /** Title */
             title: string;
+        };
+        /** SourcingRunIn */
+        SourcingRunIn: {
+            /**
+             * Limit
+             * @description How many new leads to look for
+             */
+            limit: number;
+        };
+        /** SourcingRunOut */
+        SourcingRunOut: {
+            /** Requested */
+            requested: number;
+            /** Created */
+            created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Credits Used */
+            credits_used: number;
+            /** Skipped */
+            skipped: string | null;
+            /** Error */
+            error: string | null;
+            /** Checks Queued */
+            checks_queued: boolean;
+            /** Lead Ids */
+            lead_ids: string[];
         };
         /** UploadResult */
         UploadResult: {
@@ -1938,7 +2096,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UploadResult"];
+                    "application/json": components["schemas"]["LeadUploadResult"];
                 };
             };
             /** @description Validation Error */
@@ -2009,6 +2167,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lead_progress_api_v1_leads_progress_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgressIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressOut"];
                 };
             };
             /** @description Validation Error */
@@ -2226,6 +2417,39 @@ export interface operations {
                 };
                 content: {
                     "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_api_v1_sourcing_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcingRunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcingRunOut"];
                 };
             };
             /** @description Validation Error */

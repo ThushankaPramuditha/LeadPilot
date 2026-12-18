@@ -401,7 +401,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UploadResult"
+                  "$ref": "#/components/schemas/LeadUploadResult"
                 }
               }
             }
@@ -615,6 +615,53 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/leads/progress": {
+      "post": {
+        "tags": [
+          "leads"
+        ],
+        "summary": "Lead Progress",
+        "description": "Where each lead of a batch is in the pipeline (checking \u2192 researching \u2192 writing \u2192\nreview \u2192 approved / sent, or rejected). A read, sent as POST for the id list.",
+        "operationId": "lead_progress_api_v1_leads_progress_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/leads/{lead_id}": {
@@ -943,6 +990,53 @@
             "description": "CSV of approved leads",
             "content": {
               "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sourcing/run": {
+      "post": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Run",
+        "description": "Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo\ncredits (about one per new person) and checks the monthly budget first. Leads found\ncount toward today's quota, so the daily job then finds that many fewer. Can take up\nto a minute.",
+        "operationId": "run_api_v1_sourcing_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcingRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcingRunOut"
+                }
+              }
             }
           },
           "422": {
@@ -3281,6 +3375,98 @@
         ],
         "title": "LeadPage"
       },
+      "LeadProgressOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LeadStatus"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "checking",
+              "researching",
+              "writing",
+              "review",
+              "approved",
+              "sent",
+              "rejected"
+            ],
+            "title": "Stage"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "first_name",
+          "last_name",
+          "title",
+          "company_name",
+          "status",
+          "stage",
+          "reason"
+        ],
+        "title": "LeadProgressOut"
+      },
       "LeadSourceKind": {
         "type": "string",
         "enum": [
@@ -3305,6 +3491,51 @@
           "rejected"
         ],
         "title": "LeadStatus"
+      },
+      "LeadUploadResult": {
+        "properties": {
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "invalid": {
+            "type": "integer",
+            "title": "Invalid"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/RowErrorOut"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lead Ids"
+          },
+          "checks_queued": {
+            "type": "boolean",
+            "title": "Checks Queued",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "duplicates",
+          "invalid",
+          "errors",
+          "lead_ids"
+        ],
+        "title": "LeadUploadResult"
       },
       "MeOut": {
         "properties": {
@@ -3487,6 +3718,67 @@
             "type": "array",
             "title": "Suggested Industries",
             "description": "Industries to target, 2-6 items"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name",
+            "description": "The company's name as written on its site; null if unclear"
+          },
+          "suggested_seniorities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "c_suite",
+                "vp",
+                "head",
+                "director",
+                "manager",
+                "senior",
+                "entry"
+              ]
+            },
+            "type": "array",
+            "title": "Suggested Seniorities",
+            "description": "Seniority of the likely buyers, only if the research supports it"
+          },
+          "target_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Locations",
+            "description": "Countries or regions the company serves, only if stated; else empty"
+          },
+          "customer_size_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Size Min",
+            "description": "Smallest customer size in employees, only if stated"
+          },
+          "customer_size_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Size Max",
+            "description": "Largest customer size in employees, only if stated"
           }
         },
         "type": "object",
@@ -3499,7 +3791,7 @@
           "suggested_industries"
         ],
         "title": "OnboardingDraft",
-        "description": "A first draft of a client's profile, for a client admin to edit and confirm."
+        "description": "A first draft of a client's profile, for a client admin to edit and confirm.\n\nThe first six fields are always drafted (cautiously where the site says little). The\nrest are filled only when the research states them; otherwise null or empty, so the\nform keeps what the person already entered."
       },
       "PasswordChange": {
         "properties": {
@@ -3580,6 +3872,65 @@
           "confidence"
         ],
         "title": "PersonalizationHook"
+      },
+      "ProgressIn": {
+        "properties": {
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Lead Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lead_ids"
+        ],
+        "title": "ProgressIn"
+      },
+      "ProgressOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "stages": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "checking",
+                "researching",
+                "writing",
+                "review",
+                "approved",
+                "sent",
+                "rejected"
+              ]
+            },
+            "type": "object",
+            "title": "Stages"
+          },
+          "leads": {
+            "items": {
+              "$ref": "#/components/schemas/LeadProgressOut"
+            },
+            "type": "array",
+            "title": "Leads"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "stages",
+          "leads"
+        ],
+        "title": "ProgressOut"
       },
       "QAIssue": {
         "properties": {
@@ -4275,6 +4626,88 @@
           "title"
         ],
         "title": "SourceOut"
+      },
+      "SourcingRunIn": {
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "How many new leads to look for"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit"
+        ],
+        "title": "SourcingRunIn"
+      },
+      "SourcingRunOut": {
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "credits_used": {
+            "type": "integer",
+            "title": "Credits Used"
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "checks_queued": {
+            "type": "boolean",
+            "title": "Checks Queued"
+          },
+          "lead_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Lead Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requested",
+          "created",
+          "duplicates",
+          "credits_used",
+          "skipped",
+          "error",
+          "checks_queued",
+          "lead_ids"
+        ],
+        "title": "SourcingRunOut"
       },
       "UploadResult": {
         "properties": {

@@ -10,7 +10,10 @@ export type LeadPage = Schemas["LeadPage"];
 export type LeadStatus = Schemas["LeadStatus"];
 export type LeadSource = Schemas["LeadSourceKind"];
 export type Channel = Schemas["Channel"];
-export type UploadResult = Schemas["UploadResult"];
+export type UploadResult = Schemas["LeadUploadResult"];
+export type SourcingRun = Schemas["SourcingRunOut"];
+export type Progress = Schemas["ProgressOut"];
+export type Stage = Schemas["LeadProgressOut"]["stage"];
 export type ClientOverview = Schemas["ClientOverview"];
 export type ClientProfileUpdate = Schemas["ClientProfileUpdate"];
 export type ClientMode = Schemas["ClientMode"];
@@ -131,7 +134,11 @@ function toSearch(query: LeadQuery | ReplyQuery): string {
 
 export const api = {
   listLeads: (query: LeadQuery = {}) => request<LeadPage>(`/leads${toSearch(query)}`),
+  leadProgress: (lead_ids: string[]) =>
+    request<Progress>("/leads/progress", jsonBody("POST", { lead_ids })),
   getLead: (id: string) => request<LeadDetail>(`/leads/${encodeURIComponent(id)}`),
+  findLeads: (limit: number) =>
+    request<SourcingRun>("/sourcing/run", jsonBody("POST", { limit })),
   uploadLeads: (file: File) => {
     const body = new FormData();
     body.append("file", file);

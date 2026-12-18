@@ -4,9 +4,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile, status
 
+from app.api.queueing import queue_checks
 from app.core.tenancy import Tenant, TenantDB
 from app.models.enums import SuppressionReason
-from app.schemas.upload import UploadResult
+from app.schemas.upload import LeadUploadResult, UploadResult
 from app.services import uploads as uploads_service
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
@@ -26,8 +27,8 @@ def _bad_csv(exc: uploads_service.CsvFormatError) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc))
 
 
-@router.post("/leads", response_model=UploadResult)
-async def upload_leads(file: UploadFile, ctx: Tenant, db: TenantDB) -> UploadResult:
+@router.post("/leads", response_model=LeadUploadResult)
+async def upload_leads(file: UploadFile, ctx: Tenant, db: TenantDB) -> LeadUploadResult:
     try:
         parsed = uploads_service.parse_leads_csv(await _read(file))
     except uploads_service.CsvFormatError as exc:
@@ -35,7 +36,11 @@ async def upload_leads(file: UploadFile, ctx: Tenant, db: TenantDB) -> UploadRes
     result = await uploads_service.import_leads(
         db, ctx, parsed, filename=file.filename or "upload.csv", actor=ctx.actor
     )
-    return UploadResult.model_validate(result)
+    out = LeadUploadResult.model_validate(result)
+    if result.lead_ids:
+        # Start checking now rather than at the next 10-minute run.
+        out.checks_queued = queue_checks(str(ctx.client_id))
+    return out
 
 
 @router.post("/suppressions", response_model=UploadResult)

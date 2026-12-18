@@ -17,7 +17,18 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
 )
-celery_app.autodiscover_tasks(["app.tasks"])
+# Task modules, imported when a worker or beat starts. Listed explicitly:
+# autodiscover_tasks(["app.tasks"]) only looks for an `app.tasks.tasks` module.
+celery_app.conf.include = [
+    "app.tasks.classifier",
+    "app.tasks.push",
+    "app.tasks.research",
+    "app.tasks.scheduled",
+    "app.tasks.sourcing",
+    "app.tasks.validation",
+    "app.tasks.webhooks",
+    "app.tasks.writing",
+]
 
 celery_app.conf.beat_schedule = {
     "run_sourcing": {"task": "app.tasks.scheduled.run_sourcing", "schedule": 24 * 3600},

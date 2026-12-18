@@ -14,18 +14,19 @@ A failure part-way still stores what was already paid for.
 
 import hashlib
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core import audit
-from app.core.db import client_session
+from app.core.db import client_session, get_engine
 from app.core.tenancy import TenantContext
 from app.models.client import Client
 from app.models.cost_record import CostRecord
@@ -287,10 +288,38 @@ async def _record_failure(client_id: UUID, plan: _Plan, exc: ProviderError, now:
         await db.commit()
 
 
+IN_PROGRESS = "another Apollo search is already running for this client"
+
+
+@asynccontextmanager
+async def one_run_per_client(client_id: UUID) -> AsyncIterator[bool]:
+    """A Postgres advisory lock per client, held for the whole run, so a manual run and
+    the daily job (or two clicks) never pay Apollo twice for the same people. Yields
+    False, without waiting, when another run holds it."""
+    key = int.from_bytes(client_id.bytes[:8], "big", signed=True)
+    async with get_engine().connect() as conn:
+        got = bool(await conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": key}))
+        await conn.commit()
+        try:
+            yield got
+        finally:
+            if got:
+                await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
+                await conn.commit()
+
+
 async def run_sourcing(
     client_id: UUID, *, limit: int | None = None, now: datetime | None = None
 ) -> SourcingRun:
     """Source up to ``limit`` new leads; without a limit, what is left of today's quota."""
+    async with one_run_per_client(client_id) as got:
+        if not got:
+            log.info("sourcing skipped client=%s reason=in progress", client_id)
+            return SourcingRun(client_id=client_id, skipped=IN_PROGRESS)
+        return await _run_sourcing(client_id, limit, now)
+
+
+async def _run_sourcing(client_id: UUID, limit: int | None, now: datetime | None) -> SourcingRun:
     now = now or datetime.now(UTC)
     run = SourcingRun(client_id=client_id)
 

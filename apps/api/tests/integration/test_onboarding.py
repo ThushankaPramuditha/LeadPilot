@@ -23,6 +23,11 @@ DRAFT = {
     "brand_voice": "Direct, friendly, no jargon.",
     "suggested_titles": ["Founder", "Head of Sales"],
     "suggested_industries": ["Software"],
+    "company_name": "Acme Growth",
+    "suggested_seniorities": ["c_suite", "head"],
+    "target_locations": ["United Kingdom"],
+    "customer_size_min": 10,
+    "customer_size_max": None,  # not stated on the site
 }
 
 PROFILE = {

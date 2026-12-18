@@ -4,14 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
-import { IntegrationsSection } from "@/components/onboarding/IntegrationsSection";
-import { MappingSection } from "@/components/onboarding/MappingSection";
 import { ModeSection } from "@/components/onboarding/ModeSection";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
 import { StartSection } from "@/components/onboarding/StartSection";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { PlanChooser } from "@/components/PlanChooser";
-import { api, ApiError, type ClientOverview, type IntegrationOut } from "@/lib/api/client";
+import { api, ApiError, type ClientOverview } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 /** Numbered step tiles (DESIGN.md §6.6): black while open, blue with a check when done. */
@@ -58,14 +56,11 @@ function Steps({ overview }: { overview: ClientOverview }) {
 
 export default function OnboardingPage() {
   const [overview, setOverview] = useState<ClientOverview | null>(null);
-  const [integrations, setIntegrations] = useState<IntegrationOut[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [o, i] = await Promise.all([api.getClient(), api.listIntegrations()]);
-      setOverview(o);
-      setIntegrations(i);
+      setOverview(await api.getClient());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load your account");
     }
@@ -124,21 +119,6 @@ export default function OnboardingPage() {
       </div>
       <div id="start" className="scroll-mt-20">
         <StartSection overview={overview} onSaved={setOverview} />
-      </div>
-      {/* Set up by LeadPilot; shown so the client sees where things stand. */}
-      <div id="tools" className="scroll-mt-20">
-        <IntegrationsSection integrations={integrations} onChanged={refresh} />
-      </div>
-      <div id="campaigns" className="scroll-mt-20">
-        <MappingSection
-          keyStatus={Object.fromEntries(integrations.map((i) => [i.provider, i.status]))}
-          readOnly={
-            !integrations.some(
-              (i) => (i.provider === "heyreach" || i.provider === "instantly") && i.owner === "client",
-            )
-          }
-          onChanged={refresh}
-        />
       </div>
     </Page>
   );

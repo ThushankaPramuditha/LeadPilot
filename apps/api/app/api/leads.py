@@ -23,11 +23,12 @@ async def list_leads(
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     source: LeadSourceKind | None = None,
     channel: Channel | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> LeadPage:
     filters = leads_service.LeadFilters(
-        status=status or (), min_score=min_score, source=source, channel=channel
+        status=status or (), min_score=min_score, source=source, channel=channel, q=q
     )
     items, total = await leads_service.list_leads(db, ctx, filters, limit=limit, offset=offset)
     return LeadPage(

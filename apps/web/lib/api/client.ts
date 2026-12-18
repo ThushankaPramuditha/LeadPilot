@@ -36,6 +36,7 @@ export type ClassifyIn = Schemas["ClassifyIn"];
 export type ReplyLabel = ClassifyIn["label"];
 export type InterestedPage = Schemas["InterestedPage"];
 export type DashboardSummary = Schemas["DashboardSummary"];
+export type RepliesByWeek = Schemas["RepliesByWeek"];
 
 export interface CsvExport {
   blob: Blob;
@@ -105,6 +106,7 @@ export interface LeadQuery {
   min_score?: number;
   source?: LeadSource;
   channel?: Channel;
+  q?: string;
   limit?: number;
   offset?: number;
 }
@@ -155,6 +157,7 @@ export const api = {
     request<InterestedPage>(`/reports/interested?offset=${offset}&limit=${limit}`),
   exportInterested: () => download("/reports/interested.csv"),
   dashboard: () => request<DashboardSummary>("/dashboard/summary"),
+  repliesByWeek: (weeks = 12) => request<RepliesByWeek>(`/dashboard/replies?weeks=${weeks}`),
   me: () => request<Me>("/me"),
   changePassword: (new_password: string, current_password?: string) =>
     request<void>("/me/password", jsonBody("PUT", { new_password, current_password })),

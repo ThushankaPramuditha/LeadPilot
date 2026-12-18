@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { QAStatus } from "@/components/MessageSetView";
+import { ChannelBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, type ReviewItem } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
@@ -11,7 +12,12 @@ import { issueStyle, MAX_CHARS, orderedVariables, VARIABLE_LABELS } from "@/lib/
 
 type Props = { item: ReviewItem; onDone: () => void };
 
-/** One lead's latest messages: edit, re-check, approve or reject. */
+const GROUPS = [
+  { name: "LinkedIn", prefix: "li_" },
+  { name: "Email", prefix: "email_" },
+];
+
+/** Review panel for one lead: summary, QA callouts, messages by channel, actions (§8). */
 export function ReviewCard({ item, onDone }: Props) {
   const [set, setSet] = useState(item.message_set);
   const [draft, setDraft] = useState<Record<string, string>>(item.message_set.variables);
@@ -21,7 +27,8 @@ export function ReviewCard({ item, onDone }: Props) {
   const [reason, setReason] = useState("");
 
   const lead = item.lead;
-  const edited = orderedVariables(draft).some((k) => draft[k] !== set.variables[k]);
+  const names = orderedVariables(draft);
+  const edited = names.some((k) => draft[k] !== set.variables[k]);
   const issues = set.qa_result?.issues ?? [];
 
   async function run(action: () => Promise<unknown>, done: boolean) {
@@ -46,14 +53,22 @@ export function ReviewCard({ item, onDone }: Props) {
 
   return (
     <article className="card review-card">
-      <header className="research-header">
-        <div>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
           <h2>
             <Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>
           </h2>
-          <div className="muted">
-            {[lead.title, lead.company_name].filter(Boolean).join(" · ")}
-            {lead.icp_score !== null ? ` · ICP ${lead.icp_score}` : ""}
+          <span className="text-subtle">
+            {[lead.title, lead.company_name].filter(Boolean).join(" · ") || "—"}
+          </span>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {lead.icp_score !== null && (
+              <span className="text-xs text-subtle">
+                ICP <strong className="font-heading tabular-nums">{lead.icp_score}</strong>
+              </span>
+            )}
+            {lead.email && <ChannelBadge channel="email" title={lead.email} />}
+            {lead.linkedin_url && <ChannelBadge channel="linkedin" title={lead.linkedin_url} />}
           </div>
         </div>
         <span className="small muted flex items-center gap-2">
@@ -69,51 +84,56 @@ export function ReviewCard({ item, onDone }: Props) {
           </p>
         ))}
 
-      {orderedVariables(draft).map((name) => {
-        const limit = MAX_CHARS[name];
-        const length = draft[name].length;
+      {GROUPS.map((group) => {
+        const fields = names.filter((n) => n.startsWith(group.prefix));
+        if (fields.length === 0) return null;
         return (
-          <label key={name} className="message">
-            <span className="message-label">
-              {VARIABLE_LABELS[name]}
-              <span className={length > limit ? "text-danger" : "text-subtle"}>
-                {" "}
-                {length}/{limit}
-              </span>
-            </span>
-            {name === "email_1_subject" ? (
-              <input
-                value={draft[name]}
-                onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
-              />
-            ) : (
-              <textarea
-                rows={name === "li_invite" ? 3 : 5}
-                value={draft[name]}
-                onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
-              />
-            )}
-            {issues
-              .filter((i) => i.variable === name)
-              .map((i, n) => (
-                <span key={n} className={issueStyle(i).className}>
-                  {issueStyle(i).label}: {i.detail}
-                </span>
-              ))}
-          </label>
+          <section key={group.name} className="flex flex-col gap-4 border-t border-border pt-4">
+            <h3>{group.name}</h3>
+            {fields.map((name) => {
+              const limit = MAX_CHARS[name];
+              const length = draft[name].length;
+              return (
+                <label key={name} className="message">
+                  <span className="message-label flex justify-between gap-2">
+                    {VARIABLE_LABELS[name].replace(/^(LinkedIn|Email) · /, "")}
+                    <span className={length > limit ? "text-danger" : "text-subtle"}>
+                      {length}/{limit}
+                    </span>
+                  </span>
+                  {name === "email_1_subject" ? (
+                    <input
+                      value={draft[name]}
+                      onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                    />
+                  ) : (
+                    <textarea
+                      rows={name === "li_invite" ? 3 : 5}
+                      value={draft[name]}
+                      onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                    />
+                  )}
+                  {issues
+                    .filter((i) => i.variable === name)
+                    .map((i, n) => (
+                      <span key={n} className={issueStyle(i).className}>
+                        {issueStyle(i).label}: {i.detail}
+                      </span>
+                    ))}
+                </label>
+              );
+            })}
+          </section>
         );
       })}
 
-      <div className="actions">
+      <div className="actions sticky bottom-0 -mx-6 -mb-6 rounded-b-lg border-t border-border bg-white px-6 py-4">
         {edited ? (
           <Button onClick={save} disabled={busy}>
             {busy ? "Checking…" : "Save & re-check"}
           </Button>
         ) : (
-          <Button
-            onClick={() => run(() => api.approveMessages(set.id), true)}
-            disabled={busy}
-          >
+          <Button onClick={() => run(() => api.approveMessages(set.id), true)} disabled={busy}>
             {set.qa_passed ? "Approve" : "Approve anyway"}
           </Button>
         )}

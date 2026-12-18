@@ -6,7 +6,7 @@ Every query filters on the tenant's ``client_id`` as well as relying on RLS.
 import csv
 import io
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -110,6 +110,45 @@ async def export_interested(db: AsyncSession, ctx: TenantContext) -> tuple[str, 
 
 
 # ---------------------------------------------------------------- dashboard
+
+MAX_WEEKS = 52
+
+
+@dataclass
+class WeekReplies:
+    week_start: date  # Monday, UTC
+    replies: int
+    interested: int  # replies classified interested
+
+
+async def replies_by_week(
+    db: AsyncSession, ctx: TenantContext, *, weeks: int, now: datetime | None = None
+) -> list[WeekReplies]:
+    """Replies received per ISO week (UTC) for the last `weeks` weeks, oldest first,
+    weeks without replies included as zero."""
+    now = now or datetime.now(UTC)
+    this_week = now.astimezone(UTC).date() - timedelta(days=now.astimezone(UTC).weekday())
+    first = this_week - timedelta(weeks=weeks - 1)
+    week = func.date_trunc("week", func.timezone("UTC", Reply.received_at)).label("week")
+    rows = await db.execute(
+        select(
+            week,
+            func.count(),
+            func.count().filter(Reply.classification == "interested"),
+        )
+        .where(
+            Reply.client_id == ctx.client_id,
+            Reply.received_at >= datetime.combine(first, datetime.min.time(), UTC),
+        )
+        .group_by(week)
+    )
+    counts = {start.date(): (n, hot) for start, n, hot in rows}
+    series = []
+    for i in range(weeks):
+        start = first + timedelta(weeks=i)
+        n, hot = counts.get(start, (0, 0))
+        series.append(WeekReplies(start, int(n), int(hot)))
+    return series
 
 
 @dataclass

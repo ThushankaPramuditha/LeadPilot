@@ -1,16 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 
-import { Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
 
 import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
+import { LeadSheet } from "@/components/LeadSheet";
 import { LeadUpload } from "@/components/LeadUpload";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { ChannelBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   api,
@@ -26,6 +28,19 @@ import { ALL_STATUSES, formatDate, fullName, STATUS_LABELS } from "@/lib/format"
 const PAGE_SIZE = 50;
 
 export default function LeadsPage() {
+  // useSearchParams needs a Suspense boundary for the static build.
+  return (
+    <Suspense>
+      <LeadsView />
+    </Suspense>
+  );
+}
+
+function LeadsView() {
+  // ?q= comes from the top bar search; the toolbar box edits it in place.
+  const urlQ = useSearchParams().get("q") ?? "";
+  const [search, setSearch] = useState(urlQ);
+  const [q, setQ] = useState(urlQ);
   const [status, setStatus] = useState<LeadStatus | "">("");
   const [minScore, setMinScore] = useState("");
   const [source, setSource] = useState<LeadSource | "">("");
@@ -34,6 +49,19 @@ export default function LeadsPage() {
   const [page, setPage] = useState<LeadPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSearch(urlQ);
+    setQ(urlQ);
+  }, [urlQ]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => setOffset(0), [q]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -43,6 +71,7 @@ export default function LeadsPage() {
     if (minScore) query.min_score = Number(minScore);
     if (source) query.source = source;
     if (channel) query.channel = channel;
+    if (q) query.q = q;
     try {
       setPage(await api.listLeads(query));
     } catch (e) {
@@ -50,7 +79,7 @@ export default function LeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, minScore, source, channel, offset]);
+  }, [status, minScore, source, channel, q, offset]);
 
   useEffect(() => {
     void load();
@@ -82,6 +111,20 @@ export default function LeadsPage() {
       <DataTable
         toolbar={
           <>
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 stroke-[1.5] text-subtle"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                aria-label="Search leads"
+                placeholder="Search name, company, email"
+                className="pl-9"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
             <select
               aria-label="Status"
               value={status}
@@ -164,10 +207,27 @@ export default function LeadsPage() {
         </TableHeader>
         <TableBody>
           {page?.items.map((lead) => (
-            <TableRow key={lead.id}>
+            <TableRow
+              key={lead.id}
+              className="cursor-pointer"
+              data-state={openId === lead.id ? "selected" : undefined}
+              onClick={() => setOpenId(lead.id)}
+            >
               <TableCell>
                 <NameCell
-                  name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
+                  name={
+                    <button
+                      type="button"
+                      data-slot="button"
+                      className="text-left font-medium text-rocket-blue hover:underline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenId(lead.id);
+                      }}
+                    >
+                      {fullName(lead)}
+                    </button>
+                  }
                   sub={[lead.title, lead.company_name ?? lead.company_domain].filter(Boolean).join(" · ")}
                 />
               </TableCell>
@@ -200,6 +260,8 @@ export default function LeadsPage() {
           )}
         </TableBody>
       </DataTable>
+
+      <LeadSheet leadId={openId} onClose={() => setOpenId(null)} />
     </Page>
   );
 }

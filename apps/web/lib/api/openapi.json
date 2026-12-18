@@ -553,6 +553,23 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1234,6 +1251,56 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/dashboard/replies": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Dashboard Replies",
+        "operationId": "dashboard_replies_api_v1_dashboard_replies_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 1,
+              "default": 12,
+              "title": "Weeks"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepliesByWeek"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/users": {
@@ -3667,6 +3734,22 @@
         "type": "object",
         "title": "RejectIn"
       },
+      "RepliesByWeek": {
+        "properties": {
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekReplies"
+            },
+            "type": "array",
+            "title": "Weeks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weeks"
+        ],
+        "title": "RepliesByWeek"
+      },
       "ReplyItem": {
         "properties": {
           "reply": {
@@ -4326,6 +4409,30 @@
           "status"
         ],
         "title": "WebhookAck"
+      },
+      "WeekReplies": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "replies": {
+            "type": "integer",
+            "title": "Replies"
+          },
+          "interested": {
+            "type": "integer",
+            "title": "Interested"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "replies",
+          "interested"
+        ],
+        "title": "WeekReplies"
       }
     },
     "securitySchemes": {

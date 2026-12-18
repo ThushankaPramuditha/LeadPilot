@@ -1,6 +1,6 @@
 """API schemas for the interested report and the dashboard summary (RPT-01–03)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel
@@ -19,6 +19,16 @@ class InterestedPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class WeekReplies(BaseModel):
+    week_start: date  # Monday, UTC
+    replies: int
+    interested: int
+
+
+class RepliesByWeek(BaseModel):
+    weeks: list[WeekReplies]
 
 
 class DashboardSummary(BaseModel):

@@ -411,6 +411,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dashboard Replies */
+        get: operations["dashboard_replies_api_v1_dashboard_replies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -1398,6 +1415,11 @@ export interface components {
              */
             reason: string;
         };
+        /** RepliesByWeek */
+        RepliesByWeek: {
+            /** Weeks */
+            weeks: components["schemas"]["WeekReplies"][];
+        };
         /** ReplyItem */
         ReplyItem: {
             reply: components["schemas"]["ReplyOut"];
@@ -1617,6 +1639,18 @@ export interface components {
         WebhookAck: {
             /** Status */
             status: string;
+        };
+        /** WeekReplies */
+        WeekReplies: {
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Replies */
+            replies: number;
+            /** Interested */
+            interested: number;
         };
     };
     responses: never;
@@ -1958,6 +1992,7 @@ export interface operations {
                 min_score?: number | null;
                 source?: components["schemas"]["LeadSourceKind"] | null;
                 channel?: components["schemas"]["Channel"] | null;
+                q?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -2342,6 +2377,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    dashboard_replies_api_v1_dashboard_replies_get: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepliesByWeek"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

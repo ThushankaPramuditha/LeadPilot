@@ -152,7 +152,7 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
         <NavItem href="/settings" label="Settings" icon={Settings} active={isActive("/settings")} />
 
         <div className="mt-auto flex flex-col gap-2 border-t border-white/10 px-3 pt-4">
-          <span className="truncate text-xs text-on-dark-muted" title={email}>
+          <span className="truncate text-xs text-on-dark-muted lg:hidden" title={email}>
             {email}
           </span>
           <form action={logout}>

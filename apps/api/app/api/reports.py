@@ -6,7 +6,13 @@ from fastapi import APIRouter, Query, Response
 
 from app.core.tenancy import Tenant, TenantDB
 from app.schemas.reply import ReplyOut
-from app.schemas.report import DashboardSummary, InterestedItem, InterestedPage
+from app.schemas.report import (
+    DashboardSummary,
+    InterestedItem,
+    InterestedPage,
+    RepliesByWeek,
+    WeekReplies,
+)
 from app.schemas.review import ReviewLead
 from app.services import reports
 
@@ -56,3 +62,15 @@ async def interested_csv(ctx: Tenant, db: TenantDB) -> Response:
 async def dashboard_summary(ctx: Tenant, db: TenantDB) -> DashboardSummary:
     s = await reports.summary(db, ctx)
     return DashboardSummary.model_validate(s, from_attributes=True)
+
+
+@router.get("/dashboard/replies", response_model=RepliesByWeek)
+async def dashboard_replies(
+    ctx: Tenant,
+    db: TenantDB,
+    weeks: Annotated[int, Query(ge=1, le=reports.MAX_WEEKS)] = 12,
+) -> RepliesByWeek:
+    series = await reports.replies_by_week(db, ctx, weeks=weeks)
+    return RepliesByWeek(
+        weeks=[WeekReplies.model_validate(w, from_attributes=True) for w in series]
+    )

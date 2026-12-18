@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { Page, PageHeader } from "@/components/PageHeader";
+import { RepliesChart } from "@/components/RepliesChart";
 import { StatCard } from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import {
   type DashboardSummary,
   type InterestedPage,
   type LeadStatus,
+  type RepliesByWeek,
 } from "@/lib/api/client";
 import { ALL_STATUSES, formatDate, fullName, STATUS_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -131,12 +133,14 @@ function WaitingRow({ href, label, count, title }: { href: string; label: string
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [latest, setLatest] = useState<InterestedPage | null>(null);
+  const [weekly, setWeekly] = useState<RepliesByWeek | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
     api.dashboard().then(setData).catch(fail);
     api.interested(0, 5).then(setLatest).catch(fail);
+    api.repliesByWeek(12).then(setWeekly).catch(fail);
   }, []);
 
   const month = data
@@ -176,11 +180,60 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
+                <CardTitle>Replies over time</CardTitle>
+                <span className="text-xs text-subtle">per week, last 12 weeks</span>
+              </CardHeader>
+              {weekly ? <RepliesChart weeks={weekly.weeks} /> : <p className="muted">Loading…</p>}
+            </Card>
+            <Card>
+              <CardHeader>
                 <CardTitle>Leads by status</CardTitle>
               </CardHeader>
               <Pipeline funnel={data.funnel} />
             </Card>
 
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <Card className="gap-0 p-0 lg:col-span-2">
+              <CardHeader className="p-6">
+                <CardTitle>Latest interested leads</CardTitle>
+                <CardAction>
+                  <Button asChild variant="secondary" size="sm">
+                    <Link href="/replies?tab=interested">View all</Link>
+                  </Button>
+                </CardAction>
+              </CardHeader>
+              {latest && latest.items.length === 0 ? (
+                <EmptyState icon={Star} title="No interested leads yet" hint="They appear here as soon as a reply is classified as interested." />
+              ) : (
+                <DataTable className="rounded-t-none border-x-0 border-b-0">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Lead</TableHead>
+                      <TableHead scope="col">Contact</TableHead>
+                      <TableHead scope="col">Replied</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {latest?.items.map(({ lead, reply }) => (
+                      <TableRow key={lead.id}>
+                        <TableCell>
+                          <NameCell
+                            name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
+                            sub={[lead.title, lead.company_name].filter(Boolean).join(" · ")}
+                          />
+                        </TableCell>
+                        <TableCell>{lead.email ?? (lead.linkedin_url ? "LinkedIn" : "—")}</TableCell>
+                        <TableCell className="text-subtle">
+                          {reply ? `${reply.channel === "email" ? "Email" : "LinkedIn"}, ${formatDate(reply.received_at)}` : "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </DataTable>
+              )}
+            </Card>
             <div className="flex flex-col gap-6">
               <Card>
                 <CardHeader>
@@ -215,46 +268,6 @@ export default function DashboardPage() {
               </Card>
             </div>
           </div>
-
-          <Card className="gap-0 p-0">
-            <CardHeader className="p-6">
-              <CardTitle>Latest interested leads</CardTitle>
-              <CardAction>
-                <Button asChild variant="secondary" size="sm">
-                  <Link href="/replies?tab=interested">View all</Link>
-                </Button>
-              </CardAction>
-            </CardHeader>
-            {latest && latest.items.length === 0 ? (
-              <EmptyState icon={Star} title="No interested leads yet" hint="They appear here as soon as a reply is classified as interested." />
-            ) : (
-              <DataTable className="rounded-t-none border-x-0 border-b-0">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">Lead</TableHead>
-                    <TableHead scope="col">Contact</TableHead>
-                    <TableHead scope="col">Replied</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {latest?.items.map(({ lead, reply }) => (
-                    <TableRow key={lead.id}>
-                      <TableCell>
-                        <NameCell
-                          name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
-                          sub={[lead.title, lead.company_name].filter(Boolean).join(" · ")}
-                        />
-                      </TableCell>
-                      <TableCell>{lead.email ?? (lead.linkedin_url ? "LinkedIn" : "—")}</TableCell>
-                      <TableCell className="text-subtle">
-                        {reply ? `${reply.channel === "email" ? "Email" : "LinkedIn"}, ${formatDate(reply.received_at)}` : "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </DataTable>
-            )}
-          </Card>
         </>
       )}
     </Page>

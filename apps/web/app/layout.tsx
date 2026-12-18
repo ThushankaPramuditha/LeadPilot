@@ -3,6 +3,7 @@ import { Inter, Poppins, Roboto_Mono } from "next/font/google";
 
 import { auth, signOut } from "@/auth";
 import { Nav } from "@/components/Nav";
+import { TopBar } from "@/components/TopBar";
 
 import "./globals.css";
 
@@ -43,7 +44,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {session?.user?.id ? (
           <div className="flex min-h-screen flex-col lg:flex-row">
             <Nav email={session.user.email ?? ""} logout={logout} />
-            <div className="min-w-0 flex-1">{children}</div>
+            <div className="min-w-0 flex-1">
+              <TopBar email={session.user.email ?? ""} />
+              {children}
+            </div>
           </div>
         ) : (
           children

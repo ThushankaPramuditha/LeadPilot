@@ -3,8 +3,9 @@
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFound
@@ -21,6 +22,7 @@ class LeadFilters:
     min_score: int | None = None
     source: LeadSourceKind | None = None
     channel: Channel | None = None  # leads reachable on this channel
+    q: str | None = None  # text search: name, title, company, domain, email
 
 
 def _apply_filters(query: Select[Lead], f: LeadFilters) -> Select[Lead]:
@@ -34,7 +36,24 @@ def _apply_filters(query: Select[Lead], f: LeadFilters) -> Select[Lead]:
         query = query.where(Lead.email.is_not(None))
     elif f.channel == Channel.LINKEDIN:
         query = query.where(Lead.linkedin_url.is_not(None))
+    if f.q and f.q.strip():
+        query = query.where(_matches(f.q.strip()))
     return query
+
+
+def _matches(text: str) -> Any:
+    """Case-insensitive substring match; % and _ in the text are literal."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    full_name = func.concat_ws(" ", Lead.first_name, Lead.last_name)
+    columns = (
+        full_name,
+        Lead.title,
+        Lead.company_name,
+        Lead.company_domain,
+        Lead.email,
+    )
+    return or_(*(col.ilike(pattern, escape="\\") for col in columns))
 
 
 async def list_leads(

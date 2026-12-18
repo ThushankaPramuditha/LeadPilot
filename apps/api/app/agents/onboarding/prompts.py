@@ -17,6 +17,8 @@ Write concise notes covering:
 3. The problems or pain points their offer addresses.
 4. How they write: tone and style of their website copy (e.g. formal, playful, technical).
 5. Any named customer segments, case studies or use cases.
+6. The company's name as written on the site.
+7. Countries or regions they serve, and the size of their customers (employees), if stated.
 """
 
 STRUCTURE_INSTRUCTIONS = """\
@@ -24,6 +26,8 @@ You turn research notes into a draft client profile for an outbound sales platfo
 Use only what the notes support. Where the notes are thin, make a cautious, generic
 suggestion rather than inventing specifics (no invented customer names or numbers).
 Write in plain English. Keep each list item short (a few words).
+Company name, seniorities, locations and customer size: fill them only when the notes
+state them; otherwise leave them null or empty. Never guess these.
 """
 
 STRUCTURE_PROMPT = """\

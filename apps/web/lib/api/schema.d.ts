@@ -1270,6 +1270,10 @@ export interface components {
         /**
          * OnboardingDraft
          * @description A first draft of a client's profile, for a client admin to edit and confirm.
+         *
+         *     The first six fields are always drafted (cautiously where the site says little). The
+         *     rest are filled only when the research states them; otherwise null or empty, so the
+         *     form keeps what the person already entered.
          */
         OnboardingDraft: {
             /**
@@ -1302,6 +1306,31 @@ export interface components {
              * @description Industries to target, 2-6 items
              */
             suggested_industries: string[];
+            /**
+             * Company Name
+             * @description The company's name as written on its site; null if unclear
+             */
+            company_name?: string | null;
+            /**
+             * Suggested Seniorities
+             * @description Seniority of the likely buyers, only if the research supports it
+             */
+            suggested_seniorities?: ("c_suite" | "vp" | "head" | "director" | "manager" | "senior" | "entry")[];
+            /**
+             * Target Locations
+             * @description Countries or regions the company serves, only if stated; else empty
+             */
+            target_locations?: string[];
+            /**
+             * Customer Size Min
+             * @description Smallest customer size in employees, only if stated
+             */
+            customer_size_min?: number | null;
+            /**
+             * Customer Size Max
+             * @description Largest customer size in employees, only if stated
+             */
+            customer_size_max?: number | null;
         };
         /** PasswordChange */
         PasswordChange: {

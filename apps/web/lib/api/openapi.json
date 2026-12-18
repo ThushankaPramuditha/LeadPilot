@@ -3487,6 +3487,67 @@
             "type": "array",
             "title": "Suggested Industries",
             "description": "Industries to target, 2-6 items"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Name",
+            "description": "The company's name as written on its site; null if unclear"
+          },
+          "suggested_seniorities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "c_suite",
+                "vp",
+                "head",
+                "director",
+                "manager",
+                "senior",
+                "entry"
+              ]
+            },
+            "type": "array",
+            "title": "Suggested Seniorities",
+            "description": "Seniority of the likely buyers, only if the research supports it"
+          },
+          "target_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Locations",
+            "description": "Countries or regions the company serves, only if stated; else empty"
+          },
+          "customer_size_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Size Min",
+            "description": "Smallest customer size in employees, only if stated"
+          },
+          "customer_size_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Size Max",
+            "description": "Largest customer size in employees, only if stated"
           }
         },
         "type": "object",
@@ -3499,7 +3560,7 @@
           "suggested_industries"
         ],
         "title": "OnboardingDraft",
-        "description": "A first draft of a client's profile, for a client admin to edit and confirm."
+        "description": "A first draft of a client's profile, for a client admin to edit and confirm.\n\nThe first six fields are always drafted (cautiously where the site says little). The\nrest are filled only when the research states them; otherwise null or empty, so the\nform keeps what the person already entered."
       },
       "PasswordChange": {
         "properties": {

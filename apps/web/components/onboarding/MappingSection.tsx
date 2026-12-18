@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   api,
   ApiError,
@@ -131,9 +132,9 @@ export function MappingSection({
               {!connected ? (
                 <p className="muted small">Connect {provider} above first.</p>
               ) : !list ? (
-                <button onClick={() => load(channel, provider)} disabled={loading === channel}>
+                <Button variant="secondary" className="self-start" onClick={() => load(channel, provider)} disabled={loading === channel}>
                   {loading === channel ? "Loading…" : mapped ? "Change campaign" : "Load campaigns"}
-                </button>
+                </Button>
               ) : (
                 <>
                   <select
@@ -168,9 +169,9 @@ export function MappingSection({
         })}
       </div>
       <div className="actions">
-        <button className="button" onClick={save} disabled={saving || !data}>
+        <Button onClick={save} disabled={saving || !data}>
           {saving ? "Checking campaigns…" : "Save campaigns"}
-        </button>
+        </Button>
         {message && <span className="ok">{message}</span>}
         {error && <span className="error">{error}</span>}
       </div>

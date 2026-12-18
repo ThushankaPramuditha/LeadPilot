@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { Users } from "lucide-react";
+
+import { DataTable, NameCell } from "@/components/DataTable";
+import { EmptyState } from "@/components/EmptyState";
 import { LeadUpload } from "@/components/LeadUpload";
-import { StatusBadge } from "@/components/StatusBadge";
+import { Page, PageHeader } from "@/components/PageHeader";
+import { ChannelBadge, StatusBadge } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   api,
   ApiError,
@@ -61,111 +68,138 @@ export default function LeadsPage() {
   const to = Math.min(offset + PAGE_SIZE, total);
 
   return (
-    <main className="page">
-      <header className="page-header">
-        <h1>Leads</h1>
-        <span className="muted">{total} total</span>
-      </header>
+    <Page>
+      <PageHeader
+        section="Leads"
+        title="Leads"
+        description={`${total.toLocaleString()} lead(s). Import a CSV, or let Apollo source new ones each day.`}
+      />
 
       <LeadUpload onUploaded={() => (offset === 0 ? void load() : setOffset(0))} />
 
-      <div className="filters">
-        <select
-          value={status}
-          onChange={(e) => filterChanged(setStatus)(e.target.value as LeadStatus | "")}
-        >
-          <option value="">All statuses</option>
-          {ALL_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={channel}
-          onChange={(e) => filterChanged(setChannel)(e.target.value as Channel | "")}
-        >
-          <option value="">Any channel</option>
-          <option value="email">Has email</option>
-          <option value="linkedin">Has LinkedIn</option>
-        </select>
-        <select
-          value={source}
-          onChange={(e) => filterChanged(setSource)(e.target.value as LeadSource | "")}
-        >
-          <option value="">All sources</option>
-          <option value="csv">CSV upload</option>
-          <option value="apollo">Apollo</option>
-        </select>
-        <input
-          type="number"
-          min={0}
-          max={100}
-          placeholder="Min score"
-          value={minScore}
-          onChange={(e) => filterChanged(setMinScore)(e.target.value)}
-        />
-      </div>
-
       {error && <p className="error">{error}</p>}
 
-      <div className="card table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Title</th>
-              <th>Company</th>
-              <th>Channels</th>
-              <th className="num">Score</th>
-              <th>Status</th>
-              <th>Added</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page?.items.map((lead) => (
-              <tr key={lead.id}>
-                <td>
-                  <Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>
-                </td>
-                <td>{lead.title ?? "—"}</td>
-                <td>{lead.company_name ?? lead.company_domain ?? "—"}</td>
-                <td className="channels">
-                  {lead.email && <span title={lead.email}>Email</span>}
-                  {lead.linkedin_url && <span title={lead.linkedin_url}>LinkedIn</span>}
-                </td>
-                <td className="num">{lead.icp_score ?? "—"}</td>
-                <td>
-                  <StatusBadge status={lead.status} />
-                </td>
-                <td className="muted">{formatDate(lead.created_at)}</td>
-              </tr>
-            ))}
-            {!loading && page?.items.length === 0 && (
-              <tr>
-                <td colSpan={7} className="empty">
-                  No leads match. Import a CSV to get started.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="pager">
-        <span className="muted">
-          {loading ? "Loading…" : `${from}–${to} of ${total}`}
-        </span>
-        <button disabled={offset === 0 || loading} onClick={() => setOffset(offset - PAGE_SIZE)}>
-          Previous
-        </button>
-        <button
-          disabled={offset + PAGE_SIZE >= total || loading}
-          onClick={() => setOffset(offset + PAGE_SIZE)}
-        >
-          Next
-        </button>
-      </div>
-    </main>
+      <DataTable
+        toolbar={
+          <>
+            <select
+              aria-label="Status"
+              value={status}
+              onChange={(e) => filterChanged(setStatus)(e.target.value as LeadStatus | "")}
+            >
+              <option value="">All statuses</option>
+              {ALL_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Channel"
+              value={channel}
+              onChange={(e) => filterChanged(setChannel)(e.target.value as Channel | "")}
+            >
+              <option value="">Any channel</option>
+              <option value="email">Has email</option>
+              <option value="linkedin">Has LinkedIn</option>
+            </select>
+            <select
+              aria-label="Source"
+              value={source}
+              onChange={(e) => filterChanged(setSource)(e.target.value as LeadSource | "")}
+            >
+              <option value="">All sources</option>
+              <option value="csv">CSV upload</option>
+              <option value="apollo">Apollo</option>
+            </select>
+            <input
+              aria-label="Minimum ICP score"
+              className="w-32"
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Min score"
+              value={minScore}
+              onChange={(e) => filterChanged(setMinScore)(e.target.value)}
+            />
+          </>
+        }
+        footer={
+          <>
+            <span className="text-xs text-subtle">
+              {loading ? "Loading…" : `Showing ${from}–${to} of ${total.toLocaleString()}`}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={offset === 0 || loading}
+                onClick={() => setOffset(offset - PAGE_SIZE)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={offset + PAGE_SIZE >= total || loading}
+                onClick={() => setOffset(offset + PAGE_SIZE)}
+              >
+                Next
+              </Button>
+            </div>
+          </>
+        }
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Name</TableHead>
+            <TableHead scope="col">Status</TableHead>
+            <TableHead scope="col" className="text-right">
+              ICP score
+            </TableHead>
+            <TableHead scope="col">Source</TableHead>
+            <TableHead scope="col">Channels</TableHead>
+            <TableHead scope="col">Added</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {page?.items.map((lead) => (
+            <TableRow key={lead.id}>
+              <TableCell>
+                <NameCell
+                  name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
+                  sub={[lead.title, lead.company_name ?? lead.company_domain].filter(Boolean).join(" · ")}
+                />
+              </TableCell>
+              <TableCell>
+                <StatusBadge status={lead.status} />
+              </TableCell>
+              <TableCell className="text-right font-heading tabular-nums">
+                {lead.icp_score ?? "—"}
+              </TableCell>
+              <TableCell>{lead.source === "apollo" ? "Apollo" : "CSV"}</TableCell>
+              <TableCell>
+                <div className="flex gap-1">
+                  {lead.email && <ChannelBadge channel="email" title={lead.email} />}
+                  {lead.linkedin_url && <ChannelBadge channel="linkedin" title={lead.linkedin_url} />}
+                </div>
+              </TableCell>
+              <TableCell className="text-subtle">{formatDate(lead.created_at)}</TableCell>
+            </TableRow>
+          ))}
+          {!loading && page?.items.length === 0 && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={6}>
+                <EmptyState
+                  icon={Users}
+                  title="No leads match"
+                  hint="Change the filters, or import a CSV to get started."
+                />
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </DataTable>
+    </Page>
   );
 }

@@ -44,8 +44,8 @@ export function ResearchBrief({ research }: { research: Research }) {
       </header>
 
       {b.do_not_contact_flags.length > 0 && (
-        <div className="error">
-          <b>Do not contact:</b>{" "}
+        <div className="issue-blocker">
+          <b className="text-inherit">Do not contact:</b>{" "}
           {b.do_not_contact_flags.map((f) => `${f.reason.replaceAll("_", " ")} (${f.evidence})`).join("; ")}
         </div>
       )}

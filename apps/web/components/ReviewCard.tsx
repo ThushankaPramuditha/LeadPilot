@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { QAStatus } from "@/components/MessageSetView";
+import { Button } from "@/components/ui/button";
 import { api, ApiError, type ReviewItem } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
 import { issueStyle, MAX_CHARS, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
@@ -55,8 +56,8 @@ export function ReviewCard({ item, onDone }: Props) {
             {lead.icp_score !== null ? ` · ICP ${lead.icp_score}` : ""}
           </div>
         </div>
-        <span>
-          v{set.version} · <QAStatus set={set} />
+        <span className="small muted flex items-center gap-2">
+          v{set.version} <QAStatus set={set} />
         </span>
       </header>
 
@@ -75,7 +76,7 @@ export function ReviewCard({ item, onDone }: Props) {
           <label key={name} className="message">
             <span className="message-label">
               {VARIABLE_LABELS[name]}
-              <span className={length > limit ? "error" : "muted"}>
+              <span className={length > limit ? "text-danger" : "text-subtle"}>
                 {" "}
                 {length}/{limit}
               </span>
@@ -105,27 +106,26 @@ export function ReviewCard({ item, onDone }: Props) {
 
       <div className="actions">
         {edited ? (
-          <button className="button" onClick={save} disabled={busy}>
+          <Button onClick={save} disabled={busy}>
             {busy ? "Checking…" : "Save & re-check"}
-          </button>
+          </Button>
         ) : (
-          <button
-            className="button"
+          <Button
             onClick={() => run(() => api.approveMessages(set.id), true)}
             disabled={busy}
           >
             {set.qa_passed ? "Approve" : "Approve anyway"}
-          </button>
+          </Button>
         )}
         {edited && (
-          <button className="button secondary" onClick={() => setDraft(set.variables)} disabled={busy}>
+          <Button variant="secondary" onClick={() => setDraft(set.variables)} disabled={busy}>
             Discard edits
-          </button>
+          </Button>
         )}
         {!rejecting ? (
-          <button className="button secondary" onClick={() => setRejecting(true)} disabled={busy}>
+          <Button variant="secondary" onClick={() => setRejecting(true)} disabled={busy}>
             Reject lead
-          </button>
+          </Button>
         ) : (
           <span className="reject">
             <input
@@ -134,16 +134,16 @@ export function ReviewCard({ item, onDone }: Props) {
               maxLength={500}
               onChange={(e) => setReason(e.target.value)}
             />
-            <button
-              className="button danger"
+            <Button
+              variant="destructive"
               onClick={() => run(() => api.rejectMessages(set.id, reason), true)}
               disabled={busy}
             >
               Reject
-            </button>
-            <button className="button secondary" onClick={() => setRejecting(false)}>
+            </Button>
+            <Button variant="secondary" onClick={() => setRejecting(false)}>
               Cancel
-            </button>
+            </Button>
           </span>
         )}
         {error && <span className="error">{error}</span>}

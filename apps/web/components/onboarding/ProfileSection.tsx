@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   api,
   ApiError,
@@ -154,9 +155,9 @@ export function ProfileSection({
           onChange={(e) => setWebsite(e.target.value)}
           disabled={drafting}
         />
-        <button className="button" onClick={runDraft} disabled={drafting || !website.trim()}>
+        <Button onClick={runDraft} disabled={drafting || !website.trim()}>
           {drafting ? "Researching… (up to a minute)" : "Draft from website"}
-        </button>
+        </Button>
       </div>
       {draft && draft.sources.length > 0 && (
         <p className="muted small">
@@ -251,9 +252,9 @@ export function ProfileSection({
         </label>
       </div>
       <div className="actions">
-        <button className="button" onClick={save} disabled={saving || !form.name.trim()}>
+        <Button onClick={save} disabled={saving || !form.name.trim()}>
           {saving ? "Saving…" : "Save profile"}
-        </button>
+        </Button>
         {message && <span className="ok">{message}</span>}
         {error && <span className="error">{error}</span>}
       </div>

@@ -2,28 +2,56 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { Check } from "lucide-react";
+
 import { IntegrationsSection } from "@/components/onboarding/IntegrationsSection";
 import { MappingSection } from "@/components/onboarding/MappingSection";
 import { ModeSection } from "@/components/onboarding/ModeSection";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
+import { Page, PageHeader } from "@/components/PageHeader";
 import { api, ApiError, type ClientOverview, type IntegrationOut } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 
-function Checklist({ setup }: { setup: ClientOverview["setup"] }) {
-  const items = [
-    { done: setup.profile_complete, label: "Profile with offer and ideal customer" },
-    { done: setup.integrations.heyreach === "active", label: "HeyReach connected" },
-    { done: setup.integrations.instantly === "active", label: "Instantly connected" },
-    { done: setup.linkedin_mapped, label: "LinkedIn campaign chosen" },
-    { done: setup.email_mapped, label: "Email campaign chosen" },
+/** Numbered step tiles (DESIGN.md §6.6): black while open, blue with a check when done. */
+function Steps({ setup, mode }: { setup: ClientOverview["setup"]; mode: string }) {
+  const tools = [setup.integrations.heyreach, setup.integrations.instantly].filter(
+    (s) => s === "active",
+  ).length;
+  const campaigns = [setup.linkedin_mapped, setup.email_mapped].filter(Boolean).length;
+  const steps = [
+    { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
+    { id: "tools", title: "Connect tools", note: `${tools} of 2 sending tools connected`, done: tools === 2 },
+    { id: "campaigns", title: "Choose campaigns", note: `${campaigns} of 2 campaigns chosen`, done: campaigns === 2 },
+    { id: "mode", title: "Approval mode", note: mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
   ];
   return (
-    <ul className="checklist">
-      {items.map((i) => (
-        <li key={i.label} className={i.done ? "done" : ""}>
-          {i.done ? "✓" : "○"} {i.label}
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+      {steps.map((step, i) => (
+        <li key={step.id}>
+          <a
+            href={`#${step.id}`}
+            className="flex h-full flex-col gap-3 rounded-lg border border-border bg-white p-4 text-body hover:bg-surface-muted hover:no-underline"
+          >
+            <span
+              className={cn(
+                "flex size-10 items-center justify-center rounded-md font-heading text-base font-semibold text-white",
+                step.done ? "bg-rocket-blue" : "bg-rocket-black",
+              )}
+            >
+              {step.done ? (
+                <Check className="size-5 stroke-[1.5]" aria-label="Done" />
+              ) : (
+                String(i + 1).padStart(2, "0")
+              )}
+            </span>
+            <span className="flex flex-col">
+              <span className="font-heading font-medium text-rocket-ink">{step.title}</span>
+              <span className="text-xs leading-[18px] text-subtle">{step.note}</span>
+            </span>
+          </a>
         </li>
       ))}
-    </ul>
+    </ol>
   );
 }
 
@@ -46,19 +74,44 @@ export default function OnboardingPage() {
     void refresh();
   }, [refresh]);
 
-  if (error) return <main className="page"><p className="error">{error}</p></main>;
-  if (!overview) return <main className="page"><p className="muted">Loading…</p></main>;
+  const header = (
+    <PageHeader
+      section="Onboarding"
+      title="Set up your workspace"
+      description="Tell LeadPilot what you sell, connect your sending tools, pick campaigns and choose how much you approve."
+    />
+  );
+  if (error)
+    return (
+      <Page narrow>
+        {header}
+        <p className="error">{error}</p>
+      </Page>
+    );
+  if (!overview)
+    return (
+      <Page narrow>
+        {header}
+        <p className="muted">Loading…</p>
+      </Page>
+    );
 
   return (
-    <main className="page narrow">
-      <div className="page-header">
-        <h1>Onboarding</h1>
+    <Page narrow>
+      {header}
+      <Steps setup={overview.setup} mode={overview.profile.mode} />
+      <div id="profile" className="scroll-mt-20">
+        <ProfileSection profile={overview.profile} onSaved={setOverview} />
       </div>
-      <Checklist setup={overview.setup} />
-      <ProfileSection profile={overview.profile} onSaved={setOverview} />
-      <IntegrationsSection integrations={integrations} onChanged={refresh} />
-      <MappingSection integrations={integrations} onChanged={refresh} />
-      <ModeSection mode={overview.profile.mode} onSaved={setOverview} />
-    </main>
+      <div id="tools" className="scroll-mt-20">
+        <IntegrationsSection integrations={integrations} onChanged={refresh} />
+      </div>
+      <div id="campaigns" className="scroll-mt-20">
+        <MappingSection integrations={integrations} onChanged={refresh} />
+      </div>
+      <div id="mode" className="scroll-mt-20">
+        <ModeSection mode={overview.profile.mode} onSaved={setOverview} />
+      </div>
+    </Page>
   );
 }

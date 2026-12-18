@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   api,
   ApiError,
@@ -74,10 +76,22 @@ function ProviderRow({
     <div className="integration">
       <div className="integration-head">
         <strong>{label}</strong>
-        <span className={`badge badge-int-${current?.status ?? "none"}`}>
-          {current?.status ?? "not connected"}
-        </span>
-        <span className="muted small">{help}</span>
+        <Badge
+          variant={
+            current?.status === "active"
+              ? "success"
+              : current?.status === "invalid"
+                ? "destructive"
+                : "secondary"
+          }
+        >
+          {current?.status === "active"
+            ? "Connected"
+            : current?.status === "invalid"
+              ? "Key rejected"
+              : (current?.status ?? "Not connected")}
+        </Badge>
+        <span className="muted small basis-full">{help}</span>
       </div>
       <div className="draft-row">
         <input
@@ -88,9 +102,9 @@ function ProviderRow({
           onChange={(e) => setKey(e.target.value)}
           disabled={busy}
         />
-        <button className="button" onClick={save} disabled={busy || key.trim().length < 8}>
+        <Button onClick={save} disabled={busy || key.trim().length < 8}>
           {busy ? "Checking…" : current ? `Replace ${keyName}` : "Connect"}
-        </button>
+        </Button>
       </div>
       {error && <p className="error">{error}</p>}
       {webhookUrl && (

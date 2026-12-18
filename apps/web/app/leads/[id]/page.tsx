@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 
+import { ArrowLeft } from "lucide-react";
+
 import { MessageSetView } from "@/components/MessageSetView";
+import { Page, PageHeader } from "@/components/PageHeader";
 import { ResearchBrief } from "@/components/ResearchBrief";
 import { StatusBadge } from "@/components/StatusBadge";
 import { api, ApiError, type LeadDetail } from "@/lib/api/client";
@@ -25,12 +28,17 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
   if (error)
     return (
-      <main className="page">
-        <Link href="/leads">← Leads</Link>
+      <Page>
+        <BackLink />
         <p className="error">{error}</p>
-      </main>
+      </Page>
     );
-  if (!lead) return <main className="page muted">Loading…</main>;
+  if (!lead)
+    return (
+      <Page>
+        <p className="muted">Loading…</p>
+      </Page>
+    );
 
   const fields: [string, React.ReactNode][] = [
     ["Title", lead.title],
@@ -56,15 +64,18 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   ];
 
   return (
-    <main className="page">
-      <Link href="/leads">← Leads</Link>
-      <header className="page-header">
-        <h1>{fullName(lead)}</h1>
+    <Page>
+      <BackLink />
+      <PageHeader
+        section="Lead"
+        title={fullName(lead)}
+        description={[lead.title, lead.company_name].filter(Boolean).join(" · ") || undefined}
+      >
         <StatusBadge status={lead.status} />
-      </header>
+      </PageHeader>
 
-      <div className="detail-grid">
-        <section className="card">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <section className="card section lg:col-span-2">
           <h2>Details</h2>
           <dl className="fields">
             {fields
@@ -78,17 +89,17 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           </dl>
         </section>
 
-        <section className="card">
+        <section className="card section">
           <h2>History</h2>
           <ol className="timeline">
             {lead.history.map((h, i) => (
               <li key={i}>
-                <div>
+                <div className="text-rocket-ink">
                   {h.from_status ? `${STATUS_LABELS[h.from_status]} → ` : ""}
                   <b>{STATUS_LABELS[h.to_status]}</b>
                 </div>
                 {h.reason && <div>{h.reason}</div>}
-                <div className="muted">
+                <div className="small muted">
                   {formatDate(h.created_at)} · {h.actor}
                 </div>
               </li>
@@ -102,6 +113,14 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         <p className="muted">{lead.messages.length - 1} earlier version(s) kept for the record.</p>
       )}
       {lead.research && <ResearchBrief research={lead.research} />}
-    </main>
+    </Page>
+  );
+}
+
+function BackLink() {
+  return (
+    <Link href="/leads" className="flex w-fit items-center gap-1.5 text-sm font-medium">
+      <ArrowLeft className="size-4 stroke-[1.5]" aria-hidden /> Leads
+    </Link>
   );
 }

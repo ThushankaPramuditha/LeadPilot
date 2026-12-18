@@ -21,7 +21,7 @@ export function MessageSetView({ set }: { set: MessageSet }) {
     <section className="card messages">
       <header className="research-header">
         <h2>Messages · v{set.version}</h2>
-        <span className="muted">
+        <span className="small muted flex flex-wrap items-center gap-1">
           <QAStatus set={set} />
           {set.approved_at ? ` · approved ${formatDate(set.approved_at)} by ${set.approved_by}` : ""}
         </span>

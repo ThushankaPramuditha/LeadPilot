@@ -3,6 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Download, Inbox, Star } from "lucide-react";
+
+import { DataTable, NameCell } from "@/components/DataTable";
+import { EmptyState } from "@/components/EmptyState";
+import { Page, PageHeader } from "@/components/PageHeader";
+import { ChannelBadge } from "@/components/StatusBadge";
+import { Badge } from "@/components/ui/badge";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import {
   api,
   ApiError,
@@ -34,6 +45,16 @@ const EFFECT: Record<ReplyLabel, string> = {
 };
 
 type Tab = "review" | "all" | "interested";
+
+// Reply labels reuse the lead status colours of the state each label leads to.
+const LABEL_STYLES: Record<ReplyLabel, string> = {
+  interested: "bg-[var(--status-interested-bg)] text-[var(--status-interested-fg)]",
+  not_now: "bg-[var(--status-notnow-bg)] text-[var(--status-notnow-fg)]",
+  out_of_office: "bg-[var(--status-replied-bg)] text-[var(--status-replied-fg)]",
+  referral: "bg-[var(--status-researched-bg)] text-[var(--status-researched-fg)]",
+  not_interested: "bg-[var(--status-closed-bg)] text-[var(--status-closed-fg)]",
+  unsubscribe: "bg-[var(--status-rejected-bg)] text-[var(--status-rejected-fg)]",
+};
 
 function save(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -113,13 +134,12 @@ function ClassifyForm({ item, onDone }: { item: ReplyItem; onDone: () => void })
             />
           </>
         )}
-        <button
-          className="button"
+        <Button
           onClick={submit}
           disabled={busy || !label || (label === current && !item.reply.needs_review)}
         >
           {confirming ? "Confirm" : "Save"}
-        </button>
+        </Button>
       </div>
       {label && <p className="small muted">{EFFECT[label]}</p>}
       {error && <p className="error">{error}</p>}
@@ -132,25 +152,29 @@ function ReplyCard({ item, onDone }: { item: ReplyItem; onDone: () => void }) {
   const label = reply.classification as ReplyLabel | null;
   const referral = reply.referral as { name?: string; email?: string; title?: string } | null;
   return (
-    <article className="card reply-card">
-      <header>
-        <Link href={`/leads/${lead.id}`}>
-          <strong>{fullName(lead)}</strong>
-        </Link>
-        <span className="muted">
-          {[lead.title, lead.company_name].filter(Boolean).join(" at ")}
-        </span>
-        <span className="small muted">
-          {reply.channel === "email" ? "Email" : "LinkedIn"} · {formatDate(reply.received_at)}
+    <article className="card section">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <NameCell
+          name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
+          sub={[lead.title, lead.company_name].filter(Boolean).join(" at ")}
+        />
+        <span className="flex items-center gap-2 text-xs text-subtle">
+          <ChannelBadge channel={reply.channel} />
+          {formatDate(reply.received_at)}
         </span>
       </header>
       <div className="classify-form">
         {label ? (
-          <span className={`label-pill badge-${label === "interested" ? "interested" : "replied"}`}>
+          <span
+            className={cn(
+              "inline-flex rounded-full px-2.5 py-0.5 text-xs leading-[18px] font-medium",
+              LABEL_STYLES[label],
+            )}
+          >
             {LABELS[label]}
           </span>
         ) : (
-          <span className="label-pill">Not classified</span>
+          <Badge variant="secondary">Not classified</Badge>
         )}
         {reply.confidence !== null && reply.classified_by === "system:classifier" && (
           <span className="small muted">{Math.round(reply.confidence * 100)}% sure</span>
@@ -158,7 +182,7 @@ function ReplyCard({ item, onDone }: { item: ReplyItem; onDone: () => void }) {
         {reply.classified_by?.startsWith("user:") && (
           <span className="small muted">set by a person</span>
         )}
-        {reply.needs_review && <span className="qa qa-fail">Needs a look</span>}
+        {reply.needs_review && <Badge variant="warning">Needs a look</Badge>}
       </div>
       {reply.summary && <p className="small">{reply.summary}</p>}
       {reply.follow_up_date && (
@@ -203,52 +227,63 @@ function InterestedTab() {
 
   return (
     <>
-      <div className="page-header">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="muted">{page ? `${page.total} interested lead(s)` : ""}</span>
-        <button className="button" onClick={download} disabled={busy || !page?.total}>
+        <Button variant="secondary" onClick={download} disabled={busy || !page?.total}>
+          <Download aria-hidden />
           Download CSV
-        </button>
+        </Button>
       </div>
       {error && <p className="error">{error}</p>}
       {page === null && !error && <p className="muted">Loading…</p>}
-      {page?.items.length === 0 && <p className="muted">No interested leads yet.</p>}
+      {page?.items.length === 0 && (
+        <div className="card">
+          <EmptyState
+            icon={Star}
+            title="No interested leads yet"
+            hint="Leads show up here when a reply is classified as interested."
+          />
+        </div>
+      )}
       {page && page.items.length > 0 && (
-        <div className="card table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Lead</th>
-                <th>Company</th>
-                <th>Contact</th>
-                <th>Replied</th>
-                <th>Summary</th>
-              </tr>
-            </thead>
-            <tbody>
+        <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Lead</TableHead>
+              <TableHead scope="col">Contact</TableHead>
+              <TableHead scope="col">Replied</TableHead>
+              <TableHead scope="col">Summary</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
               {page.items.map(({ lead, reply }) => (
-                <tr key={lead.id}>
-                  <td>
-                    <Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>
-                    <div className="small muted">{lead.title}</div>
-                  </td>
-                  <td>{lead.company_name ?? "—"}</td>
-                  <td className="small">
+                <TableRow key={lead.id}>
+                  <TableCell>
+                    <NameCell
+                      name={<Link href={`/leads/${lead.id}`}>{fullName(lead)}</Link>}
+                      sub={[lead.title, lead.company_name].filter(Boolean).join(" · ")}
+                    />
+                  </TableCell>
+                  <TableCell className="text-xs">
                     {lead.email && <div>{lead.email}</div>}
                     {lead.linkedin_url && (
                       <a href={lead.linkedin_url} target="_blank" rel="noreferrer">
                         LinkedIn
                       </a>
                     )}
-                  </td>
-                  <td className="small">
-                    {reply ? `${reply.channel}, ${formatDate(reply.received_at)}` : "—"}
-                  </td>
-                  <td className="small wrap">{reply?.summary ?? "—"}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="text-xs text-subtle">
+                    {reply
+                      ? `${reply.channel === "email" ? "Email" : "LinkedIn"}, ${formatDate(reply.received_at)}`
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="min-w-64 text-xs whitespace-normal">
+                    {reply?.summary ?? "—"}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+          </TableBody>
+        </DataTable>
       )}
       {page && page.total > page.items.length && (
         <p className="muted">
@@ -280,6 +315,12 @@ export default function RepliesPage() {
 
   useEffect(load, [load]);
 
+  // The dashboard links here with ?tab=interested.
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted === "interested" || wanted === "all") choose(wanted);
+  }, []);
+
   function choose(next: Tab) {
     setTab(next);
     setOffset(0);
@@ -287,31 +328,19 @@ export default function RepliesPage() {
   }
 
   return (
-    <main className="page">
-      <header className="page-header">
-        <h1>Replies</h1>
-      </header>
-      <p className="muted">
-        Replies are classified automatically and the lead moves on. Replies the classifier was
-        unsure about, out-of-office notes and referrals wait here for you to check.
-      </p>
-      <nav className="tabs">
-        {(
-          [
-            ["review", "To check"],
-            ["all", "All replies"],
-            ["interested", "Interested"],
-          ] as [Tab, string][]
-        ).map(([id, name]) => (
-          <button
-            key={id}
-            className={tab === id ? "tab active" : "tab"}
-            onClick={() => choose(id)}
-          >
-            {name}
-          </button>
-        ))}
-      </nav>
+    <Page>
+      <PageHeader
+        section="Replies"
+        title="Replies"
+        description="Replies are classified automatically and the lead moves on. Replies the classifier was unsure about, out-of-office notes and referrals wait here for you to check."
+      />
+      <Tabs value={tab} onValueChange={(v) => choose(v as Tab)}>
+        <TabsList>
+          <TabsTrigger value="review">To check</TabsTrigger>
+          <TabsTrigger value="all">All replies</TabsTrigger>
+          <TabsTrigger value="interested">Interested</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {tab === "interested" ? (
         <InterestedTab />
@@ -320,34 +349,44 @@ export default function RepliesPage() {
           {error && <p className="error">{error}</p>}
           {items === null && !error && <p className="muted">Loading…</p>}
           {items?.length === 0 && (
-            <p className="muted">{tab === "review" ? "Nothing to check." : "No replies yet."}</p>
+            <div className="card">
+              <EmptyState
+                icon={Inbox}
+                title={tab === "review" ? "Nothing to check" : "No replies yet"}
+                hint={
+                  tab === "review"
+                    ? "Replies the classifier is unsure about land here."
+                    : "Replies from LinkedIn and email show up here."
+                }
+              />
+            </div>
           )}
           <div className="review-list">
             {items?.map((item) => <ReplyCard key={item.reply.id} item={item} onDone={load} />)}
           </div>
           {items && total > PAGE && (
             <div className="actions">
-              <button
-                className="button secondary"
+              <Button
+                variant="secondary"
                 disabled={offset === 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE))}
               >
                 Previous
-              </button>
+              </Button>
               <span className="muted">
                 {offset + 1}–{Math.min(offset + PAGE, total)} of {total}
               </span>
-              <button
-                className="button secondary"
+              <Button
+                variant="secondary"
                 disabled={offset + PAGE >= total}
                 onClick={() => setOffset(offset + PAGE)}
               >
                 Next
-              </button>
+              </Button>
             </div>
           )}
         </>
       )}
-    </main>
+    </Page>
   );
 }

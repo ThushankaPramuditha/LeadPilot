@@ -3,6 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Mail, UserRound } from "lucide-react";
+
+import { IconTile } from "@/components/IconTile";
+import { Page, PageHeader } from "@/components/PageHeader";
+import { Badge } from "@/components/ui/badge";
 import { api, ApiError, type Channel, type ChannelStatus } from "@/lib/api/client";
 
 const LABELS: Record<Channel, { name: string; tool: string; hint: string }> = {
@@ -61,43 +67,48 @@ function ChannelCard({ status, onChange }: { status: ChannelStatus; onChange: ()
   }
 
   return (
-    <section className="card sending-card">
-      <header className="research-header">
+    <section className="card section">
+      <header className="flex flex-wrap items-center gap-3">
+        <IconTile icon={status.channel === "email" ? Mail : UserRound} />
         <h2>{label.name}</h2>
-        <span className={`qa ${status.ready ? "qa-pass" : "qa-fail"}`}>
+        <Badge variant={status.ready ? "success" : "secondary"} className="ml-auto">
+          <span
+            className={`size-1.5 rounded-full ${status.ready ? "bg-success" : "bg-subtle"}`}
+            aria-hidden
+          />
           {status.ready ? `${label.tool}: sending automatically` : `${label.tool}: not connected`}
-        </span>
+        </Badge>
       </header>
-      <p>
-        <strong>{status.waiting}</strong> approved lead(s) waiting on {label.name}.
+      <p className="m-0">
+        <strong className="font-heading text-h2 tabular-nums">{status.waiting}</strong> approved
+        lead(s) waiting on {label.name}.
       </p>
       {status.ready ? (
-        <p className="muted">
+        <p className="m-0 muted">
           Approved leads are pushed every few minutes
           {status.channel === "email" ? ", email after the LinkedIn stagger" : ""}.
         </p>
       ) : (
-        <p className="muted">
+        <p className="m-0 muted">
           {status.problem}. Set it up in <Link href="/onboarding">Onboarding</Link>, or send by
           hand: download the CSV, then mark the leads as sent once they are in {label.tool}.{" "}
           {label.hint}
         </p>
       )}
       <div className="actions">
-        <button
-          className="button secondary"
+        <Button
+          variant="secondary"
           disabled={busy || status.waiting === 0}
           onClick={() => exportCsv(false)}
         >
           Download CSV
-        </button>
-        <button
-          className="button"
+        </Button>
+        <Button
           disabled={busy || status.waiting === 0}
           onClick={() => exportCsv(true)}
         >
           Download &amp; mark as sent
-        </button>
+        </Button>
       </div>
       {note && <p className="muted">{note}</p>}
       {error && <p className="error">{error}</p>}
@@ -119,20 +130,23 @@ export default function SendingPage() {
   useEffect(load, [load]);
 
   return (
-    <main className="page">
-      <header className="page-header">
-        <h1>Sending</h1>
-      </header>
-      <p className="muted">
-        Approved leads go to HeyReach (LinkedIn) and Instantly (email) once those are connected
-        and a campaign is mapped. Until then, export them as CSV. &quot;Mark as sent&quot; records
-        the hand-off so a lead is never sent twice.
-      </p>
+    <Page>
+      <PageHeader
+        section="Sending"
+        title="Sending"
+        description={
+          <>
+            Approved leads go to HeyReach (LinkedIn) and Instantly (email) once those are
+            connected and a campaign is mapped. Until then, export them as CSV. &quot;Mark as
+            sent&quot; records the hand-off so a lead is never sent twice.
+          </>
+        }
+      />
       {error && <p className="error">{error}</p>}
       {channels === null && !error && <p className="muted">Loading…</p>}
-      <div className="sending-grid">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {channels?.map((c) => <ChannelCard key={c.channel} status={c} onChange={load} />)}
       </div>
-    </main>
+    </Page>
   );
 }

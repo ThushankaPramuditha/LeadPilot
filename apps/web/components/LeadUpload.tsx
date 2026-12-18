@@ -2,7 +2,12 @@
 
 import { useRef, useState } from "react";
 
+import { FileSpreadsheet, Upload } from "lucide-react";
+
+import { IconTile } from "@/components/IconTile";
+import { buttonVariants } from "@/components/ui/button";
 import { api, ApiError, type UploadResult } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 
 export function LeadUpload({ onUploaded }: { onUploaded: () => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -26,16 +31,23 @@ export function LeadUpload({ onUploaded }: { onUploaded: () => void }) {
   }
 
   return (
-    <div className="card upload">
-      <div className="upload-row">
-        <div>
-          <strong>Import leads from CSV</strong>
-          <p className="muted">
+    <div className="card">
+      <div className="flex flex-wrap items-center gap-4">
+        <IconTile icon={FileSpreadsheet} />
+        <div className="min-w-0 flex-1 basis-80">
+          <h3>Import leads from CSV</h3>
+          <p className="small muted">
             Needs an email or LinkedIn URL per row. Recognised columns include first name, last
             name, title, company, website, email, LinkedIn URL, employees, industry, country.
           </p>
         </div>
-        <label className={busy ? "button disabled" : "button"}>
+        <label
+          className={cn(
+            buttonVariants({ variant: "secondary" }),
+            busy ? "pointer-events-none opacity-50" : "cursor-pointer",
+          )}
+        >
+          <Upload aria-hidden />
           {busy ? "Uploading…" : "Choose CSV"}
           <input
             ref={input}
@@ -47,7 +59,7 @@ export function LeadUpload({ onUploaded }: { onUploaded: () => void }) {
           />
         </label>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error mt-4">{error}</p>}
       {result && (
         <div className="upload-result">
           <span>

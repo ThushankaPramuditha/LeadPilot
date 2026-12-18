@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { api, ApiError, type Me } from "@/lib/api/client";
 
 export function PasswordForm() {
@@ -81,9 +82,9 @@ export function PasswordForm() {
           />
         </label>
         <div className="actions">
-          <button className="button" type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {busy ? "Saving…" : "Save password"}
-          </button>
+          </Button>
           {message && <span className="ok">{message}</span>}
           {error && <span className="error">{error}</span>}
         </div>

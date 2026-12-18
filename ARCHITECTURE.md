@@ -61,7 +61,7 @@ Key principles:
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Next.js (TypeScript, App Router) |
+| Frontend | Next.js (TypeScript, App Router), Tailwind CSS v4 + shadcn/ui, lucide icons; look and tokens in `DESIGN.md` (§13.1) |
 | Backend API | Python 3.12 + FastAPI |
 | Data models | Pydantic v2 (API schemas and OpenAI structured outputs) |
 | Database | PostgreSQL 16 |
@@ -100,14 +100,17 @@ Monorepo:
 ```
 /
 ├── ARCHITECTURE.md
+├── DESIGN.md                     # design system: tokens, components, screens (§13.1)
 ├── docker-compose.yml
 ├── Makefile                      # make dev | test | lint | check | migrate
 ├── apps/
 │   ├── web/                      # Next.js frontend
 │   │   ├── app/                  # routes: login, onboarding, leads, review, replies, dashboard, settings
 │   │   │   └── api/              # auth/[...nextauth] (Auth.js), backend/[...path] (API proxy)
-│   │   ├── components/
-│   │   └── lib/api/              # typed client generated from the FastAPI OpenAPI schema
+│   │   │   └── globals.css       # DESIGN.md tokens, Tailwind theme, shadcn variable mapping
+│   │   ├── components/           # shared app components (PageHeader, StatCard, StatusBadge, …)
+│   │   │   └── ui/               # shadcn/ui primitives, themed by the tokens
+│   │   └── lib/                  # api/ (typed client from the OpenAPI schema), utils.ts (cn)
 │   └── api/                      # Python backend
 │       ├── pyproject.toml
 │       ├── alembic/
@@ -455,7 +458,7 @@ POST /webhooks/{provider}/{client_id}                      (services/webhook_int
 
 ### 11.1 Sign-in (Auth.js)
 
-- Users sign in to the web app with Google or email + password. There is no self sign-up: accounts are created by an admin (`scripts/users.py` until invitations exist).
+- Users sign in to the web app with Google or email + password. There is no self sign-up: accounts are created by an admin (`scripts/users.py` until invitations exist: `add`, `set-password`, and `set-email`, which unlinks Google and records audit `user.email_changed`).
 - Auth.js runs in the Next.js server with a JWT session cookie (8 h). Sign-in decisions are made by the API through `POST /internal/auth/password` and `POST /internal/auth/google`, protected by the shared `INTERNAL_API_KEY` header and hidden from the OpenAPI schema.
 - Passwords: Argon2id, minimum 10 characters; 5 failed attempts lock the account for 15 minutes; unknown email, wrong password and locked account give the same answer. Google links on first sign-in to the user with the same verified email (`auth_provider_id = google|<sub>`).
 - The browser never holds an API token. It calls `/api/backend/*` on the Next.js server, which checks the session, refuses cross-site writes, and forwards to `/api/v1/*` with a 2-minute RS256 JWT (`sub` = user id, `aud` = `AUTH_AUDIENCE`). The API verifies it with `AUTH_PUBLIC_KEY_PATH` (or `AUTH_JWKS_URL` for an external identity provider).
@@ -490,11 +493,11 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Campaign mapping | `GET /campaign-mappings`, `PUT /campaign-mappings` |
 | Account | `GET /me`, `PUT /me/password` |
 | Lists | `POST /uploads/leads` (CSV), `POST /uploads/suppressions` (customers, competitors, do-not-contact) |
-| Leads | `GET /leads` (filters: status, score, source, channel), `GET /leads/{id}` (with brief, messages, history) |
+| Leads | `GET /leads` (filters: status, score, source, channel, `q` text search over full name, title, company, domain and email; case-insensitive, `%` and `_` literal, max 100 chars), `GET /leads/{id}` (with brief, messages, history) |
 | Review queue | `GET /review`, `POST /review/{message_set_id}/approve`, `POST /review/{message_set_id}/reject`, `PUT /review/{message_set_id}` (edit variables → re-run QA). 409 when the version is stale or the lead is no longer waiting |
 | Sending | `GET /sending` (per channel: ready, why not, leads waiting), `POST /exports/approved` (`{channel, mark_sent}` → CSV) |
 | Replies | `GET /replies` (filters: needs_review, classification incl. `unclassified`, lead_id; paged), `PUT /replies/{id}/classification` (`{label, follow_up_date, referral, summary}`; 404 for another client's reply) |
-| Reports | `GET /reports/interested` (interested leads with their latest interested reply; paged), `GET /reports/interested.csv` (BOM, formula guard, `X-Lead-Count`, audit `leads.exported`), `GET /dashboard/summary` (leads per status; this month's leads added, contacted, replies, newly interested; all-time reply rate; month-to-date spend per kind vs budget; review queue, replies to review, approved unsent per channel) |
+| Reports | `GET /reports/interested` (interested leads with their latest interested reply; paged), `GET /reports/interested.csv` (BOM, formula guard, `X-Lead-Count`, audit `leads.exported`), `GET /dashboard/summary` (leads per status; this month's leads added, contacted, replies, newly interested; all-time reply rate; month-to-date spend per kind vs budget; review queue, replies to review, approved unsent per channel), `GET /dashboard/replies?weeks=N` (1–52, default 12: replies and interested replies per ISO week, UTC, oldest first, empty weeks as zero) |
 | Users | `GET /users`, `POST /users/invite`, `PATCH /users/{id}` |
 | Admin | Platform admin only, cross-tenant (`system_session`, no lead content): `GET /admin/clients` (per client: mode, budget, month spend, leads per status, integration statuses, pushes given up / retrying, webhook events failed in 30 days / pending, last webhook, replies to review / unclassified, and a `problems` list), `GET /admin/costs?month=YYYY-MM` (spend per client and kind; default this month, UTC) |
 | Health (not under `/api/v1`) | `GET /health`, `GET /health/ready` (§12.1) |
@@ -502,6 +505,18 @@ All under `/api/v1`, JSON, JWT auth, tenant-scoped. Routers in `app/api/`.
 | Internal (not under `/api/v1`) | `POST /internal/auth/password`, `POST /internal/auth/google` (Next.js server only, `INTERNAL_API_KEY`; §11.1) |
 
 The frontend uses a client generated from FastAPI's OpenAPI schema (`apps/web/lib/api/`). Regenerate it whenever API schemas change.
+
+### 13.1 Frontend design
+
+`DESIGN.md` is the source of truth for how the web app looks; this section records how it is wired.
+
+- **Tokens** live once in `app/globals.css`: brand, neutral, feedback and lead-status colours as CSS variables, mapped to shadcn's variables and to Tailwind theme names (`bg-rocket-blue`, `text-subtle`, `text-h1`, `font-heading`, …). Components never hard-code hex values. Fonts (Inter, Poppins, Roboto Mono) load through `next/font` in `app/layout.tsx`.
+- **Primitives** in `components/ui/` are shadcn/ui components restyled to the tokens (button variants incl. the one-per-page yellow `highlight` pill, 12px cards without shadow, mono-header tables, underline tabs, 40px inputs, right-side sheet).
+- **Shared components** in `components/`: `Page`/`PageHeader` (section label, title, description, actions), `SectionLabel`, `StatCard` (one navy `highlight` per dashboard), `StatusBadge` + `ChannelBadge`, `IconTile`, `EmptyState`, `DataTable`/`NameCell`, `RepliesChart`, `LeadSheet`, `TopBar`, `Nav`. Pages compose these rather than restyling per page.
+- **Shell:** navy sidebar (yellow Review count from `GET /review`), drawer below 1024px; white top bar with lead search (→ `/leads?q=`); content on the muted canvas, max width 1280.
+- **Screens:** split-screen sign-in; onboarding step tiles; dashboard (highlight + stat cards, replies-over-time chart, pipeline bars, latest interested, waiting and spend); leads table with a side sheet (Overview · Research brief · Messages · Activity); two-panel review queue; replies with underline tabs.
+- **Charts** follow DESIGN.md §6.8 colours, one axis, and always have a legend, a hover tooltip and a table view (sky is below 3:1 on white).
+- Older form styles that are not yet on primitives (`.card`, `.form-grid`, `.issue-blocker`, …) are token-based classes in the `components` layer of `globals.css`, so Tailwind utilities override them.
 
 ---
 
@@ -576,6 +591,7 @@ Per-client settings (mode, score threshold, budgets, quotas) live in the databas
 - Use type hints everywhere; Pydantic for all data crossing a boundary.
 - Read model names, limits and timings from config.
 - When an external API detail is uncertain, check its current documentation and record a sample payload in `tests/fixtures/`.
+- Build UI from `DESIGN.md` and the components in §13.1; add new colours, fonts, radii or shadows to `DESIGN.md` and `globals.css` first.
 
 **Do not**
 

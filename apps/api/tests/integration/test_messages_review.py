@@ -1,5 +1,7 @@
-"""Write once → QA (trim, sentence fixes) → review queue (copilot) or approve (autopilot)."""
+"""Write → QA (trim, sentence fixes) → rewrite with QA's issues, at most twice → review
+queue (copilot, or still failing) or approve (autopilot)."""
 
+import json
 from typing import Any
 from uuid import UUID
 
@@ -7,7 +9,14 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.db import system_session
-from app.models import AuditLog, Client, Lead, MessageSet, ResearchBriefRecord
+from app.models import (
+    AuditLog,
+    Client,
+    Lead,
+    LeadStatusHistory,
+    MessageSet,
+    ResearchBriefRecord,
+)
 from app.models.enums import ClientMode, EmailStatus, LeadSourceKind, LeadStatus
 from app.services.messages import leads_awaiting_messages, write_for_lead
 from tests.fakes.llm import FakeOpenAI, error_body, structured_response
@@ -125,28 +134,100 @@ async def test_invented_fact_is_fixed_without_human_review(tenant_a: SeededTenan
     assert await status_of(lead_id) == LeadStatus.APPROVED
 
 
-async def test_critical_issue_goes_to_review_even_on_autopilot(tenant_a: SeededTenant) -> None:
-    lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
-    flagged = issue("li_msg_1", "wrong_name", "critical", "Thanks for connecting, Ana.")
-    fake = (
-        FakeOpenAI().reply(structured_response(draft())).reply(structured_response(review(flagged)))
-    )
-    run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
-    assert (run.outcome, run.reason, run.versions) == ("review", "QA found a critical issue", 1)
-    [v1] = await sets_of(lead_id)
-    assert not v1.qa_passed and v1.approved_at is None
-    assert await status_of(lead_id) == LeadStatus.RESEARCHED
+def _rewrite_prompt(request: dict[str, Any]) -> str:
+    """The lead-specific input of a rewrite request (after the cached instructions)."""
+    content = request["input"]
+    return content if isinstance(content, str) else json.dumps(content)
 
 
-async def test_critical_code_check_skips_llm_qa_and_waits_for_review(
+async def test_qa_sends_a_critical_issue_back_to_the_writer_and_the_rewrite_passes(
     tenant_a: SeededTenant,
 ) -> None:
     lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
-    fake = FakeOpenAI().reply(structured_response(draft(li_invite="Hi {{first_name}}")))
+    wrong = "Thanks for connecting, Anna."
+    flagged = issue("li_msg_1", "wrong_name", "critical", wrong, detail="Lead is Ana, not Anna")
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(draft(li_msg_1=wrong + " How is ramp going?")))
+        .reply(structured_response(review(flagged)))
+        .reply(structured_response(draft(email=False)))  # rewrite: LinkedIn only
+        .reply(PASS)
+    )
     run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
-    assert run.outcome == "review" and len(fake.requests) == 1
-    [v1] = await sets_of(lead_id)
+    assert (run.outcome, run.versions) == ("approved", 2)
+
+    rewrite = _rewrite_prompt(fake.requests[2])
+    assert "QA FOUND THESE PROBLEMS" in rewrite and "Lead is Ana, not Anna" in rewrite
+    assert wrong in rewrite  # the previous draft, so the writer keeps what was fine
+    assert "CHANNELS\nlinkedin\n" in rewrite  # only the channel that failed
+
+    v1, v2 = await sets_of(lead_id)
+    assert not v1.qa_passed and v1.approved_at is None
+    assert v2.qa_passed and v2.approved_at is not None
+    assert v2.variables["li_msg_1"] == flat()["li_msg_1"]
+    assert v2.variables["email_1_body"] == v1.variables["email_1_body"]  # email kept
+    assert await status_of(lead_id) == LeadStatus.APPROVED
+    async with system_session() as db:
+        reasons = (
+            await db.scalars(
+                select(LeadStatusHistory.reason).where(LeadStatusHistory.lead_id == lead_id)
+            )
+        ).all()
+    assert "messages written, QA passed after 1 rewrite" in reasons
+
+
+async def test_at_most_two_rewrites_then_review_and_nothing_is_sent(
+    tenant_a: SeededTenant,
+) -> None:
+    lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    problems = [
+        issue("li_msg_1", "wrong_name", "critical", "Thanks for connecting, Ana."),
+        issue("email_2_body", "offensive", "critical", "Ana, one more thought."),
+        issue("li_invite", "banned_claim", "critical", "Would be good to connect."),
+    ]
+    fake = FakeOpenAI().reply(structured_response(draft()))
+    for n, problem in enumerate(problems):
+        fake.reply(structured_response(review(problem)))
+        if n < 2:
+            fake.reply(structured_response(draft()))  # a rewrite that fixes nothing new
+    run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
+    assert (run.outcome, run.versions) == ("review", 3)
+    assert run.reason == "QA found a critical issue after 2 rewrites"
+    assert len(fake.requests) == 6  # write, QA, rewrite, QA, rewrite, QA: then it stops
+    sets = await sets_of(lead_id)
+    assert [s.version for s in sets] == [1, 2, 3]
+    assert not any(s.qa_passed or s.approved_at for s in sets)
+    assert await status_of(lead_id) == LeadStatus.RESEARCHED
+
+
+async def test_a_rewrite_with_the_same_problem_stops_early(tenant_a: SeededTenant) -> None:
+    lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    flagged = issue("li_msg_1", "wrong_name", "critical", "Thanks for connecting, Ana.")
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(draft()))
+        .reply(structured_response(review(flagged)))
+        .reply(structured_response(draft(email=False)))
+        .reply(structured_response(review(flagged)))
+    )
+    run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
+    assert (run.outcome, run.versions) == ("review", 2)  # no second rewrite: no progress
+    assert len(fake.requests) == 4
+
+
+async def test_a_failed_code_check_is_rewritten_too(tenant_a: SeededTenant) -> None:
+    lead_id = await researched_lead(tenant_a, mode=ClientMode.AUTOPILOT)
+    fake = (
+        FakeOpenAI()
+        .reply(structured_response(draft(li_invite="Hi {{first_name}}")))
+        .reply(structured_response(draft(email=False)))  # rewrite (no LLM QA on v1)
+        .reply(PASS)
+    )
+    run = await write_for_lead(tenant_a.client.id, lead_id, llm=fake.client)
+    assert (run.outcome, run.versions) == ("approved", 2)
+    v1, v2 = await sets_of(lead_id)
     assert v1.qa_result and v1.qa_result["stage"] == "checks"
+    assert v2.variables["li_invite"] == flat()["li_invite"]
 
 
 async def test_only_the_leads_channels_are_written(tenant_a: SeededTenant) -> None:

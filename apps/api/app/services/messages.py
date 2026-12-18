@@ -4,14 +4,17 @@ For a `qualified` lead with a research brief and no messages yet:
 
 1. Read the lead, brief and client (then the transaction ends; no transaction stays
    open during OpenAI calls).
-2. Write once → QA. QA trims anything over a length limit and rewrites single
-   sentences with unsupported claims itself; the writer is never re-run. With
-   USE_OPENAI_BATCH the writing request is queued for the Batch API instead
-   (``services/llm_batches.py`` runs QA and stores the result).
-3. Store the final text as one message-set version (with the writer's angles) and
-   move the lead to `researched` (``store_messages``). Autopilot + QA passed: approve
-   it and move to `approved`. Otherwise (copilot, or a critical issue left) the lead
-   waits in the review queue.
+2. Write → QA (``write_and_check``). QA trims anything over a length limit and
+   rewrites single sentences with unsupported claims itself. A critical issue it
+   leaves sends the draft back to the writer with QA's issues (only the channels
+   that failed), then QA checks again: at most MAX_REWRITES times, and it stops
+   early when a rewrite leaves the same problems. With USE_OPENAI_BATCH the first
+   writing request is queued for the Batch API instead (``services/llm_batches.py``
+   then runs this same QA and rewrite loop live).
+3. Store every attempt as a message-set version, the last one final, and move the
+   lead to `researched` (``store_messages``). Autopilot + QA passed: approve it and
+   move to `approved`. Otherwise (copilot, or a critical issue still left after the
+   rewrites) the lead waits in the review queue; nothing is sent.
 
 LLM failures leave the lead `qualified` for a later run.
 """
@@ -26,16 +29,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.llm import CostTracker, LLMClient, LLMError, use_models
 from app.agents.qa import QAOutcome, review_messages
+from app.agents.qa.schemas import QAIssue, open_criticals
 from app.agents.research.schemas import ResearchBrief
 from app.agents.writing import (
     MessageVariables,
     WritingClient,
     WritingLead,
     WrittenMessages,
+    rewrite_messages,
     variables_for,
     write_messages,
     writing_request,
 )
+from app.agents.writing.schemas import CHANNEL_VARIABLES
 from app.config import get_settings
 from app.core.db import client_session
 from app.models.client import Client
@@ -53,6 +59,7 @@ from app.services.sourcing import budget_exhausted
 log = logging.getLogger(__name__)
 
 ACTOR = "system:writing"
+MAX_REWRITES = 2  # QA fail → the writer rewrites with QA's issues → QA again
 AUTOPILOT = "system:autopilot"
 
 
@@ -134,6 +141,70 @@ async def check(
         )
 
 
+@dataclass(frozen=True)
+class Attempt:
+    """One draft and what QA made of it."""
+
+    written: WrittenMessages
+    outcome: QAOutcome  # outcome.variables: the text after QA's own fixes
+
+
+def _issue_line(issue: QAIssue) -> str:
+    where = issue.variable or "all messages"
+    line = f"{where} ({issue.type}): {issue.detail}"
+    return f'{line}. Sentence: "{issue.sentence}"' if issue.sentence else line
+
+
+def _failing_channels(issues: list[QAIssue], channels: list[Channel]) -> list[Channel]:
+    """The channels whose messages have a problem; an issue on no one variable is all."""
+    failing = {
+        c for i in issues for c in channels if not i.variable or i.variable in CHANNEL_VARIABLES[c]
+    }
+    return [c for c in channels if c in failing] or list(channels)
+
+
+def _problems(issues: list[QAIssue]) -> set[tuple[str, str]]:
+    return {(i.variable, i.type) for i in issues}
+
+
+async def write_and_check(
+    ctx: WritingContext,
+    written: WrittenMessages,
+    costs: CostTracker,
+    llm: LLMClient | None = None,
+) -> list[Attempt]:
+    """QA the draft; on a critical issue QA could not fix, send it back to the writer
+    with the issues and QA the rewrite, at most MAX_REWRITES times. The last attempt
+    is the final one."""
+    attempts = [Attempt(written, await check(ctx, written.variables, costs, llm))]
+    while not attempts[-1].outcome.result.passed and len(attempts) <= MAX_REWRITES:
+        last = attempts[-1]
+        left = open_criticals(last.outcome.result.issues)
+        channels = _failing_channels(left, ctx.channels)
+        names = variables_for(channels)
+        previous = {k: v for k, v in last.outcome.variables.items() if k in names}
+        with use_models(ctx.models):
+            rewritten = await rewrite_messages(
+                ctx.lead,
+                ctx.seller,
+                ctx.brief,
+                channels,
+                previous,
+                [_issue_line(i) for i in left],
+                costs=costs,
+                client=llm,
+            )
+        merged = WrittenMessages(
+            {**last.outcome.variables, **rewritten.variables},
+            {**last.written.angles, **rewritten.angles},
+        )
+        attempts.append(Attempt(merged, await check(ctx, merged.variables, costs, llm)))
+        now_left = open_criticals(attempts[-1].outcome.result.issues)
+        if now_left and _problems(now_left) == _problems(left):
+            break  # no progress: the writer cannot fix it; a person decides
+    return attempts
+
+
 async def next_version(db: AsyncSession, client_id: UUID, lead_id: UUID) -> int:
     latest = await db.scalar(
         select(func.max(MessageSet.version)).where(
@@ -176,7 +247,7 @@ async def write_for_lead(
         if await budget_exhausted(db, client, now):
             return WriteRun(lead_id, "skipped", "monthly budget reached")
 
-    # 2. write once → QA (trim and sentence fixes inside QA)
+    # 2. write → QA → (rewrite → QA) at most MAX_REWRITES times
     costs = DbCostTracker(client_id, lead_id)
     try:
         with use_models(ctx.models):
@@ -194,44 +265,47 @@ async def write_for_lead(
             written = await write_messages(
                 ctx.lead, ctx.seller, ctx.brief, ctx.channels, costs=costs, client=llm
             )
-        outcome = await check(ctx, written.variables, costs, llm)
+        attempts = await write_and_check(ctx, written, costs, llm)
     except LLMError as exc:
         log.warning("writing failed client=%s lead=%s: %s", client_id, lead_id, type(exc).__name__)
         return WriteRun(lead_id, "failed", type(exc).__name__)
-    return await store_messages(client_id, lead_id, written, outcome, now=now)
+    return await store_messages(client_id, lead_id, attempts, now=now)
 
 
 async def store_messages(
     client_id: UUID,
     lead_id: UUID,
-    written: WrittenMessages,
-    outcome: QAOutcome,
+    attempts: list[Attempt],
     *,
     now: datetime | None = None,
 ) -> WriteRun:
-    """Step 3: one version with the final (fixed) text; approve it on autopilot."""
+    """Step 3: one version per attempt (the last is final); approve it on autopilot."""
     now = now or datetime.now(UTC)
-    result = outcome.result
+    result = attempts[-1].outcome.result
+    rewrites = len(attempts) - 1
     async with client_session(client_id) as db:
         lead = await db.get(Lead, lead_id, with_for_update=True)
         client = await db.get(Client, client_id)
         if lead is None or client is None or lead.status != LeadStatus.QUALIFIED:
             return WriteRun(lead_id, "skipped", "lead changed while writing")
-        message_set = MessageSet(
-            client_id=client_id,
-            lead_id=lead_id,
-            version=await next_version(db, client_id, lead_id),
-            variables=outcome.variables,
-            qa_result=result.model_dump(mode="json"),
-            qa_passed=result.passed,
-            angles=written.angles or None,
-            created_by=ACTOR,
-        )
-        db.add(message_set)
+        version = await next_version(db, client_id, lead_id)
+        for n, attempt in enumerate(attempts):
+            message_set = MessageSet(
+                client_id=client_id,
+                lead_id=lead_id,
+                version=version + n,
+                variables=attempt.outcome.variables,
+                qa_result=attempt.outcome.result.model_dump(mode="json"),
+                qa_passed=attempt.outcome.result.passed,
+                angles=attempt.written.angles or None,
+                created_by=ACTOR,
+            )
+            db.add(message_set)
+        after = f" after {rewrites} rewrite{'s' if rewrites > 1 else ''}" if rewrites else ""
         reason = (
-            "messages written, QA passed"
+            f"messages written, QA passed{after}"
             if result.passed
-            else "messages need review: QA found a critical issue"
+            else f"messages need review: QA found a critical issue{after}"
         )
         await transition(db, lead, LeadStatus.RESEARCHED, reason, ACTOR)
         run_outcome = "review"
@@ -243,15 +317,21 @@ async def store_messages(
         await db.commit()
 
     log.info(
-        "writing done client=%s lead=%s passed=%s trimmed=%d fixed=%d outcome=%s",
+        "writing done client=%s lead=%s passed=%s rewrites=%d trimmed=%d fixed=%d outcome=%s",
         client_id,
         lead_id,
         result.passed,
+        rewrites,
         len(result.trimmed),
         result.fixed,
         run_outcome,
     )
-    return WriteRun(lead_id, run_outcome, None if result.passed else "QA found a critical issue", 1)
+    return WriteRun(
+        lead_id,
+        run_outcome,
+        None if result.passed else f"QA found a critical issue{after}",
+        len(attempts),
+    )
 
 
 async def leads_awaiting_messages(

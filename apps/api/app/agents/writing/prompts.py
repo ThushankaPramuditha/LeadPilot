@@ -77,6 +77,17 @@ RESEARCH
 {research_brief}
 """
 
+# Appended after LEAD_PROMPT when QA sent the draft back (the prefix stays cacheable).
+REWRITE = """
+YOUR PREVIOUS DRAFT
+{previous}
+
+QA FOUND THESE PROBLEMS
+{issues}
+
+Rewrite the messages above. Fix every problem listed: remove or rephrase each flagged sentence so it only says what RESEARCH or CLIENT supports, use the right names, stay within the length limits. Keep everything QA did not flag as close to the previous draft as you can. Do not add new facts to replace removed ones; a question or a general observation is fine.
+"""
+
 _SPLIT = "CLIENT\n{client_profile}"
 INSTRUCTIONS = PROMPT[: PROMPT.index(_SPLIT)].rstrip() + "\n"
 LEAD_PROMPT = PROMPT[PROMPT.index(_SPLIT) :]

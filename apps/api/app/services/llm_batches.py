@@ -5,7 +5,7 @@
   outside any transaction.
 - ``collect``: for each submitted batch that has finished, read every job's response,
   record its cost at the Batch price, and apply it exactly as the live path would:
-  `structure` → ``research.store_brief``; `write` → QA (live, cheap) →
+  `structure` → ``research.store_brief``; `write` → QA and any rewrites (live) →
   ``messages.store_messages``. The job becomes `done`, or `failed` (the lead is then
   picked up again by the safety-net scan).
 
@@ -37,7 +37,7 @@ from app.models.enums import Channel, LeadStatus
 from app.models.lead import Lead
 from app.models.llm_batch_job import LLMBatchJob
 from app.services.costs import DbCostTracker
-from app.services.messages import check, load_context, store_messages
+from app.services.messages import load_context, store_messages, write_and_check
 from app.services.research import store_brief
 
 log = logging.getLogger(__name__)
@@ -115,8 +115,8 @@ async def _apply_write(
         ctx = await load_context(db, client, lead)
     if ctx is None:
         return "skipped"
-    outcome = await check(ctx, written.variables, costs, llm)
-    return (await store_messages(job.client_id, job.lead_id, written, outcome)).outcome
+    attempts = await write_and_check(ctx, written, costs, llm)
+    return (await store_messages(job.client_id, job.lead_id, attempts)).outcome
 
 
 async def _finish(job_id: UUID, status: str, error: str | None = None) -> None:

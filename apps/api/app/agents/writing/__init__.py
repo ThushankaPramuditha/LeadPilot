@@ -5,6 +5,7 @@ from app.agents.writing.agent import (
     brief_json,
     client_profile,
     read_draft,
+    rewrite_messages,
     write_messages,
     writing_request,
 )
@@ -37,6 +38,7 @@ __all__ = [
     "brief_json",
     "client_profile",
     "read_draft",
+    "rewrite_messages",
     "variables_for",
     "write_messages",
     "writing_request",

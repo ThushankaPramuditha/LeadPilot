@@ -4,11 +4,14 @@ One structured call (MODEL_WRITING, max WRITER_MAX_OUTPUT_TOKENS) writes every
 requested channel. The model sees only the compact brief and a compact client profile,
 never raw research notes. The static prompt goes first (``instructions``) and the
 lead-specific data last, so OpenAI's prompt cache reuses the prefix across leads.
-There is no full rewrite: QA fixes single sentences instead (§8.4).
+QA fixes small problems itself (single sentences, length); a critical problem it
+cannot fix sends the draft back here (``rewrite_messages``): the same prompt plus the
+previous draft and QA's issues, for the channels that failed only (§8.4).
 
 Pure function of its inputs; the caller stores the result.
 """
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -116,6 +119,36 @@ async def write_messages(
         lead_prompt(lead, seller, brief, channels),
         MessageDraft,
         "write_messages",
+        costs=costs,
+        instructions=prompts.INSTRUCTIONS,
+        max_output_tokens=get_settings().writer_max_output_tokens,
+        client=client,
+    )
+    return read_draft(draft, channels)
+
+
+async def rewrite_messages(
+    lead: WritingLead,
+    seller: WritingClient,
+    brief: ResearchBrief,
+    channels: list[Channel],
+    previous: MessageVariables,
+    issues: list[str],
+    *,
+    costs: CostTracker,
+    client: LLMClient | None = None,
+) -> WrittenMessages:
+    """Rewrite ``channels`` after QA failed them. ``previous``: the draft QA saw (those
+    channels' variables); ``issues``: QA's problems, one line each."""
+    prompt = lead_prompt(lead, seller, brief, channels) + prompts.REWRITE.format(
+        previous=json.dumps(previous, indent=1, ensure_ascii=False),
+        issues="\n".join(f"- {i}" for i in issues) or "- (none given)",
+    )
+    draft = await call_structured(
+        require_model("model_writing"),
+        prompt,
+        MessageDraft,
+        "rewrite_messages",
         costs=costs,
         instructions=prompts.INSTRUCTIONS,
         max_output_tokens=get_settings().writer_max_output_tokens,

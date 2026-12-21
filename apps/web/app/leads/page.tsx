@@ -318,15 +318,15 @@ function LeadsView() {
                     .filter(Boolean)
                     .join(" · ")}
                 />
-                {lead.signals?.map((s) => (
-                  <span
-                    key={s.text}
-                    className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface-ice px-2 py-0.5 text-xs text-rocket-ink"
-                    title={s.url ?? undefined}
-                  >
-                    {s.text}
-                    {s.date && (
-                      <span className="text-subtle">
+                {lead.signals?.map((s) => {
+                  // One line per chip: long text (a LinkedIn post) is cut, shown whole on hover.
+                  const chip =
+                    "mt-1 flex w-fit max-w-md items-center gap-1 rounded-full bg-surface-ice px-2 py-0.5 text-xs text-rocket-ink";
+                  const body = (
+                    <>
+                      <span className="min-w-0 truncate">{s.text}</span>
+                      {s.date && (
+                        <span className="shrink-0 whitespace-nowrap text-subtle">
                         ·{" "}
                         {s.kind === "hiring" || s.kind === "post"
                           ? "posted "
@@ -337,9 +337,27 @@ function LeadsView() {
                               : ""}
                         {s.date}
                       </span>
-                    )}
-                  </span>
-                ))}
+                      )}
+                    </>
+                  );
+                  return s.url ? (
+                    <a
+                      key={s.text}
+                      href={s.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className={`${chip} hover:underline`}
+                      title={`${s.text} (opens the source)`}
+                    >
+                      {body}
+                    </a>
+                  ) : (
+                    <span key={s.text} className={chip} title={s.text}>
+                      {body}
+                    </span>
+                  );
+                })}
               </TableCell>
               <TableCell>
                 <StatusBadge status={lead.status} />

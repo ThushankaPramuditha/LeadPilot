@@ -4872,7 +4872,8 @@
             "enum": [
               "hiring",
               "funding",
-              "tech"
+              "tech",
+              "new_role"
             ],
             "title": "Kind"
           },

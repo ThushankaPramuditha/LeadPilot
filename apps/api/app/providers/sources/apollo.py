@@ -21,6 +21,10 @@
   and ``currently_not_using_any_of_technology_uids[]`` (free). Apollo ids are the tool's
   name in lowercase with ``_`` for spaces and dots (``tech_uid``). A lead is told "Uses X"
   only when its company's technologies (from enrichment) name a wanted tool.
+- New executive signal: there is no search filter for time in role; enrichment returns
+  ``employment_history`` (``current``, ``start_date``, ``title``). A director-level or
+  higher lead whose current role started in the last ``NEW_ROLE_DAYS`` is told "New in
+  role". Free: the data comes with the enrichment already paid for.
 
 So: search (free), drop people we already have, then pay to enrich only new ones.
 """
@@ -40,7 +44,15 @@ PER_PAGE = 100
 MAX_PAGE = 500  # Apollo shows at most 500 pages x 100 people per search
 ENRICH_BATCH = 10
 ORG_PER_PAGE = 100
-JOB_POSTS_PER_PAGE = 50  # one page per company: 1 credit, plenty to find the role
+JOB_POSTS_PER_PAGE = 50
+NEW_ROLE_DAYS = 90
+# Seniorities (Apollo's) for which a new role is worth mentioning: they decide on buying.
+EXECUTIVE_SENIORITIES = {
+    "c_suite",
+    "vp",
+    "head",
+    "director",
+}  # one page per company: 1 credit, plenty to find the role
 REF_PREFIX = "apollo:"
 
 # Our seniority levels (services.scoring.SENIORITIES) -> Apollo's person_seniorities values.
@@ -73,6 +85,32 @@ def tech_signal(technologies: list[str], wanted: list[str]) -> dict[str, Any] | 
         if (found := have.get(tech_uid(name))) is not None:
             return {"kind": "tech", "text": f"Uses {found}", "date": None, "url": None}
     return None
+
+
+def role_start(person: dict[str, Any]) -> str | None:
+    """The start date (YYYY-MM-DD, or less precise) of the person's current job."""
+    for job in person.get("employment_history") or []:
+        if isinstance(job, dict) and job.get("current") and (start := _text(job.get("start_date"))):
+            return start[:10]
+    return None
+
+
+def new_role_signal(lead: RawLead, today: date) -> dict[str, Any] | None:
+    """ "New in role: <title>" for an executive who started in the last NEW_ROLE_DAYS."""
+    if not lead.role_started or (lead.seniority or "").casefold() not in EXECUTIVE_SENIORITIES:
+        return None
+    try:
+        started = date.fromisoformat(lead.role_started[:10])
+    except ValueError:
+        return None  # a month or year only: too vague to say "new"
+    if not today - timedelta(days=NEW_ROLE_DAYS) <= started <= today:
+        return None
+    return {
+        "kind": "new_role",
+        "text": f"New in role: {lead.title}" if lead.title else "New in role",
+        "date": started.isoformat(),
+        "url": None,
+    }
 
 
 def _company_filters(profile: ClientProfile) -> dict[str, Any]:
@@ -216,6 +254,7 @@ def lead_from_match(person: dict[str, Any]) -> RawLead:
         location=location or None,
         organization_id=_text(str(org["id"])) if org.get("id") else None,
         technologies=_technologies(org),
+        role_started=role_start(person),
     )
 
 
@@ -340,6 +379,10 @@ class ApolloClient:
             result = await self._search_funded(client, limit, start_page, exclude_refs)
         else:
             result = await self._search_people(client, limit, start_page, exclude_refs)
+        today = datetime.now(UTC).date()
+        for lead in result.leads:
+            if signal := new_role_signal(lead, today):
+                lead.signals = [*lead.signals, signal]
         if client.tech_uses_any:
             for lead in result.leads:
                 if signal := tech_signal(lead.technologies, client.tech_uses_any):

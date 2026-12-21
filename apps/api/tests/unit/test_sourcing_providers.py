@@ -10,7 +10,7 @@ import pytest
 import respx
 
 from app.models.enums import EmailStatus
-from app.providers.base import ClientProfile
+from app.providers.base import ClientProfile, RawLead
 from app.providers.http import (
     ProviderAuthError,
     ProviderHTTP,
@@ -23,6 +23,8 @@ from app.providers.sources.apollo import (
     company_search_params,
     funding_signal,
     hiring_signal,
+    new_role_signal,
+    role_start,
     search_params,
     tech_signal,
     tech_uid,
@@ -113,6 +115,7 @@ async def test_search_skips_known_people_and_enriches_the_rest() -> None:
         "location": "Austin, Texas, United States",
         "organization_id": lead.organization_id,
         "technologies": lead.technologies,
+        "role_started": lead.role_started,
         "signals": [],
     }
     assert (result.credits_used, result.total_available) == (1, 3)
@@ -201,6 +204,30 @@ def test_tech_signal_only_with_data() -> None:
         "url": None,
     }
     assert tech_signal([], ["HubSpot"]) is None  # the company's tools are unknown: no claim
+
+
+def test_new_executive_is_flagged_from_the_current_job() -> None:
+    person = {
+        "employment_history": [
+            {"current": False, "start_date": "2019-01-01", "title": "Director"},
+            {"current": True, "start_date": "2026-10-15", "title": "VP Sales"},
+        ]
+    }
+    assert role_start(person) == "2026-10-15"
+    assert role_start({}) is None
+
+    today = date(2026, 12, 21)
+    vp = RawLead(source_ref="apollo:1", title="VP Sales", seniority="vp", role_started="2026-10-15")
+    assert new_role_signal(vp, today) == {
+        "kind": "new_role",
+        "text": "New in role: VP Sales",
+        "date": "2026-10-15",
+        "url": None,
+    }
+    old = vp.model_copy(update={"role_started": "2026-01-10"})
+    manager = vp.model_copy(update={"seniority": "manager"})
+    vague = vp.model_copy(update={"role_started": "2026-10"})
+    assert [new_role_signal(x, today) for x in (old, manager, vague)] == [None, None, None]
 
 
 def test_funding_signal_text() -> None:

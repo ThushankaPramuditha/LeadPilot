@@ -49,6 +49,7 @@ class RawLead(BaseModel):
     location: str | None = None
     organization_id: str | None = None  # the source's company id, for company look-ups
     technologies: list[str] = []  # the company's tools, when the source knows them
+    role_started: str | None = None  # start of the current job (YYYY-MM-DD), when known
     signals: list[dict[str, Any]] = []  # schemas.lead.LeadSignal dicts
 
 

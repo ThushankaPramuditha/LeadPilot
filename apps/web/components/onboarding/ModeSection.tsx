@@ -42,7 +42,7 @@ export function ModeSection({
 
   return (
     <section className="card section">
-      <h2>3. Approval mode</h2>
+      <h2>2. Approval mode</h2>
       <div className="mode-grid">
         {MODES.map((m) => (
           <button

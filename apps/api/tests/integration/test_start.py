@@ -34,10 +34,10 @@ async def test_start_runs_sourcing_now_and_daily_until_paused(
 
     early = await api.post("/api/v1/client/start", headers=h)
     assert early.status_code == 422
-    for missing in ("choose a plan", "company profile", "lead search"):
+    for missing in ("company profile", "lead search"):
         assert missing in early.json()["detail"]
     overview = (await api.get("/api/v1/client", headers=h)).json()
-    assert len(overview["setup"]["start_blockers"]) >= 3
+    assert len(overview["setup"]["start_blockers"]) >= 2
 
     plan = await api.post("/api/v1/admin/plans", json=PLAN, headers=platform.admin_headers)
     await api.put("/api/v1/client/plan", json={"plan_id": plan.json()["id"]}, headers=h)

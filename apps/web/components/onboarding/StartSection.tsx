@@ -35,7 +35,7 @@ export function StartSection({
   return (
     <section className="card section flex flex-col gap-4" aria-labelledby="start-title">
       <div className="flex flex-col gap-1">
-        <h2 id="start-title">4. Start</h2>
+        <h2 id="start-title">3. Start</h2>
         <p className="small muted m-0">
           {started
             ? `LeadPilot is running: it finds up to ${profile.daily_lead_quota} new leads a day, researches them and writes their messages.`

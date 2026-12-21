@@ -13,7 +13,6 @@ import {
   type ClientHealth,
   type ClientSending,
   type IntegrationProvider,
-  type Plan,
 } from "@/lib/api/client";
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -241,69 +240,10 @@ function Sending({ clientId }: { clientId: string }) {
   );
 }
 
-function PlanPicker({
-  client,
-  plans,
-  onSaved,
-}: {
-  client: ClientHealth;
-  plans: Plan[];
-  onSaved: () => void;
-}) {
-  const current = client.plan_id ?? "";
-  const [value, setValue] = useState(current);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => setValue(current), [current]);
-
-  async function save() {
-    setBusy(true);
-    setMessage(null);
-    setError(null);
-    try {
-      await api.admin.assignPlan(client.id, value || null);
-      setMessage(value ? "Plan set; its limits apply now" : "Plan removed; limits are set by hand");
-      onSaved();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not change the plan");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Plans no longer offered stay listed only for the clients already on them.
-  const choices = plans.filter((p) => p.active || p.id === current);
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="flex min-w-60 flex-1 flex-col gap-1">
-        <span className="label">
-          Plan <span className="hint">clients choose their own; change it here only to override</span>
-        </span>
-        <select value={value} onChange={(e) => setValue(e.target.value)}>
-          <option value="">No plan (limits set by hand)</option>
-          {choices.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} · ${Number(p.price_usd_month)}/mo
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button onClick={save} disabled={busy || value === current}>
-        {busy ? "Saving…" : "Set plan"}
-      </Button>
-      {message && <span className="ok">{message}</span>}
-      {error && <span className="error">{error}</span>}
-    </div>
-  );
-}
-
 /** Admin → Client sending: per client, which keys it runs on, its webhook URLs and the
  * campaigns in the shared workspace that send its messages. */
-export function ClientSendingCard({ plansVersion = 0 }: { plansVersion?: number }) {
+export function ClientSendingCard() {
   const [clients, setClients] = useState<ClientHealth[] | null>(null);
-  const [plans, setPlans] = useState<Plan[]>([]);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -317,15 +257,7 @@ export function ClientSendingCard({ plansVersion = 0 }: { plansVersion?: number 
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load clients"));
   }, []);
 
-  useEffect(() => loadClients(), [loadClients, plansVersion]);
-  useEffect(() => {
-    api.admin
-      .plans()
-      .then(setPlans)
-      .catch(() => setPlans([]));
-  }, [plansVersion]);
-
-  const client = clients?.find((c) => c.id === selected);
+  useEffect(() => loadClients(), [loadClients]);
 
   return (
     <section className="card section flex flex-col gap-4" aria-labelledby="client-sending-title">
@@ -347,14 +279,12 @@ export function ClientSendingCard({ plansVersion = 0 }: { plansVersion?: number 
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
-                {c.plan ? ` · ${c.plan}` : ""}
                 {c.problems.length ? ` (${c.problems.length} problem${c.problems.length > 1 ? "s" : ""})` : ""}
               </option>
             ))}
           </select>
         </label>
       )}
-      {client && <PlanPicker client={client} plans={plans} onSaved={loadClients} />}
       {selected && <Sending clientId={selected} />}
     </section>
   );

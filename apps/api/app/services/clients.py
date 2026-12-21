@@ -102,8 +102,6 @@ async def set_mode(db: AsyncSession, ctx: TenantContext, mode: ClientMode) -> Cl
 async def start_blockers(db: AsyncSession, ctx: TenantContext, client: Client) -> list[str]:
     """What must be done before LeadPilot can start finding leads (empty: ready)."""
     blockers = []
-    if client.plan_id is None:
-        blockers.append("choose a plan")
     if not is_profile_complete(client):
         blockers.append("complete the company profile (offer and ideal customer)")
     if client.daily_lead_quota <= 0:

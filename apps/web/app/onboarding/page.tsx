@@ -8,23 +8,20 @@ import { ModeSection } from "@/components/onboarding/ModeSection";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
 import { StartSection } from "@/components/onboarding/StartSection";
 import { Page, PageHeader } from "@/components/PageHeader";
-import { PlanChooser } from "@/components/PlanChooser";
 import { api, ApiError, type ClientOverview } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 /** Numbered step tiles (DESIGN.md §6.6): black while open, blue with a check when done. */
 function Steps({ overview }: { overview: ClientOverview }) {
   const { setup, profile } = overview;
-  const onPlan = Boolean(profile.plan_id);
   const started = Boolean(profile.started_at);
   const steps = [
-    { id: "plan", title: "Choose your plan", note: onPlan ? "Chosen" : "What LeadPilot does for you", done: onPlan },
     { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
     { id: "mode", title: "Approval mode", note: profile.mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
     { id: "start", title: "Start", note: started ? "Running" : "Find your first leads", done: started },
   ];
   return (
-    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-3">
       {steps.map((step, i) => (
         <li key={step.id}>
           <a
@@ -74,7 +71,7 @@ export default function OnboardingPage() {
     <PageHeader
       section="Onboarding"
       title="Set up your workspace"
-      description="Choose a plan, tell LeadPilot what you sell, then press Start. LeadPilot then finds leads, checks their emails, writes the messages and sends them for you."
+      description="Tell LeadPilot what you sell, choose the approval mode, then press Start. LeadPilot then finds leads, checks their emails, writes the messages and sends them for you."
     />
   );
   if (error)
@@ -96,20 +93,8 @@ export default function OnboardingPage() {
     <Page narrow>
       {header}
       <Steps overview={overview} />
-      <section id="plan" className="card section flex scroll-mt-20 flex-col gap-4" aria-labelledby="plan-title">
-        <div className="flex flex-col gap-1">
-          <h2 id="plan-title">1. Choose your plan</h2>
-          <p className="small muted m-0">
-            Your plan sets how many new leads LeadPilot finds for you, the channels it uses and
-            your AI and data budget. You can change it later in Settings.
-          </p>
-        </div>
-        <PlanChooser currentPlanId={overview.profile.plan_id} onChosen={refresh} />
-      </section>
       <div id="profile" className="scroll-mt-20">
-        {/* Remounts when the plan changes, to show the plan's budget and daily leads. */}
         <ProfileSection
-          key={overview.profile.plan_id ?? "no-plan"}
           profile={overview.profile}
           onSaved={setOverview}
         />

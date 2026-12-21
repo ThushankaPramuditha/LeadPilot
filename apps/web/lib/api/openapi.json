@@ -3811,6 +3811,41 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HiringSignal": {
+        "properties": {
+          "job_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Job Titles",
+            "description": "Roles in the company's open job posts"
+          },
+          "posted_within_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Posted Within Days",
+            "default": 30
+          },
+          "min_open_jobs": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Min Open Jobs",
+            "description": "Open jobs, any role",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_titles"
+        ],
+        "title": "HiringSignal",
+        "description": "Only companies hiring now for these roles: a sign they need help with that work."
+      },
       "IcpProfile": {
         "properties": {
           "description": {
@@ -3884,6 +3919,16 @@
             "maxItems": 50,
             "title": "Locations",
             "description": "Matched as substrings"
+          },
+          "hiring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4221,6 +4266,20 @@
             ],
             "title": "Status Reason"
           },
+          "signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeadSignal"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signals"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4529,6 +4588,20 @@
             ],
             "title": "Status Reason"
           },
+          "signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeadSignal"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signals"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -4682,6 +4755,48 @@
           "reason"
         ],
         "title": "LeadProgressOut"
+      },
+      "LeadSignal": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "hiring",
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "LeadSignal",
+        "description": "Why a lead was picked now. Shown to the client and given to the writer as a fact."
       },
       "LeadSourceKind": {
         "type": "string",

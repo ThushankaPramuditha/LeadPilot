@@ -1,8 +1,10 @@
 """`leads` table (§6). Status changes only through services.lead_status.transition."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, Index, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantMixin, str_enum
@@ -41,6 +43,9 @@ class Lead(TenantMixin, Base):
     source: Mapped[LeadSourceKind] = mapped_column(str_enum(LeadSourceKind, "lead_source"))
     source_ref: Mapped[str | None] = mapped_column(String(255))
     icp_score: Mapped[int | None]
+    # Why this lead now, e.g. [{"kind": "hiring", "text": "Hiring: SDR", "date": "2026-12-12",
+    # "url": "..."}] (schemas.lead.LeadSignal).
+    signals: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
 
     status: Mapped[LeadStatus] = mapped_column(
         str_enum(LeadStatus, "lead_status"), default=LeadStatus.NEW, index=True

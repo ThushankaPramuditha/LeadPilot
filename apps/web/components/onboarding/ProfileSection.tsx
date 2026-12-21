@@ -25,6 +25,9 @@ interface Form {
   locations: string;
   sizeMin: string;
   sizeMax: string;
+  hiringOn: string; // "1" when only companies hiring now are wanted
+  hiringTitles: string;
+  hiringDays: string;
   brandVoice: string;
   bannedPhrases: string;
   scoreThreshold: string;
@@ -52,6 +55,9 @@ function fromProfile(p: Profile): Form {
     locations: lines(p.icp.locations),
     sizeMin: p.icp.company_size_min?.toString() ?? "",
     sizeMax: p.icp.company_size_max?.toString() ?? "",
+    hiringOn: p.icp.hiring ? "1" : "",
+    hiringTitles: lines(p.icp.hiring?.job_titles),
+    hiringDays: String(p.icp.hiring?.posted_within_days ?? 30),
     brandVoice: p.brand_voice ?? "",
     bannedPhrases: lines(p.banned_phrases),
     scoreThreshold: String(p.score_threshold),
@@ -73,6 +79,14 @@ function toUpdate(f: Form): ClientProfileUpdate {
       locations: toList(f.locations),
       company_size_min: toInt(f.sizeMin),
       company_size_max: toInt(f.sizeMax),
+      hiring:
+        f.hiringOn && toList(f.hiringTitles).length
+          ? {
+              job_titles: toList(f.hiringTitles),
+              posted_within_days: toInt(f.hiringDays) ?? 30,
+              min_open_jobs: 1,
+            }
+          : null,
     },
     brand_voice: f.brandVoice,
     banned_phrases: toList(f.bannedPhrases),
@@ -281,6 +295,41 @@ export function ProfileSection({
             <input type="number" min={1} value={form.sizeMax} onChange={set("sizeMax")} />
           </label>
         </div>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.hiringOn)}
+              onChange={(e) => setForm((f) => ({ ...f, hiringOn: e.target.checked ? "1" : "" }))}
+            />
+            Only companies that are hiring right now
+          </label>
+          <p className="small muted m-0">
+            A company hiring for a role you help with usually needs you now. Messages can then
+            open with the open job, e.g. &ldquo;Saw you&apos;re hiring an SDR&hellip;&rdquo;.
+          </p>
+          {form.hiringOn && (
+            <div className="pair">
+              <label>
+                Hiring for <span className="hint">one role per line, e.g. SDR, Account Executive</span>
+                <textarea rows={3} value={form.hiringTitles} onChange={set("hiringTitles")} />
+              </label>
+              <label>
+                Job posted in the last
+                <select value={form.hiringDays} onChange={set("hiringDays")}>
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                  <option value="90">90 days</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {form.hiringOn && !toList(form.hiringTitles).length && (
+            <p className="small error m-0">Add at least one role, or untick this.</p>
+          )}
+        </fieldset>
         <label className="wide">
           Brand voice {tag("brandVoice")}
           <textarea rows={2} value={form.brandVoice} onChange={set("brandVoice")} />

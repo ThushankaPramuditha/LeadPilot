@@ -83,6 +83,9 @@ def profile_for(client: Client) -> ClientProfile:
         company_size_min=icp.company_size_min,
         company_size_max=icp.company_size_max,
         locations=icp.locations,
+        hiring_job_titles=icp.hiring.job_titles if icp.hiring else [],
+        hiring_within_days=icp.hiring.posted_within_days if icp.hiring else None,
+        hiring_min_jobs=icp.hiring.min_open_jobs if icp.hiring else None,
     )
 
 
@@ -121,6 +124,7 @@ def to_lead_input(raw: RawLead) -> LeadInput:
         company_size=raw.company_size,
         location=_clip(raw.location, "location"),
         email_status=raw.email_status if email else LeadInput.email_status,
+        signals=raw.signals or None,
     )
 
 

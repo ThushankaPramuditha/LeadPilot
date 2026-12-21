@@ -275,6 +275,16 @@ function LeadsView() {
                   }
                   sub={[lead.title, lead.company_name ?? lead.company_domain].filter(Boolean).join(" · ")}
                 />
+                {lead.signals?.map((s) => (
+                  <span
+                    key={s.text}
+                    className="mt-1 inline-flex items-center gap-1 rounded-full bg-surface-ice px-2 py-0.5 text-xs text-rocket-ink"
+                    title={s.url ?? undefined}
+                  >
+                    {s.text}
+                    {s.date && <span className="text-subtle">· posted {s.date}</span>}
+                  </span>
+                ))}
               </TableCell>
               <TableCell>
                 <StatusBadge status={lead.status} />

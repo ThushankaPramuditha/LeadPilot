@@ -1429,6 +1429,28 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HiringSignal
+         * @description Only companies hiring now for these roles: a sign they need help with that work.
+         */
+        HiringSignal: {
+            /**
+             * Job Titles
+             * @description Roles in the company's open job posts
+             */
+            job_titles: string[];
+            /**
+             * Posted Within Days
+             * @default 30
+             */
+            posted_within_days: number;
+            /**
+             * Min Open Jobs
+             * @description Open jobs, any role
+             * @default 1
+             */
+            min_open_jobs: number;
+        };
+        /**
          * IcpProfile
          * @description Ideal customer profile, stored in ``clients.icp``. Empty list = no constraint.
          *
@@ -1462,6 +1484,7 @@ export interface components {
              * @description Matched as substrings
              */
             locations?: string[];
+            hiring?: components["schemas"]["HiringSignal"] | null;
         };
         /** IntegrationOut */
         IntegrationOut: {
@@ -1567,6 +1590,8 @@ export interface components {
             status: components["schemas"]["LeadStatus"];
             /** Status Reason */
             status_reason: string | null;
+            /** Signals */
+            signals?: components["schemas"]["LeadSignal"][] | null;
             /**
              * Created At
              * Format: date-time
@@ -1647,6 +1672,8 @@ export interface components {
             status: components["schemas"]["LeadStatus"];
             /** Status Reason */
             status_reason: string | null;
+            /** Signals */
+            signals?: components["schemas"]["LeadSignal"][] | null;
             /**
              * Created At
              * Format: date-time
@@ -1692,6 +1719,23 @@ export interface components {
             stage: "checking" | "researching" | "writing" | "review" | "approved" | "sent" | "rejected";
             /** Reason */
             reason: string | null;
+        };
+        /**
+         * LeadSignal
+         * @description Why a lead was picked now. Shown to the client and given to the writer as a fact.
+         */
+        LeadSignal: {
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "hiring";
+            /** Text */
+            text: string;
+            /** Date */
+            date?: string | null;
+            /** Url */
+            url?: string | null;
         };
         /**
          * LeadSourceKind

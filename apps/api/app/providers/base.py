@@ -2,7 +2,7 @@
 
 from collections.abc import Collection
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,10 @@ class ClientProfile(BaseModel):
     company_size_min: int | None = None
     company_size_max: int | None = None
     locations: list[str] = []
+    # Hiring signal: only companies with open job posts for these roles.
+    hiring_job_titles: list[str] = []
+    hiring_within_days: int | None = None
+    hiring_min_jobs: int | None = None
 
 
 class RawLead(BaseModel):
@@ -37,6 +41,8 @@ class RawLead(BaseModel):
     industry: str | None = None
     company_size: int | None = None
     location: str | None = None
+    organization_id: str | None = None  # the source's company id, for company look-ups
+    signals: list[dict[str, Any]] = []  # schemas.lead.LeadSignal dicts
 
 
 class SourcingResult(BaseModel):

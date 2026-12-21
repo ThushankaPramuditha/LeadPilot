@@ -12,6 +12,15 @@ from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
 from app.schemas.review import MessageSetOut
 
 
+class LeadSignal(BaseModel):
+    """Why a lead was picked now. Shown to the client and given to the writer as a fact."""
+
+    kind: Literal["hiring"]
+    text: str  # e.g. "Hiring: Sales Development Representative"
+    date: str | None = None  # YYYY-MM-DD, when the source dates it
+    url: str | None = None
+
+
 class LeadOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -28,6 +37,7 @@ class LeadOut(BaseModel):
     icp_score: int | None
     status: LeadStatus
     status_reason: str | None
+    signals: list[LeadSignal] | None = None
     created_at: datetime
     updated_at: datetime
 

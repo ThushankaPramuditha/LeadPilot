@@ -9,6 +9,16 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.models.enums import ClientMode, IntegrationProvider, IntegrationStatus
 
 
+class HiringSignal(BaseModel):
+    """Only companies hiring now for these roles: a sign they need help with that work."""
+
+    job_titles: list[str] = Field(
+        min_length=1, max_length=20, description="Roles in the company's open job posts"
+    )
+    posted_within_days: int = Field(default=30, ge=1, le=90)
+    min_open_jobs: int = Field(default=1, ge=1, le=100, description="Open jobs, any role")
+
+
 class IcpProfile(BaseModel):
     """Ideal customer profile, stored in ``clients.icp``. Empty list = no constraint.
 
@@ -28,6 +38,7 @@ class IcpProfile(BaseModel):
     locations: list[str] = Field(
         default_factory=list, max_length=50, description="Matched as substrings"
     )
+    hiring: HiringSignal | None = None
 
     @model_validator(mode="after")
     def _size_range(self) -> "IcpProfile":

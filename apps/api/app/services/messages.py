@@ -22,6 +22,7 @@ LLM failures leave the lead `qualified` for a later run.
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -30,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.llm import CostTracker, LLMClient, LLMError, use_models
 from app.agents.qa import QAOutcome, review_messages
 from app.agents.qa.schemas import QAIssue, open_criticals
-from app.agents.research.schemas import ResearchBrief
+from app.agents.research.schemas import RecentEvent, ResearchBrief
 from app.agents.writing import (
     MessageVariables,
     WritingClient,
@@ -85,6 +86,24 @@ class WritingContext:
         return variables_for(self.channels)
 
 
+def with_signals(brief: ResearchBrief, signals: list[dict[str, Any]] | None) -> ResearchBrief:
+    """The lead's signals (e.g. its company is hiring for a role) as the first recent
+    events of the brief: the writer may open with them, and QA checks every claim
+    against the brief, so a signal the lead does not have is caught like any fact."""
+    if not signals:
+        return brief
+    events = [
+        RecentEvent(
+            fact=str(s.get("text") or ""),
+            date=str(s.get("date") or ""),
+            source_url=str(s.get("url") or ""),
+        )
+        for s in signals
+        if s.get("text")
+    ]
+    return brief.model_copy(update={"recent_events": [*events, *brief.recent_events]})
+
+
 async def load_context(db: AsyncSession, client: Client, lead: Lead) -> WritingContext | None:
     """Everything the agents need about one lead; None when it has no brief."""
     record = await db.scalar(
@@ -112,7 +131,7 @@ async def load_context(db: AsyncSession, client: Client, lead: Lead) -> WritingC
             pain_points=icp.pain_points,
             ideal_customer=icp.description or ", ".join([*icp.titles, *icp.industries]),
         ),
-        brief=ResearchBrief.model_validate(record.brief),
+        brief=with_signals(ResearchBrief.model_validate(record.brief), lead.signals),
         channels=channels,
         models=dict(client.ai_models or {}),
     )

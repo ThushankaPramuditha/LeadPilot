@@ -1,6 +1,7 @@
 """Apollo search/enrichment and MillionVerifier adapters (respx; no network)."""
 
 import json
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from app.providers.http import (
     ProviderUnavailable,
 )
 from app.providers.sources.apollo import BASE_URL as AP
-from app.providers.sources.apollo import ApolloClient, search_params
+from app.providers.sources.apollo import ApolloClient, hiring_signal, search_params
 from app.providers.verification.verifier import BASE_URL as MV
 from app.providers.verification.verifier import MillionVerifierClient
 
@@ -102,9 +103,58 @@ async def test_search_skips_known_people_and_enriches_the_rest() -> None:
         "industry": "computer software",
         "company_size": 250,
         "location": "Austin, Texas, United States",
+        "organization_id": lead.organization_id,
+        "signals": [],
     }
     assert (result.credits_used, result.total_available) == (1, 3)
     assert result.next_page is None  # a short page: no more results
+
+
+def test_hiring_signal_adds_job_post_filters() -> None:
+    hiring = ClientProfile(hiring_job_titles=["SDR"], hiring_within_days=30, hiring_min_jobs=3)
+    params = search_params(hiring, 1, today=date(2026, 12, 21))
+    assert params["q_organization_job_titles[]"] == ["SDR"]
+    assert params["organization_job_posted_at_range[min]"] == "2026-11-21"
+    assert params["organization_num_jobs_range[min]"] == 3
+
+
+def test_hiring_signal_picks_the_newest_matching_post_in_the_window() -> None:
+    posts = [
+        {"title": "Senior SDR", "url": "u1", "posted_at": "2026-12-01T00:00:00Z"},
+        {"title": "SDR (EMEA)", "url": "u2", "posted_at": "2026-12-15T00:00:00Z"},
+        {"title": "Office manager", "url": "u3", "posted_at": "2026-12-20T00:00:00Z"},
+        {"title": "SDR", "url": "u4", "posted_at": "2026-10-01T00:00:00Z"},  # too old
+    ]
+    assert hiring_signal(posts, ["sdr"], date(2026, 11, 21)) == {
+        "kind": "hiring",
+        "text": "Hiring: SDR (EMEA)",
+        "date": "2026-12-15",
+        "url": "u2",
+    }
+    assert hiring_signal(posts, ["Account Executive"], None) is None
+
+
+@respx.mock
+async def test_search_looks_up_job_posts_once_per_company() -> None:
+    respx.post(f"{AP}/mixed_people/api_search").respond(
+        200, json=fixture("apollo/people_search_page.json")
+    )
+    match = fixture("apollo/bulk_match.json")
+    org = match["matches"][0]["organization"] | {"id": "org-1"}
+    match["matches"][0]["organization"] = org
+    respx.post(f"{AP}/people/bulk_match").respond(200, json=match)
+    today = datetime.now(UTC).date().isoformat()
+    posts = respx.get(f"{AP}/organizations/org-1/job_postings").respond(
+        200, json={"organization_job_postings": [{"title": "SDR", "url": "u", "posted_at": today}]}
+    )
+    profile = PROFILE.model_copy(update={"hiring_job_titles": ["SDR"], "hiring_within_days": 30})
+
+    result = await apollo().search(profile, 10)
+
+    assert posts.call_count == 1
+    [lead] = result.leads
+    assert lead.signals == [{"kind": "hiring", "text": "Hiring: SDR", "date": today, "url": "u"}]
+    assert result.credits_used == 2  # 1 enrichment + 1 job post page
 
 
 @respx.mock

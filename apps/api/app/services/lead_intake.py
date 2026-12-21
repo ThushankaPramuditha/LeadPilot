@@ -38,6 +38,7 @@ class LeadInput:
     company_size: int | None = None
     location: str | None = None
     email_status: EmailStatus = EmailStatus.UNKNOWN
+    signals: list[dict[str, Any]] | None = None  # schemas.lead.LeadSignal dicts
 
 
 @dataclass

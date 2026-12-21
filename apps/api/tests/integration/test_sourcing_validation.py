@@ -278,3 +278,39 @@ async def test_validation_is_idempotent_and_handles_csv_leads(
     first = await validate_leads(tenant_a.client.id)
     second = await validate_leads(tenant_a.client.id)
     assert (first.qualified, second.qualified, second.checks) == (1, 0, 0)
+
+
+# ---------------------------------------------------------------- hiring signal
+
+
+async def test_hiring_signal_is_searched_stored_and_shown(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+) -> None:
+    hiring = {"job_titles": ["SDR", "Account Executive"], "posted_within_days": 14}
+    await connect(api, tenant_a, profile=PROFILE | {"icp": PROFILE["icp"] | {"hiring": hiring}})
+    signal = {
+        "kind": "hiring",
+        "text": "Hiring: SDR",
+        "date": "2026-12-12",
+        "url": "https://jobs/1",
+    }
+    providers.apollo.people = [person(1, signals=[signal]), person(2)]
+
+    await run_sourcing(tenant_a.client.id)
+
+    searched = providers.apollo.searched_profiles[-1]
+    assert searched.hiring_job_titles == ["SDR", "Account Executive"]
+    assert (searched.hiring_within_days, searched.hiring_min_jobs) == (14, 1)
+    stored = await leads_of(tenant_a)
+    assert stored["apollo:p-1"].signals == [signal]
+    assert stored["apollo:p-2"].signals is None
+
+    page = (await api.get("/api/v1/leads", headers=tenant_a.admin_headers)).json()
+    shown = {lead["first_name"]: lead["signals"] for lead in page["items"]}
+    assert shown == {"Person1": [signal], "Person2": None}
+
+
+async def test_hiring_signal_needs_a_role(api: AsyncClient, tenant_a: SeededTenant) -> None:
+    bad = PROFILE | {"icp": PROFILE["icp"] | {"hiring": {"job_titles": []}}}
+    resp = await api.put("/api/v1/client/profile", json=bad, headers=tenant_a.admin_headers)
+    assert resp.status_code == 422

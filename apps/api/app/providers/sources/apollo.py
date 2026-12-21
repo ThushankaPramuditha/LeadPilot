@@ -7,12 +7,18 @@
 - ``POST /people/bulk_match``: enrichment, up to 10 people per call, ~1 credit per
   person with data (0 when nothing is found). ``matches`` lines up with ``details``,
   ``null`` where nobody matched. Top-level ``credits_consumed``.
+- Hiring signal (checked 2026-12-21): the people search filters on the employer's active
+  job posts (``q_organization_job_titles[]``, ``organization_job_posted_at_range[min]``,
+  ``organization_num_jobs_range[min]``), still free. ``GET
+  /organizations/{id}/job_postings``: 1 credit per page; each post has ``title``,
+  ``url``, ``posted_at``. Used once per company, to tell the lead which role is open.
 
 So: search (free), drop people we already have, then pay to enrich only new ones.
 """
 
 import math
 from collections.abc import Collection
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from app.models.enums import EmailStatus
@@ -23,6 +29,7 @@ BASE_URL = "https://api.apollo.io/api/v1"
 PER_PAGE = 100
 MAX_PAGE = 500  # Apollo shows at most 500 pages x 100 people per search
 ENRICH_BATCH = 10
+JOB_POSTS_PER_PAGE = 50  # one page per company: 1 credit, plenty to find the role
 REF_PREFIX = "apollo:"
 
 # Our seniority levels (services.scoring.SENIORITIES) -> Apollo's person_seniorities values.
@@ -43,7 +50,9 @@ def ref_for(person_id: str) -> str:
     return f"{REF_PREFIX}{person_id}"
 
 
-def search_params(profile: ClientProfile, page: int) -> dict[str, Any]:
+def search_params(
+    profile: ClientProfile, page: int, *, today: date | None = None
+) -> dict[str, Any]:
     params: dict[str, Any] = {"page": page, "per_page": PER_PAGE}
     if profile.titles:
         params["person_titles[]"] = profile.titles
@@ -61,7 +70,41 @@ def search_params(profile: ClientProfile, page: int) -> dict[str, Any]:
         low = profile.company_size_min or 1
         high = profile.company_size_max or 1_000_000
         params["organization_num_employees_ranges[]"] = [f"{low},{high}"]
+    if profile.hiring_job_titles:
+        params["q_organization_job_titles[]"] = profile.hiring_job_titles
+        if profile.hiring_within_days:
+            since = (today or datetime.now(UTC).date()) - timedelta(days=profile.hiring_within_days)
+            params["organization_job_posted_at_range[min]"] = since.isoformat()
+        if profile.hiring_min_jobs and profile.hiring_min_jobs > 1:
+            params["organization_num_jobs_range[min]"] = profile.hiring_min_jobs
     return params
+
+
+def hiring_signal(
+    posts: list[dict[str, Any]], job_titles: list[str], since: date | None
+) -> dict[str, Any] | None:
+    """The newest open post whose title contains one of the roles (in the window), as a
+    LeadSignal dict; None when no post matches, so nothing is claimed."""
+    wanted = [t.casefold() for t in job_titles if t.strip()]
+    best: tuple[str, dict[str, Any]] | None = None
+    for post in posts:
+        title = _text(post.get("title"))
+        if not title or not any(w in title.casefold() for w in wanted):
+            continue
+        posted = (_text(post.get("posted_at")) or "")[:10]
+        if since is not None and posted and posted < since.isoformat():
+            continue
+        if best is None or posted > best[0]:
+            best = (posted, post)
+    if best is None:
+        return None
+    posted, post = best
+    return {
+        "kind": "hiring",
+        "text": f"Hiring: {_text(post.get('title'))}",
+        "date": posted or None,
+        "url": _text(post.get("url")),
+    }
 
 
 def _text(value: Any) -> str | None:
@@ -98,6 +141,7 @@ def lead_from_match(person: dict[str, Any]) -> RawLead:
         industry=_text(org.get("industry")),
         company_size=size if isinstance(size, int) and size > 0 else None,
         location=location or None,
+        organization_id=_text(str(org["id"])) if org.get("id") else None,
     )
 
 
@@ -147,6 +191,43 @@ class ApolloClient:
         credits = math.ceil(float(data.get("credits_consumed") or 0))
         return leads, credits
 
+    async def job_posts(self, organization_id: str) -> list[dict[str, Any]]:
+        """One page of the company's open job posts (1 credit)."""
+        data: dict[str, Any] = (
+            await self._http.request(
+                "GET",
+                f"/organizations/{organization_id}/job_postings",
+                params={"page": 1, "per_page": JOB_POSTS_PER_PAGE},
+            )
+        ).json()
+        return list(data.get("organization_job_postings") or [])
+
+    async def add_hiring_signals(self, client: ClientProfile, result: SourcingResult) -> None:
+        """Tell each new lead which matching role its company has open: one look-up per
+        company. Best effort: a failed look-up leaves the lead without a signal."""
+        if not client.hiring_job_titles:
+            return
+        since = (
+            datetime.now(UTC).date() - timedelta(days=client.hiring_within_days)
+            if client.hiring_within_days
+            else None
+        )
+        found: dict[str, dict[str, Any] | None] = {}
+        for lead in result.leads:
+            org = lead.organization_id
+            if not org:
+                continue
+            if org not in found:
+                try:
+                    posts = await self.job_posts(org)
+                except ProviderError:
+                    found[org] = None
+                    continue
+                result.credits_used += 1
+                found[org] = hiring_signal(posts, client.hiring_job_titles, since)
+            if (signal := found[org]) is not None:
+                lead.signals = [signal]
+
     async def search(
         self,
         client: ClientProfile,
@@ -186,4 +267,5 @@ class ApolloClient:
                 break
             page += 1
             result.next_page = page
+        await self.add_hiring_signals(client, result)
         return result

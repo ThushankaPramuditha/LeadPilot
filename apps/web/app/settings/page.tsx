@@ -11,7 +11,7 @@ export default function SettingsPage() {
       <PageHeader
         section="Settings"
         title="Settings"
-        description="Your password, Slack alerts, and for admins the AI models and the provider keys."
+        description="Your password and Slack alerts."
       />
       <PasswordForm />
       <SlackCard />

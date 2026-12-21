@@ -19,6 +19,13 @@ class HiringSignal(BaseModel):
     min_open_jobs: int = Field(default=1, ge=1, le=100, description="Open jobs, any role")
 
 
+class FundingSignal(BaseModel):
+    """Only companies that raised money recently: budget to spend, pressure to grow."""
+
+    within_days: int = Field(default=180, ge=30, le=730)
+    min_amount_usd: int | None = Field(default=None, ge=0, description="Latest round, USD")
+
+
 class IcpProfile(BaseModel):
     """Ideal customer profile, stored in ``clients.icp``. Empty list = no constraint.
 
@@ -39,6 +46,7 @@ class IcpProfile(BaseModel):
         default_factory=list, max_length=50, description="Matched as substrings"
     )
     hiring: HiringSignal | None = None
+    funding: FundingSignal | None = None
 
     @model_validator(mode="after")
     def _size_range(self) -> "IcpProfile":

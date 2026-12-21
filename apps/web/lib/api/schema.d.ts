@@ -1443,6 +1443,22 @@ export interface components {
              */
             mark_sent: boolean;
         };
+        /**
+         * FundingSignal
+         * @description Only companies that raised money recently: budget to spend, pressure to grow.
+         */
+        FundingSignal: {
+            /**
+             * Within Days
+             * @default 180
+             */
+            within_days: number;
+            /**
+             * Min Amount Usd
+             * @description Latest round, USD
+             */
+            min_amount_usd?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1505,6 +1521,7 @@ export interface components {
              */
             locations?: string[];
             hiring?: components["schemas"]["HiringSignal"] | null;
+            funding?: components["schemas"]["FundingSignal"] | null;
         };
         /** IntegrationOut */
         IntegrationOut: {
@@ -1747,9 +1764,9 @@ export interface components {
         LeadSignal: {
             /**
              * Kind
-             * @constant
+             * @enum {string}
              */
-            kind: "hiring";
+            kind: "hiring" | "funding";
             /** Text */
             text: string;
             /** Date */

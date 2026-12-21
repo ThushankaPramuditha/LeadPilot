@@ -12,6 +12,11 @@
   ``organization_num_jobs_range[min]``), still free. ``GET
   /organizations/{id}/job_postings``: 1 credit per page; each post has ``title``,
   ``url``, ``posted_at``. Used once per company, to tell the lead which role is open.
+- Funding signal: the people search has no funding filter, so ``POST
+  /mixed_companies/search`` (1 credit per page of up to 100 companies) finds companies
+  by ``latest_funding_date_range[min]`` / ``latest_funding_amount_range[min]``, then the
+  people search runs on their ``organization_ids[]`` (free). The source cursor then
+  counts company pages, and a page is searched again (free) until its people run out.
 
 So: search (free), drop people we already have, then pay to enrich only new ones.
 """
@@ -29,6 +34,7 @@ BASE_URL = "https://api.apollo.io/api/v1"
 PER_PAGE = 100
 MAX_PAGE = 500  # Apollo shows at most 500 pages x 100 people per search
 ENRICH_BATCH = 10
+ORG_PER_PAGE = 100
 JOB_POSTS_PER_PAGE = 50  # one page per company: 1 credit, plenty to find the role
 REF_PREFIX = "apollo:"
 
@@ -50,10 +56,55 @@ def ref_for(person_id: str) -> str:
     return f"{REF_PREFIX}{person_id}"
 
 
-def search_params(
+def _company_filters(profile: ClientProfile) -> dict[str, Any]:
+    params: dict[str, Any] = {}
+    if profile.industries:
+        # Apollo matches its own lowercase industry names exactly.
+        params["organization_industries[]"] = [i.casefold() for i in profile.industries]
+    if profile.company_size_min is not None or profile.company_size_max is not None:
+        low = profile.company_size_min or 1
+        high = profile.company_size_max or 1_000_000
+        params["organization_num_employees_ranges[]"] = [f"{low},{high}"]
+    return params
+
+
+def company_search_params(
     profile: ClientProfile, page: int, *, today: date | None = None
 ) -> dict[str, Any]:
+    """Companies that raised money recently (and fit the ICP's company filters)."""
+    params: dict[str, Any] = {"page": page, "per_page": ORG_PER_PAGE, **_company_filters(profile)}
+    if profile.funding_within_days:
+        since = (today or datetime.now(UTC).date()) - timedelta(days=profile.funding_within_days)
+        params["latest_funding_date_range[min]"] = since.isoformat()
+    if profile.funding_min_amount:
+        params["latest_funding_amount_range[min]"] = profile.funding_min_amount
+    return params
+
+
+def funding_signal(org: dict[str, Any]) -> dict[str, Any]:
+    """The company's latest round as a LeadSignal dict. The search filter already says it
+    raised money in the window; the stage and date are added when Apollo has them."""
+    stage = _text(org.get("latest_funding_stage"))
+    if stage and "not specified" in stage.casefold():
+        stage = None
+    return {
+        "kind": "funding",
+        "text": f"Raised {stage}" if stage else "Raised new funding",
+        "date": (_text(org.get("latest_funding_round_date")) or "")[:10] or None,
+        "url": None,
+    }
+
+
+def search_params(
+    profile: ClientProfile,
+    page: int,
+    *,
+    today: date | None = None,
+    organization_ids: list[str] | None = None,
+) -> dict[str, Any]:
     params: dict[str, Any] = {"page": page, "per_page": PER_PAGE}
+    if organization_ids:
+        params["organization_ids[]"] = organization_ids
     if profile.titles:
         params["person_titles[]"] = profile.titles
     seniorities = [
@@ -63,13 +114,8 @@ def search_params(
         params["person_seniorities[]"] = list(dict.fromkeys(seniorities))
     if profile.locations:
         params["person_locations[]"] = profile.locations
-    if profile.industries:
-        # Apollo matches its own lowercase industry names exactly.
-        params["organization_industries[]"] = [i.casefold() for i in profile.industries]
-    if profile.company_size_min is not None or profile.company_size_max is not None:
-        low = profile.company_size_min or 1
-        high = profile.company_size_max or 1_000_000
-        params["organization_num_employees_ranges[]"] = [f"{low},{high}"]
+    if not organization_ids:  # the companies were already chosen with these filters
+        params.update(_company_filters(profile))
     if profile.hiring_job_titles:
         params["q_organization_job_titles[]"] = profile.hiring_job_titles
         if profile.hiring_within_days:
@@ -159,12 +205,13 @@ class ApolloClient:
         data: dict[str, Any] = response.json()
         return data.get("healthy") is True and data.get("is_logged_in") is True
 
-    async def search_page(self, profile: ClientProfile, page: int) -> tuple[list[str], int]:
+    async def search_page(
+        self, profile: ClientProfile, page: int, organization_ids: list[str] | None = None
+    ) -> tuple[list[str], int]:
         """Person ids on one search page, and Apollo's total match count. Free."""
+        params = search_params(profile, page, organization_ids=organization_ids)
         data: dict[str, Any] = (
-            await self._http.request(
-                "POST", "/mixed_people/api_search", params=search_params(profile, page)
-            )
+            await self._http.request("POST", "/mixed_people/api_search", params=params)
         ).json()
         ids = [str(p["id"]) for p in data.get("people") or [] if p.get("id")]
         return ids, int(data.get("total_entries") or 0)
@@ -190,6 +237,22 @@ class ApolloClient:
         leads = [lead_from_match(m) for m in data.get("matches") or [] if m and m.get("id")]
         credits = math.ceil(float(data.get("credits_consumed") or 0))
         return leads, credits
+
+    async def funded_companies(
+        self, profile: ClientProfile, page: int
+    ) -> tuple[dict[str, dict[str, Any]], int]:
+        """One page of recently funded companies: {organization id: funding signal}, and
+        the total match count. 1 credit."""
+        data: dict[str, Any] = (
+            await self._http.request(
+                "POST", "/mixed_companies/search", params=company_search_params(profile, page)
+            )
+        ).json()
+        orgs = {
+            str(o["id"]): funding_signal(o) for o in data.get("organizations") or [] if o.get("id")
+        }
+        total = (data.get("pagination") or {}).get("total_entries") or data.get("total_entries")
+        return orgs, int(total or 0)
 
     async def job_posts(self, organization_id: str) -> list[dict[str, Any]]:
         """One page of the company's open job posts (1 credit)."""
@@ -226,7 +289,7 @@ class ApolloClient:
                 result.credits_used += 1
                 found[org] = hiring_signal(posts, client.hiring_job_titles, since)
             if (signal := found[org]) is not None:
-                lead.signals = [signal]
+                lead.signals = [*lead.signals, signal]
 
     async def search(
         self,
@@ -236,6 +299,59 @@ class ApolloClient:
         start_page: int = 1,
         exclude_refs: Collection[str] = (),
     ) -> SourcingResult:
+        if client.funding_within_days:
+            result = await self._search_funded(client, limit, start_page, exclude_refs)
+        else:
+            result = await self._search_people(client, limit, start_page, exclude_refs)
+        await self.add_hiring_signals(client, result)
+        return result
+
+    async def _search_funded(
+        self, client: ClientProfile, limit: int, start_page: int, exclude_refs: Collection[str]
+    ) -> SourcingResult:
+        """Company pages of recently funded companies, then their people. ``next_page``
+        is a company page here."""
+        result = SourcingResult(next_page=max(start_page, 1))
+        page = max(start_page, 1)
+        known = set(exclude_refs)
+        while len(result.leads) < limit:
+            orgs, total = await self.funded_companies(client, page)
+            result.credits_used += 1
+            result.total_available = total
+            if not orgs:
+                result.next_page = None
+                break
+            part = await self._search_people(
+                client, limit - len(result.leads), 1, known, organization_ids=list(orgs)
+            )
+            for lead in part.leads:
+                if lead.organization_id and (signal := orgs.get(lead.organization_id)):
+                    lead.signals = [*lead.signals, signal]
+            result.leads.extend(part.leads)
+            result.credits_used += part.credits_used
+            known.update(lead.source_ref for lead in part.leads)
+            if part.error is not None or part.next_page is not None:
+                # Paid call failed, or these companies still have people: this company
+                # page again next time (its people search is free; known people skipped).
+                result.error, result.out_of_credits = part.error, part.out_of_credits
+                result.next_page = page
+                break
+            if len(orgs) < ORG_PER_PAGE or page * ORG_PER_PAGE >= total:
+                result.next_page = None  # no more funded companies for this search
+                break
+            page += 1
+            result.next_page = page
+        return result
+
+    async def _search_people(
+        self,
+        client: ClientProfile,
+        limit: int,
+        start_page: int,
+        exclude_refs: Collection[str],
+        *,
+        organization_ids: list[str] | None = None,
+    ) -> SourcingResult:
         result = SourcingResult(next_page=max(start_page, 1))
         page = max(start_page, 1)
         seen: set[str] = set()
@@ -243,7 +359,7 @@ class ApolloClient:
             if page > MAX_PAGE:
                 result.next_page = None
                 break
-            ids, total = await self.search_page(client, page)
+            ids, total = await self.search_page(client, page, organization_ids)
             result.total_available = total
             fresh = [i for i in ids if ref_for(i) not in exclude_refs and i not in seen]
             take = fresh[: limit - len(result.leads)]
@@ -267,5 +383,4 @@ class ApolloClient:
                 break
             page += 1
             result.next_page = page
-        await self.add_hiring_signals(client, result)
         return result

@@ -326,7 +326,10 @@ function LeadsView() {
                   >
                     {s.text}
                     {s.date && (
-                      <span className="text-subtle">· posted {s.date}</span>
+                      <span className="text-subtle">
+                        · {s.kind === "hiring" ? "posted " : ""}
+                        {s.date}
+                      </span>
                     )}
                   </span>
                 ))}

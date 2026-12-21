@@ -3860,6 +3860,33 @@
         ],
         "title": "ExportIn"
       },
+      "FundingSignal": {
+        "properties": {
+          "within_days": {
+            "type": "integer",
+            "maximum": 730.0,
+            "minimum": 30.0,
+            "title": "Within Days",
+            "default": 180
+          },
+          "min_amount_usd": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Amount Usd",
+            "description": "Latest round, USD"
+          }
+        },
+        "type": "object",
+        "title": "FundingSignal",
+        "description": "Only companies that raised money recently: budget to spend, pressure to grow."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3986,6 +4013,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/HiringSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingSignal"
               },
               {
                 "type": "null"
@@ -4822,7 +4859,10 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "hiring",
+            "enum": [
+              "hiring",
+              "funding"
+            ],
             "title": "Kind"
           },
           "text": {

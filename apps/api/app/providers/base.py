@@ -22,6 +22,9 @@ class ClientProfile(BaseModel):
     hiring_job_titles: list[str] = []
     hiring_within_days: int | None = None
     hiring_min_jobs: int | None = None
+    # Funding signal: only companies that raised money in the last N days.
+    funding_within_days: int | None = None
+    funding_min_amount: int | None = None  # USD, latest round
 
 
 class RawLead(BaseModel):

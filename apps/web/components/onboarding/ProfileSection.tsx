@@ -28,6 +28,9 @@ interface Form {
   hiringOn: string; // "1" when only companies hiring now are wanted
   hiringTitles: string;
   hiringDays: string;
+  fundingOn: string; // "1" when only recently funded companies are wanted
+  fundingDays: string;
+  fundingMin: string; // USD millions, "" = any amount
   brandVoice: string;
   bannedPhrases: string;
   scoreThreshold: string;
@@ -58,6 +61,9 @@ function fromProfile(p: Profile): Form {
     hiringOn: p.icp.hiring ? "1" : "",
     hiringTitles: lines(p.icp.hiring?.job_titles),
     hiringDays: String(p.icp.hiring?.posted_within_days ?? 30),
+    fundingOn: p.icp.funding ? "1" : "",
+    fundingDays: String(p.icp.funding?.within_days ?? 180),
+    fundingMin: p.icp.funding?.min_amount_usd ? String(p.icp.funding.min_amount_usd / 1_000_000) : "",
     brandVoice: p.brand_voice ?? "",
     bannedPhrases: lines(p.banned_phrases),
     scoreThreshold: String(p.score_threshold),
@@ -87,6 +93,14 @@ function toUpdate(f: Form): ClientProfileUpdate {
               min_open_jobs: 1,
             }
           : null,
+      funding: f.fundingOn
+        ? {
+            within_days: toInt(f.fundingDays) ?? 180,
+            min_amount_usd: f.fundingMin.trim()
+              ? Math.round(Number.parseFloat(f.fundingMin) * 1_000_000)
+              : null,
+          }
+        : null,
     },
     brand_voice: f.brandVoice,
     banned_phrases: toList(f.bannedPhrases),
@@ -328,6 +342,42 @@ export function ProfileSection({
           )}
           {form.hiringOn && !toList(form.hiringTitles).length && (
             <p className="small error m-0">Add at least one role, or untick this.</p>
+          )}
+        </fieldset>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.fundingOn)}
+              onChange={(e) => setForm((f) => ({ ...f, fundingOn: e.target.checked ? "1" : "" }))}
+            />
+            Only companies that raised money recently
+          </label>
+          <p className="small muted m-0">
+            A company that just raised has budget and pressure to grow. Messages can then open
+            with it, e.g. &ldquo;Congrats on the Series A&hellip;&rdquo;.
+          </p>
+          {form.fundingOn && (
+            <div className="pair">
+              <label>
+                Raised in the last
+                <select value={form.fundingDays} onChange={set("fundingDays")}>
+                  <option value="90">3 months</option>
+                  <option value="180">6 months</option>
+                  <option value="365">12 months</option>
+                </select>
+              </label>
+              <label>
+                At least <span className="hint">USD millions, empty = any amount</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={form.fundingMin}
+                  onChange={set("fundingMin")}
+                />
+              </label>
+            </div>
           )}
         </fieldset>
         <label className="wide">

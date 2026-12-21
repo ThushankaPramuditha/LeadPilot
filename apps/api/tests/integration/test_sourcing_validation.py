@@ -314,3 +314,14 @@ async def test_hiring_signal_needs_a_role(api: AsyncClient, tenant_a: SeededTena
     bad = PROFILE | {"icp": PROFILE["icp"] | {"hiring": {"job_titles": []}}}
     resp = await api.put("/api/v1/client/profile", json=bad, headers=tenant_a.admin_headers)
     assert resp.status_code == 422
+
+
+async def test_funding_signal_reaches_the_search(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+) -> None:
+    funding = {"within_days": 90, "min_amount_usd": 2_000_000}
+    await connect(api, tenant_a, profile=PROFILE | {"icp": PROFILE["icp"] | {"funding": funding}})
+    providers.apollo.people = [person(1)]
+    await run_sourcing(tenant_a.client.id)
+    searched = providers.apollo.searched_profiles[-1]
+    assert (searched.funding_within_days, searched.funding_min_amount) == (90, 2_000_000)

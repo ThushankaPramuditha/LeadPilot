@@ -18,7 +18,13 @@ from app.providers.http import (
     ProviderUnavailable,
 )
 from app.providers.sources.apollo import BASE_URL as AP
-from app.providers.sources.apollo import ApolloClient, hiring_signal, search_params
+from app.providers.sources.apollo import (
+    ApolloClient,
+    company_search_params,
+    funding_signal,
+    hiring_signal,
+    search_params,
+)
 from app.providers.verification.verifier import BASE_URL as MV
 from app.providers.verification.verifier import MillionVerifierClient
 
@@ -155,6 +161,63 @@ async def test_search_looks_up_job_posts_once_per_company() -> None:
     [lead] = result.leads
     assert lead.signals == [{"kind": "hiring", "text": "Hiring: SDR", "date": today, "url": "u"}]
     assert result.credits_used == 2  # 1 enrichment + 1 job post page
+
+
+def test_funding_searches_companies_then_their_people() -> None:
+    funded = PROFILE.model_copy(
+        update={"funding_within_days": 180, "funding_min_amount": 5_000_000}
+    )
+    assert company_search_params(funded, 2, today=date(2026, 12, 21)) == {
+        "page": 2,
+        "per_page": 100,
+        "organization_industries[]": ["computer software"],
+        "organization_num_employees_ranges[]": ["50,1000000"],
+        "latest_funding_date_range[min]": "2026-06-24",
+        "latest_funding_amount_range[min]": 5_000_000,
+    }
+    people = search_params(funded, 1, organization_ids=["o1", "o2"])
+    assert people["organization_ids[]"] == ["o1", "o2"]
+    assert "organization_industries[]" not in people  # the companies are already chosen
+
+
+def test_funding_signal_text() -> None:
+    org = {"latest_funding_stage": "Series A", "latest_funding_round_date": "2026-11-03T00:00:00Z"}
+    assert funding_signal(org) == {
+        "kind": "funding",
+        "text": "Raised Series A",
+        "date": "2026-11-03",
+        "url": None,
+    }
+    assert funding_signal({"latest_funding_stage": "Venture (Round not Specified)"})["text"] == (
+        "Raised new funding"
+    )
+
+
+@respx.mock
+async def test_funded_search_tags_leads_with_their_round() -> None:
+    orgs = respx.post(f"{AP}/mixed_companies/search").respond(
+        200,
+        json={
+            "organizations": [{"id": "org-1", "latest_funding_stage": "Seed"}],
+            "pagination": {"total_entries": 1},
+        },
+    )
+    people = respx.post(f"{AP}/mixed_people/api_search").respond(
+        200, json=fixture("apollo/people_search_page.json")
+    )
+    match = fixture("apollo/bulk_match.json")
+    match["matches"][0]["organization"] = match["matches"][0]["organization"] | {"id": "org-1"}
+    respx.post(f"{AP}/people/bulk_match").respond(200, json=match)
+    funded = PROFILE.model_copy(update={"funding_within_days": 90})
+
+    result = await apollo().search(funded, 10)
+
+    assert orgs.call_count == 1
+    assert "organization_ids%5B%5D=org-1" in str(people.calls.last.request.url)
+    [lead] = result.leads
+    assert lead.signals[0]["text"] == "Raised Seed"
+    assert result.credits_used == 2  # 1 company page + 1 enrichment
+    assert result.next_page is None  # one short company page: no more
 
 
 @respx.mock

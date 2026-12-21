@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 import { Search, Users } from "lucide-react";
 
-import { ApolloSearch } from "@/components/ApolloSearch";
+import { LeadSearch } from "@/components/LeadSearch";
 import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { LeadSheet } from "@/components/LeadSheet";
@@ -114,15 +114,15 @@ function LeadsView() {
       <PageHeader
         section="Leads"
         title="Leads"
-        description={`${total.toLocaleString()} lead(s). Find new ones from Apollo, import a CSV, or let Apollo add some each day.`}
+        description={`${total.toLocaleString()} lead(s). LeadPilot finds new ones every day; you can also import your own list as a CSV.`}
       />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <ApolloSearch
+        <LeadSearch
           onFound={(run) => {
             refresh();
             follow({
-              label: `${run.created} new lead(s) from Apollo`,
+              label: `${run.created} new lead(s) found`,
               ids: run.lead_ids,
               startedAt: Date.now(),
             });
@@ -198,7 +198,7 @@ function LeadsView() {
             >
               <option value="">All sources</option>
               <option value="csv">CSV upload</option>
-              <option value="apollo">Apollo</option>
+              <option value="apollo">Found by LeadPilot</option>
             </select>
             <input
               aria-label="Minimum ICP score"
@@ -282,7 +282,7 @@ function LeadsView() {
               <TableCell className="text-right font-heading tabular-nums">
                 {lead.icp_score ?? "—"}
               </TableCell>
-              <TableCell>{lead.source === "apollo" ? "Apollo" : "CSV"}</TableCell>
+              <TableCell>{lead.source === "apollo" ? "LeadPilot" : "CSV"}</TableCell>
               <TableCell>
                 <div className="flex gap-1">
                   {lead.email && <ChannelBadge channel="email" title={lead.email} />}

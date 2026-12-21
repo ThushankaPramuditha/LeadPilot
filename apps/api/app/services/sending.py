@@ -103,20 +103,21 @@ async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, Chan
     setups = {}
     for channel, provider in CHANNEL_PROVIDER.items():
         integration, mapping = integrations.get(provider), mappings.get(channel)
-        label = PROVIDER_LABEL[provider]
+        # Clients read these: no provider names, and what is left is LeadPilot's to fix.
+        name = "LinkedIn" if channel == Channel.LINKEDIN else "Email"
         problem: str | None = None
         if allowed is not None and channel not in allowed:
-            problem = f"{channel.value.capitalize()} is not part of your plan"
+            problem = f"{name} is not part of your plan"
         elif integration is None:
-            problem = f"{label} is not set up"
+            problem = f"{name} sending is not set up yet"
         elif integration.status == IntegrationStatus.INVALID:
-            problem = f"{label} rejected the API key; it needs a new key"
+            problem = f"{name} sending needs attention from LeadPilot"
         elif integration.status != IntegrationStatus.ACTIVE:
-            problem = f"{label} key is not checked yet"
+            problem = f"{name} sending is being checked"
         elif mapping is None:
-            problem = f"No {label} campaign is mapped to {channel.value}"
+            problem = f"{name} sending is being set up for your company"
         elif channel == Channel.LINKEDIN and not mapping.linkedin_account_id:
-            problem = "The LinkedIn campaign mapping has no sender account"
+            problem = "LinkedIn sending is being set up for your company"
         setups[channel] = ChannelSetup(channel, integration, mapping, problem)
     return setups
 
@@ -167,7 +168,11 @@ async def mark_sent(
     lead.last_contacted_at = now
     if lead.status == LeadStatus.APPROVED:
         await transition(
-            db, lead, LeadStatus.IN_SEQUENCE, f"sent on {channel.value} via {via}", actor
+            db,
+            lead,
+            LeadStatus.IN_SEQUENCE,
+            f"sent on {channel.value}" + (" (exported as CSV)" if via == "csv" else ""),
+            actor,
         )
 
 

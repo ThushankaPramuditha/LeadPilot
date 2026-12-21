@@ -232,7 +232,7 @@ async def test_a_rejected_platform_key_pauses_every_client(
     run = await run_sourcing(tenant_a.client.id)
     assert run.error and run.created == 0
     assert (await _platform_row(IntegrationProvider.APOLLO)).status == IntegrationStatus.INVALID
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "lead search is not set up"
     assert await clients_to_source() == []
 
     # A new platform key resumes everyone.
@@ -269,7 +269,7 @@ async def test_a_clients_own_key_wins_and_never_falls_back(
         )
         await db.commit()
     assert await clients_to_source() == [tenant_b.client.id]
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "lead search is not set up"
     listed = await api.get("/api/v1/integrations", headers=tenant_a.admin_headers)
     assert [(i["provider"], i["owner"], i["status"]) for i in listed.json()] == [
         ("apollo", "client", "invalid")

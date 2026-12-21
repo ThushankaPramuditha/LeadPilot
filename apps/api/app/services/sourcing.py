@@ -167,7 +167,7 @@ async def _plan(
         return None
     credential = await credentials.resolve_active(db, client.id, IntegrationProvider.APOLLO)
     if credential is None:
-        run.skipped = "Apollo is not set up"
+        run.skipped = "lead search is not set up"
         return None
     if await budget_exhausted(db, client, now):
         run.skipped = "monthly budget reached"
@@ -218,7 +218,7 @@ async def _save(
         ctx,
         [(raw.source_ref[:255], to_lead_input(raw)) for raw in result.leads],
         source=SOURCE,
-        reason="sourced from Apollo",
+        reason="found by lead search",
         actor=ctx.actor,
     )
     run.created_ids = intake.created_ids
@@ -290,7 +290,7 @@ async def _record_failure(client_id: UUID, plan: _Plan, exc: ProviderError, now:
         await db.commit()
 
 
-IN_PROGRESS = "another Apollo search is already running for this client"
+IN_PROGRESS = "another lead search is already running for this client"
 
 
 @asynccontextmanager

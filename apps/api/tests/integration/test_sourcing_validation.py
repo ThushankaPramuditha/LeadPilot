@@ -131,7 +131,7 @@ async def test_sourcing_is_skipped_until_set_up(
 ) -> None:
     assert (await run_sourcing(tenant_a.client.id)).skipped == "profile incomplete"
     await api.put("/api/v1/client/profile", json=PROFILE, headers=tenant_a.admin_headers)
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "lead search is not set up"
 
     await connect(api, tenant_a, profile=PROFILE | {"daily_lead_quota": 0})
     assert (await run_sourcing(tenant_a.client.id)).skipped == "sourcing is off"
@@ -152,7 +152,7 @@ async def test_revoked_apollo_key_marks_integration_invalid(
             )
         )
         assert key is not None and key.status == IntegrationStatus.INVALID
-    assert (await run_sourcing(tenant_a.client.id)).skipped == "Apollo is not set up"
+    assert (await run_sourcing(tenant_a.client.id)).skipped == "lead search is not set up"
 
 
 async def test_icp_change_restarts_the_search(

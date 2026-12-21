@@ -74,7 +74,7 @@ export default function OnboardingPage() {
     <PageHeader
       section="Onboarding"
       title="Set up your workspace"
-      description="Choose a plan, tell LeadPilot what you sell, then press Start. LeadPilot runs lead search, email checks and sending for you through its HeyReach and Instantly accounts."
+      description="Choose a plan, tell LeadPilot what you sell, then press Start. LeadPilot then finds leads, checks their emails, writes the messages and sends them for you."
     />
   );
   if (error)

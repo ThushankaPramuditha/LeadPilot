@@ -315,7 +315,7 @@ export function ProfileSection({
         <label>
           New leads per day{" "}
           <span className="hint">
-            {onPlan ? "set by your plan" : "from Apollo, about 1 credit each; 0 = off"}
+            {onPlan ? "set by your plan" : "found for you each day; 0 = off"}
           </span>
           <input
             type="number"

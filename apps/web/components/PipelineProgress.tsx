@@ -18,9 +18,9 @@ import { api, type Progress, type Stage } from "@/lib/api/client";
 import { fullName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** A batch of new leads to follow: from an Apollo search or a CSV upload. */
+/** A batch of new leads to follow: from a lead search or a CSV upload. */
 export interface Batch {
-  label: string; // "10 leads from Apollo", "leads.csv"
+  label: string; // "10 new lead(s) found", "leads.csv"
   ids: string[];
   startedAt: number;
 }

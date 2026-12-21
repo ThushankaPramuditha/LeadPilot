@@ -135,7 +135,7 @@ async def test_without_tools_leads_wait_and_nothing_is_called(
     lead_id = await approved_lead(tenant_a)
     run = await push_client(tenant_a.client.id, now=NOW)
     assert run.pushed == {} and set(run.waiting) == {"linkedin", "email"}
-    assert "HeyReach is not set up" in run.waiting["linkedin"]
+    assert "LinkedIn sending is not set up yet" in run.waiting["linkedin"]
     assert providers.heyreach.calls == [] and providers.instantly.calls == []
     assert await status_of(lead_id) == LeadStatus.APPROVED
     assert await clients_with_unsent_leads() == []  # the beat job skips this client
@@ -254,7 +254,7 @@ async def test_rejected_key_marks_integration_invalid_without_counting(
         assert integration is not None and integration.status == IntegrationStatus.INVALID
     # Paused until a new key is saved.
     again = await push_client(tenant_a.client.id, now=NOW + timedelta(days=1))
-    assert "rejected the API key" in again.waiting["linkedin"]
+    assert "needs attention from LeadPilot" in again.waiting["linkedin"]
 
 
 async def test_mapping_without_sender_account_is_not_ready(
@@ -263,7 +263,8 @@ async def test_mapping_without_sender_account_is_not_ready(
     await approved_lead(tenant_a, email=False)
     await connect_sending(tenant_a, account=None)
     run = await push_client(tenant_a.client.id, now=NOW)
-    assert "no sender account" in run.waiting["linkedin"] and providers.heyreach.calls == []
+    assert "LinkedIn sending is being set up" in run.waiting["linkedin"]
+    assert providers.heyreach.calls == []
 
 
 async def test_suppressed_lead_is_rejected_not_pushed(
@@ -315,7 +316,7 @@ async def test_sending_status_shows_why_and_how_many(
     by_channel = {c["channel"]: c for c in resp.json()}
     assert by_channel["linkedin"]["waiting"] == 1 and by_channel["email"]["waiting"] == 2
     assert not by_channel["email"]["ready"]
-    assert by_channel["email"]["problem"] == "Instantly is not set up"
+    assert by_channel["email"]["problem"] == "Email sending is not set up yet"
 
 
 async def test_csv_download_then_hand_off(
@@ -363,7 +364,7 @@ async def test_csv_download_then_hand_off(
         ]
         assert {"channel": "linkedin", "leads": 1, "marked_sent": True} in details
         history = (await db.scalars(select(LeadStatusHistory.reason))).all()
-        assert "sent on linkedin via csv" in history
+        assert "sent on linkedin (exported as CSV)" in history
 
 
 async def test_csv_guards_formulas_and_skips_suppressed(

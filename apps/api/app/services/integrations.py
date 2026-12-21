@@ -56,7 +56,7 @@ class ProviderView:
 
 
 def webhook_url(ctx: TenantContext, provider: IntegrationProvider) -> str | None:
-    if provider not in WEBHOOK_PROVIDERS:
+    if provider not in (*WEBHOOK_PROVIDERS, IntegrationProvider.SNITCHER):
         return None
     base = get_settings().public_api_url.rstrip("/")
     return f"{base}/webhooks/{provider.value}/{ctx.client_id}"

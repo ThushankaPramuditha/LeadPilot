@@ -133,7 +133,7 @@ async def client_sending(client_id: UUID, admin: PlatformAdmin) -> ClientSending
         ],
         webhook_urls={
             p.value: url
-            for p in credentials.WEBHOOK_PROVIDERS
+            for p in (*credentials.WEBHOOK_PROVIDERS, IntegrationProvider.SNITCHER)
             if (url := integrations_service.webhook_url(ctx, p))
         },
         mappings=mappings_out(mappings),
@@ -141,7 +141,8 @@ async def client_sending(client_id: UUID, admin: PlatformAdmin) -> ClientSending
 
 
 def _client_key_provider(provider: IntegrationProvider) -> None:
-    if provider not in credentials.PLATFORM_PROVIDERS:
+    # Snitcher has no platform key: the platform admin sets each client's secret here.
+    if provider not in (*credentials.PLATFORM_PROVIDERS, IntegrationProvider.SNITCHER):
         raise Unprocessable(f"{provider.value} is set by the client (Settings)")
 
 

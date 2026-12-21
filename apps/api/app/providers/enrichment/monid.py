@@ -10,6 +10,10 @@ Endpoints used (prices per call, as Monid lists them):
 - ``anyapi /company_enrichment.aviato_funding_rounds`` (body ``{domain}`` or
   ``{linkedinUrl}``), $0.012: rounds with date, amount and investors.
 - ``litescrape /linkedin/company-posts`` (query ``{company: slug, limit}``), $0.00015.
+- ``akta /v1/company/jobs`` (query ``{company: domain, limit}``), $0.02 per job returned:
+  open job posts from LinkedIn, Indeed and others; 404 (not charged) when Akta has none.
+- ``anymailfinder /find-email/person`` (body: name + domain, or ``linkedin_url``), $0.0195
+  only when found: a work email checked live over SMTP (``valid_email``).
 """
 
 import asyncio
@@ -38,7 +42,15 @@ POLL_LIMIT_S = 150.0
 
 FUNDING = ("anyapi", "/company_enrichment.aviato_funding_rounds")
 POSTS = ("litescrape", "/linkedin/company-posts")
-LIST_PRICE = {FUNDING: Decimal("0.012"), POSTS: Decimal("0.00015")}
+JOBS = ("akta", "/v1/company/jobs")
+EMAIL = ("anymailfinder", "/find-email/person")
+JOBS_LIMIT = 3
+LIST_PRICE = {
+    FUNDING: Decimal("0.012"),
+    POSTS: Decimal("0.00015"),
+    JOBS: Decimal("0.02") * JOBS_LIMIT,
+    EMAIL: Decimal("0.0195"),
+}
 
 _COMPANY_SLUG_RE = re.compile(r"linkedin\.com/company/([a-zA-Z0-9][a-zA-Z0-9-]{0,99})", re.I)
 
@@ -58,6 +70,19 @@ class FundingRound:
     amount_usd: float | None
     announced: datetime | None
     lead_investors: list[str]
+
+
+@dataclass(frozen=True)
+class JobPost:
+    title: str
+    url: str | None
+    posted: datetime | None
+
+
+@dataclass(frozen=True)
+class CompanyJobs:
+    posts: list[JobPost]
+    total: int | None  # open roles in all, when the provider says
 
 
 @dataclass(frozen=True)
@@ -136,6 +161,52 @@ def parse_funding_rounds(output: Any) -> list[FundingRound]:
             )
         )
     return rounds
+
+
+def _first(row: dict[str, Any], *keys: str) -> Any:
+    for key in keys:
+        if row.get(key) not in (None, ""):
+            return row[key]
+    return None
+
+
+def parse_jobs(output: Any) -> CompanyJobs:
+    rows: list[Any] = []
+    for key in ("jobs", "job_posts", "results", "items", "data"):
+        if rows := _find_list(output, key):
+            break
+    posts = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        title = _first(row, "title", "job_title", "name")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        url = _first(row, "url", "link", "job_url")
+        posts.append(
+            JobPost(
+                title=" ".join(title.split()),
+                url=url if isinstance(url, str) else None,
+                posted=_when(_first(row, "date", "posted_at", "date_posted", "published_at")),
+            )
+        )
+    total = None
+    for holder in (output, output.get("data") if isinstance(output, dict) else None):
+        if isinstance(holder, dict):
+            value = _first(holder, "total_open_roles", "total", "total_jobs", "count")
+            if isinstance(value, int):
+                total = value
+                break
+    return CompanyJobs(posts, total)
+
+
+def parse_email(output: Any) -> str | None:
+    """The verified address only (``valid_email``); a guessed one is never used."""
+    for holder in (output, output.get("data") if isinstance(output, dict) else None):
+        if isinstance(holder, dict) and isinstance(holder.get("valid_email"), str):
+            email = holder["valid_email"].strip()
+            return email or None
+    return None
 
 
 def parse_posts(output: Any) -> list[CompanyPost]:
@@ -222,3 +293,27 @@ class MonidClient:
     async def company_posts(self, slug: str, limit: int = 5) -> tuple[list[CompanyPost], Decimal]:
         result = await self.run(*POSTS, {"queryParams": {"company": slug, "limit": limit}})
         return parse_posts(result.output), result.cost_usd
+
+    async def company_jobs(self, domain: str) -> tuple[CompanyJobs, Decimal]:
+        result = await self.run(*JOBS, {"queryParams": {"company": domain, "limit": JOBS_LIMIT}})
+        return parse_jobs(result.output), result.cost_usd
+
+    async def find_email(
+        self,
+        *,
+        first_name: str | None,
+        last_name: str | None,
+        domain: str | None,
+        linkedin_url: str | None,
+    ) -> tuple[str | None, Decimal]:
+        """A verified work email, by name and company domain, else by LinkedIn profile."""
+        if first_name and last_name and domain:
+            body = {"first_name": first_name, "last_name": last_name, "domain": domain}
+        elif linkedin_url:
+            body = {"linkedin_url": linkedin_url}
+        else:
+            return None, Decimal(0)
+        result = await self.run(*EMAIL, {"body": body})
+        email = parse_email(result.output)
+        # Billed only when found; Monid's own cost, when given, wins.
+        return email, result.cost_usd if email else Decimal(0)

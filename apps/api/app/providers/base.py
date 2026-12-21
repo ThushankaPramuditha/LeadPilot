@@ -149,6 +149,13 @@ class LeadSource(Protocol):
         paid call; the search resumes at ``start_page`` (from the previous run)."""
         ...
 
+    async def people_at(
+        self, profile: ClientProfile, domain: str, limit: int, exclude_refs: Collection[str] = ()
+    ) -> SourcingResult:
+        """Up to ``limit`` people at one company (by website domain) who match the
+        profile's person filters."""
+        ...
+
 
 class EmailVerifier(Protocol):
     async def verify(self, emails: list[str]) -> dict[str, EmailStatus]:

@@ -39,3 +39,17 @@ class FakeApollo:
             next_page=start_page + 1 if len(fresh) > limit else None,
             total_available=len(self.state.people),
         )
+
+    async def people_at(
+        self, profile: ClientProfile, domain: str, limit: int, exclude_refs: Collection[str] = ()
+    ) -> SourcingResult:
+        self.state.calls.append(f"people_at:{domain}:{limit}")
+        self.state.searched_profiles.append(profile)
+        if self.state.revoked or self.api_key not in self.state.valid_keys:
+            raise ProviderAuthError(self.name, "HTTP 401", 401)
+        at = [
+            p
+            for p in self.state.people
+            if p.company_domain == domain and p.source_ref not in exclude_refs
+        ][:limit]
+        return SourcingResult(leads=at, credits_used=len(at))

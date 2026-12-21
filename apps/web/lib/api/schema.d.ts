@@ -948,6 +948,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/snitcher/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snitcher Webhook */
+        post: operations["snitcher_webhook_webhooks_snitcher__client_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1548,7 +1565,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "slack";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "snitcher" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -1767,7 +1784,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hiring" | "funding" | "tech" | "new_role" | "post";
+            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit";
             /** Text */
             text: string;
             /** Date */
@@ -4163,6 +4180,37 @@ export interface operations {
         };
     };
     instantly_webhook_webhooks_instantly__client_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snitcher_webhook_webhooks_snitcher__client_id__post: {
         parameters: {
             query?: never;
             header?: never;

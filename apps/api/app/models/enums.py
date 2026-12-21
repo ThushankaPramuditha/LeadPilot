@@ -46,6 +46,7 @@ class IntegrationProvider(StrEnum):
     APOLLO = "apollo"
     VERIFIER = "verifier"
     MONID = "monid"  # company data (funding rounds, LinkedIn company posts)
+    SNITCHER = "snitcher"  # website visitors: the "key" is the client's Snitcher webhook secret
     SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
 

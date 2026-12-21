@@ -2631,6 +2631,49 @@
         }
       }
     },
+    "/webhooks/snitcher/{client_id}": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Snitcher Webhook",
+        "operationId": "snitcher_webhook_webhooks_snitcher__client_id__post",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -4109,6 +4152,7 @@
           "apollo",
           "verifier",
           "monid",
+          "snitcher",
           "slack"
         ],
         "title": "IntegrationProvider"
@@ -4875,7 +4919,8 @@
               "funding",
               "tech",
               "new_role",
-              "post"
+              "post",
+              "visit"
             ],
             "title": "Kind"
           },

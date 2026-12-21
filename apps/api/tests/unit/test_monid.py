@@ -13,11 +13,13 @@ from app.providers.enrichment.monid import (
     FundingRound,
     MonidClient,
     company_slug,
+    parse_email,
     parse_funding_rounds,
+    parse_jobs,
     parse_posts,
 )
 from app.providers.http import ProviderError, ProviderHTTP, ProviderOutOfCredits
-from app.services.company_signals import funding_signal, merged, post_signal
+from app.services.company_signals import funding_signal, hiring_signal, merged, post_signal
 
 NOW = datetime(2026, 12, 21, tzinfo=UTC)
 
@@ -179,3 +181,60 @@ def test_merged_replaces_a_plain_funding_signal() -> None:
     rich = {"kind": "funding", "text": "Raised $12.5M Series B", "date": "2026-09-14", "url": None}
     assert merged([plain, hiring], [rich]) == [hiring, rich]
     assert merged(None, [rich]) == [rich]
+
+
+def test_parse_jobs_and_hiring_signal_prefers_wanted_roles() -> None:
+    jobs = parse_jobs(
+        {
+            "data": {
+                "jobs": [
+                    {"title": "Backend Engineer", "date": "2026-12-15", "url": "https://j/1"},
+                    {"title": "Senior  Recruiter", "date": "2026-12-01", "url": "https://j/2"},
+                    {"title": "Recruiter (old)", "date": "2026-06-01"},
+                ],
+                "total_open_roles": 12,
+            }
+        }
+    )
+    assert jobs.total == 12 and len(jobs.posts) == 3
+    wanted = hiring_signal(jobs, ["recruiter"], NOW)
+    assert wanted == {
+        "kind": "hiring",
+        "text": "Hiring: Senior Recruiter (12 open roles)",
+        "date": "2026-12-01",
+        "url": "https://j/2",
+    }
+    assert hiring_signal(jobs, [], NOW)["text"].startswith("Hiring: Backend Engineer")  # type: ignore[index]
+    assert hiring_signal(jobs, ["designer"], NOW) is None
+
+
+def test_parse_email_takes_only_the_verified_address() -> None:
+    assert parse_email({"valid_email": "jo@acme.com", "email_status": "valid"}) == "jo@acme.com"
+    assert parse_email({"email": "guess@acme.com", "email_status": "not_found"}) is None
+    assert parse_email({"data": {"valid_email": "x@y.com"}}) == "x@y.com"
+
+
+@respx.mock
+async def test_find_email_by_name_and_domain_else_linkedin() -> None:
+    route = respx.post(f"{BASE_URL}/v1/run").respond(
+        200,
+        json={
+            "status": "COMPLETED",
+            "providerResponse": {"httpStatus": 200},
+            "output": {"valid_email": "ana@northwind.example"},
+        },
+    )
+    email, cost = await client().find_email(
+        first_name="Ana", last_name="Perez", domain="northwind.example", linkedin_url="li"
+    )
+    assert email == "ana@northwind.example" and cost == Decimal("0.0195")
+    assert json.loads(route.calls[0].request.content)["input"] == {
+        "body": {"first_name": "Ana", "last_name": "Perez", "domain": "northwind.example"}
+    }
+    await client().find_email(first_name="Ana", last_name=None, domain=None, linkedin_url="li")
+    assert json.loads(route.calls[1].request.content)["input"] == {"body": {"linkedin_url": "li"}}
+
+    route.respond(200, json={"status": "COMPLETED", "output": {"email_status": "not_found"}})
+    assert await client().find_email(
+        first_name="A", last_name="B", domain="c.com", linkedin_url=None
+    ) == (None, Decimal(0))

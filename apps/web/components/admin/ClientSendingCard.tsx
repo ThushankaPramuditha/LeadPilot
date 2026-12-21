@@ -19,6 +19,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   apollo: "Apollo",
   verifier: "MillionVerifier",
   monid: "Monid",
+  snitcher: "Snitcher",
   heyreach: "HeyReach",
   instantly: "Instantly",
   slack: "Slack",
@@ -32,7 +33,9 @@ function KeyState({ k }: { k: ClientSending["keys"][number] }) {
   return <Badge variant="secondary">{k.status} · {who}</Badge>;
 }
 
-const OWN_KEY_PROVIDERS = new Set(["apollo", "verifier", "heyreach", "instantly"]);
+const OWN_KEY_PROVIDERS = new Set(["apollo", "verifier", "heyreach", "instantly", "snitcher"]);
+// No platform key: the client's own value is the only one (a webhook secret, not an API key).
+const CLIENT_ONLY: Record<string, string> = { snitcher: "Snitcher webhook secret" };
 const SENDING_CHANNEL: Record<string, string> = { heyreach: "LinkedIn", instantly: "email" };
 
 /** One client's own key for a provider: replaces the platform key for this client only. */
@@ -111,8 +114,8 @@ function OwnKey({
             type="password"
             autoComplete="off"
             className="min-w-0 flex-1"
-            placeholder={`Client's own ${label} API key`}
-            aria-label={`Client's own ${label} API key`}
+            placeholder={CLIENT_ONLY[k.provider] ?? `Client's own ${label} API key`}
+            aria-label={CLIENT_ONLY[k.provider] ?? `Client's own ${label} API key`}
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
@@ -126,11 +129,17 @@ function OwnKey({
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setOpen(true)} disabled={busy}>
-            {own ? "Replace own key" : "Use own key"}
+            {CLIENT_ONLY[k.provider]
+              ? own
+                ? "Replace secret"
+                : "Set secret"
+              : own
+                ? "Replace own key"
+                : "Use own key"}
           </Button>
           {own && (
             <Button size="sm" variant="ghost" onClick={remove} disabled={busy}>
-              Use platform key
+              {CLIENT_ONLY[k.provider] ? "Remove" : "Use platform key"}
             </Button>
           )}
         </div>
@@ -220,6 +229,8 @@ function Sending({ clientId }: { clientId: string }) {
             {PROVIDER_LABEL[provider] ?? provider}: <code>{url}</code>
             {provider === "heyreach" ? (
               <span className="muted"> with <code>?token=</code> and the HeyReach webhook secret</span>
+            ) : provider === "snitcher" ? (
+              <span className="muted"> with the same secret set on the Snitcher webhook</span>
             ) : (
               <span className="muted"> with the <code>X-Webhook-Secret</code> header</span>
             )}

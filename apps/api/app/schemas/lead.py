@@ -15,7 +15,7 @@ from app.schemas.review import MessageSetOut
 class LeadSignal(BaseModel):
     """Why a lead was picked now. Shown to the client and given to the writer as a fact."""
 
-    kind: Literal["hiring", "funding", "tech", "new_role", "post"]
+    kind: Literal["hiring", "funding", "tech", "new_role", "post", "visit"]
     text: str  # e.g. "Hiring: Sales Development Representative"
     date: str | None = None  # YYYY-MM-DD, when the source dates it
     url: str | None = None

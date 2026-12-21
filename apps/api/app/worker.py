@@ -27,6 +27,7 @@ celery_app.conf.include = [
     "app.tasks.scheduled",
     "app.tasks.sourcing",
     "app.tasks.validation",
+    "app.tasks.visitors",
     "app.tasks.webhooks",
     "app.tasks.writing",
 ]

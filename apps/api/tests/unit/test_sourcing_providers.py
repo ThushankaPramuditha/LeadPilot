@@ -373,3 +373,23 @@ async def test_verifier_check_credentials() -> None:
     assert route.calls.last.request.url.params["api"] == "mv-key"
     route.respond(200, json=fixture("millionverifier/credits_bad_key.json"))
     assert await verifier().check_credentials() is False
+
+
+@respx.mock
+async def test_people_at_searches_one_company_with_person_filters_only() -> None:
+    route = respx.post(f"{AP}/mixed_people/api_search").respond(
+        200, json={"people": [], "total_entries": 0}
+    )
+    profile = ClientProfile(
+        titles=["sales"],
+        seniorities=["vp"],
+        locations=["United States"],
+        industries=["software"],
+        hiring_job_titles=["SDR"],
+    )
+    result = await apollo().people_at(profile, "acme.example", 2)
+    url = str(route.calls.last.request.url)
+    assert "q_organization_domains_list%5B%5D=acme.example" in url
+    assert "person_titles%5B%5D=sales" in url
+    assert "person_locations" not in url and "industry" not in url and "job_titles" not in url
+    assert result.leads == [] and result.credits_used == 0

@@ -332,7 +332,9 @@ function LeadsView() {
                           ? "posted "
                           : s.kind === "new_role"
                             ? "since "
-                            : ""}
+                            : s.kind === "visit"
+                              ? "last "
+                              : ""}
                         {s.date}
                       </span>
                     )}

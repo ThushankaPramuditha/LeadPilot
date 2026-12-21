@@ -158,10 +158,13 @@ def search_params(
     *,
     today: date | None = None,
     organization_ids: list[str] | None = None,
+    organization_domains: list[str] | None = None,
 ) -> dict[str, Any]:
     params: dict[str, Any] = {"page": page, "per_page": PER_PAGE}
     if organization_ids:
         params["organization_ids[]"] = organization_ids
+    if organization_domains:
+        params["q_organization_domains_list[]"] = organization_domains
     if profile.titles:
         params["person_titles[]"] = profile.titles
     seniorities = [
@@ -283,10 +286,19 @@ class ApolloClient:
         return data.get("healthy") is True and data.get("is_logged_in") is True
 
     async def search_page(
-        self, profile: ClientProfile, page: int, organization_ids: list[str] | None = None
+        self,
+        profile: ClientProfile,
+        page: int,
+        organization_ids: list[str] | None = None,
+        organization_domains: list[str] | None = None,
     ) -> tuple[list[str], int]:
         """Person ids on one search page, and Apollo's total match count. Free."""
-        params = search_params(profile, page, organization_ids=organization_ids)
+        params = search_params(
+            profile,
+            page,
+            organization_ids=organization_ids,
+            organization_domains=organization_domains,
+        )
         data: dict[str, Any] = (
             await self._http.request("POST", "/mixed_people/api_search", params=params)
         ).json()
@@ -391,6 +403,16 @@ class ApolloClient:
         await self.add_hiring_signals(client, result)
         return result
 
+    async def people_at(
+        self, profile: ClientProfile, domain: str, limit: int, exclude_refs: Collection[str] = ()
+    ) -> SourcingResult:
+        """Up to ``limit`` people at the company with ``domain`` who match the person
+        filters of ``profile`` (titles, seniorities); company filters are not applied."""
+        people_only = ClientProfile(titles=profile.titles, seniorities=profile.seniorities)
+        return await self._search_people(
+            people_only, limit, 1, exclude_refs, organization_domains=[domain]
+        )
+
     async def _search_funded(
         self, client: ClientProfile, limit: int, start_page: int, exclude_refs: Collection[str]
     ) -> SourcingResult:
@@ -436,6 +458,7 @@ class ApolloClient:
         exclude_refs: Collection[str],
         *,
         organization_ids: list[str] | None = None,
+        organization_domains: list[str] | None = None,
     ) -> SourcingResult:
         result = SourcingResult(next_page=max(start_page, 1))
         page = max(start_page, 1)
@@ -444,7 +467,9 @@ class ApolloClient:
             if page > MAX_PAGE:
                 result.next_page = None
                 break
-            ids, total = await self.search_page(client, page, organization_ids)
+            ids, total = await self.search_page(
+                client, page, organization_ids, organization_domains
+            )
             result.total_available = total
             fresh = [i for i in ids if ref_for(i) not in exclude_refs and i not in seen]
             take = fresh[: limit - len(result.leads)]

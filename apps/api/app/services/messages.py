@@ -99,7 +99,8 @@ def with_signals(brief: ResearchBrief, signals: list[dict[str, Any]] | None) -> 
             source_url=str(s.get("url") or ""),
         )
         for s in signals
-        if s.get("text")
+        # A website visit is for the team only: a message never says we saw them.
+        if s.get("text") and s.get("kind") != "visit"
     ]
     return brief.model_copy(update={"recent_events": [*events, *brief.recent_events]})
 

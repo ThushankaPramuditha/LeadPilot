@@ -4,6 +4,10 @@
   and lead investors. It replaces a plainer funding signal from the lead search.
 - Posts: the company's latest LinkedIn post within POST_DAYS (needs the company's
   LinkedIn page, which the lead search gives).
+- Hiring: an open job post (LinkedIn, Indeed and others), preferring the roles in the
+  client's hiring signal, when the lead search did not already find one.
+- Email: a verified work email for a lead with none (or an undeliverable one), so it can
+  be reached by email too. Lookups that find nothing are not charged.
 
 Optional: with no active Monid key nothing happens. A lead is looked up once (a Monid
 cost record marks it), and a Monid problem never stops the research.
@@ -19,12 +23,14 @@ from sqlalchemy import select
 
 from app.agents.llm.costs import CostEntry
 from app.core.db import client_session
+from app.models.client import Client
 from app.models.cost_record import CostRecord
-from app.models.enums import CostKind, IntegrationProvider
+from app.models.enums import CostKind, EmailStatus, IntegrationProvider
 from app.models.lead import Lead
 from app.providers import factory
 from app.providers.enrichment.monid import (
     NAME,
+    CompanyJobs,
     CompanyPost,
     FundingRound,
     MonidClient,
@@ -33,12 +39,15 @@ from app.providers.enrichment.monid import (
 from app.providers.http import ProviderAuthError, ProviderError, ProviderOutOfCredits
 from app.services import credentials
 from app.services.costs import DbCostTracker
+from app.services.sourcing import profile_for
+from app.services.urls import normalize_email
 
 log = logging.getLogger(__name__)
 
 FUNDING_DAYS = 365
 POST_DAYS = 60
 POST_CHARS = 160
+JOB_DAYS = 60
 
 
 def _usd(amount: float) -> str:
@@ -89,6 +98,31 @@ def post_signal(posts: list[CompanyPost], now: datetime) -> dict[str, Any] | Non
     }
 
 
+def hiring_signal(
+    jobs: CompanyJobs, wanted_titles: list[str], now: datetime
+) -> dict[str, Any] | None:
+    """The newest open post, from the wanted roles when the client named any (else any
+    role), posted within JOB_DAYS; an undated post still counts as open."""
+    since = now - timedelta(days=JOB_DAYS)
+    posts = [p for p in jobs.posts if p.posted is None or p.posted >= since]
+    wanted = [t.casefold() for t in wanted_titles if t.strip()]
+    if wanted:
+        posts = [p for p in posts if any(w in p.title.casefold() for w in wanted)]
+    if not posts:
+        return None
+    oldest = datetime.min.replace(tzinfo=UTC)
+    best = max(posts, key=lambda p: p.posted or oldest)
+    text = f"Hiring: {best.title}"
+    if jobs.total and jobs.total > 1:
+        text += f" ({jobs.total} open roles)"
+    return {
+        "kind": "hiring",
+        "text": text,
+        "date": best.posted.date().isoformat() if best.posted else None,
+        "url": best.url,
+    }
+
+
 def merged(
     existing: list[dict[str, Any]] | None, found: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -109,44 +143,65 @@ async def _already_done(client_id: UUID, lead_id: UUID) -> bool:
         ) is not None
 
 
+def _needs_email(lead: Lead) -> bool:
+    return not lead.email or lead.email_status == EmailStatus.INVALID
+
+
 async def add_company_signals(
     client_id: UUID, lead_id: UUID, *, now: datetime | None = None
 ) -> list[dict[str, Any]]:
-    """Look the lead's company up on Monid and store any new signals. Returns them."""
+    """Look the lead and its company up on Monid; store new signals and a found email.
+    Returns the new signals."""
     now = now or datetime.now(UTC)
     async with client_session(client_id) as db:
         credential = await credentials.resolve_active(db, client_id, IntegrationProvider.MONID)
         lead = await db.get(Lead, lead_id)
-        if credential is None or lead is None:
+        client = await db.get(Client, client_id)
+        if credential is None or lead is None or client is None:
             return []
         domain, slug = lead.company_domain, company_slug(lead.company_linkedin_url)
-    if not (domain or slug) or await _already_done(client_id, lead_id):
+        has_hiring = any(s.get("kind") == "hiring" for s in lead.signals or [])
+        wanted_titles = profile_for(client).hiring_job_titles
+        person = {
+            "first_name": lead.first_name,
+            "last_name": lead.last_name,
+            "domain": domain,
+            "linkedin_url": lead.linkedin_url,
+        }
+        needs_email = _needs_email(lead)
+    if not (domain or slug or needs_email) or await _already_done(client_id, lead_id):
         return []
 
     monid: MonidClient = factory.monid_for(credential)
     costs: list[CostEntry] = []
     found: list[dict[str, Any]] = []
+    email: str | None = None
+
+    async def step(call: str, lookup: Any) -> Any:
+        """One paid lookup; a miss (provider error) is recorded at no cost and skipped."""
+        try:
+            value, cost = await lookup
+        except ProviderError as exc:
+            if isinstance(exc, ProviderAuthError | ProviderOutOfCredits):
+                raise
+            costs.append(_cost(Decimal(0), call))
+            return None
+        costs.append(_cost(cost, call))
+        return value
+
     try:
-        if domain:
-            try:
-                rounds, cost = await monid.funding_rounds(domain)
-                costs.append(_cost(cost, "funding_rounds"))
-                if (signal := funding_signal(rounds, now)) is not None:
-                    found.append(signal)
-            except ProviderError as exc:
-                if isinstance(exc, ProviderAuthError | ProviderOutOfCredits):
-                    raise
-                costs.append(_cost(Decimal(0), "funding_rounds"))  # nothing found: not charged
-        if slug:
-            try:
-                posts, cost = await monid.company_posts(slug)
-                costs.append(_cost(cost, "company_posts"))
-                if (signal := post_signal(posts, now)) is not None:
-                    found.append(signal)
-            except ProviderError as exc:
-                if isinstance(exc, ProviderAuthError | ProviderOutOfCredits):
-                    raise
-                costs.append(_cost(Decimal(0), "company_posts"))
+        if domain and (rounds := await step("funding_rounds", monid.funding_rounds(domain))):
+            if (signal := funding_signal(rounds, now)) is not None:
+                found.append(signal)
+        if slug and (posts := await step("company_posts", monid.company_posts(slug))):
+            if (signal := post_signal(posts, now)) is not None:
+                found.append(signal)
+        if domain and not has_hiring:
+            jobs = await step("company_jobs", monid.company_jobs(domain))
+            if jobs and (signal := hiring_signal(jobs, wanted_titles, now)) is not None:
+                found.append(signal)
+        if needs_email:
+            email = await step("find_email", monid.find_email(**person))
     except ProviderAuthError:
         log.error("monid key rejected: company signals paused")
         await credentials.mark_invalid(credential)
@@ -155,13 +210,31 @@ async def add_company_signals(
     finally:
         await DbCostTracker(client_id, lead_id).record(costs)
 
-    if found:
-        async with client_session(client_id) as db:
-            lead = await db.get(Lead, lead_id)
-            if lead is not None:
-                lead.signals = merged(lead.signals, found)
-                await db.commit()
+    if found or email:
+        await _store(client_id, lead_id, found, email)
     return found
+
+
+async def _store(
+    client_id: UUID, lead_id: UUID, found: list[dict[str, Any]], email: str | None
+) -> None:
+    async with client_session(client_id) as db:
+        lead = await db.get(Lead, lead_id)
+        if lead is None:
+            return
+        if found:
+            lead.signals = merged(lead.signals, found)
+        try:
+            email = normalize_email(email) if email else None
+        except ValueError:
+            email = None
+        taken = email and await db.scalar(
+            select(Lead.id).where(Lead.client_id == client_id, Lead.email == email)
+        )
+        if email and not taken and _needs_email(lead):
+            lead.email = email
+            lead.email_status = EmailStatus.VALID  # checked live by the email finder
+        await db.commit()
 
 
 def _cost(amount: Decimal, call: str) -> CostEntry:

@@ -10,9 +10,9 @@ from sqlalchemy import select
 
 from app.core.db import system_session
 from app.models import CostRecord, Lead
-from app.models.enums import IntegrationProvider, LeadSourceKind, LeadStatus
+from app.models.enums import EmailStatus, IntegrationProvider, LeadSourceKind, LeadStatus
 from app.providers import factory
-from app.providers.enrichment.monid import CompanyPost, FundingRound
+from app.providers.enrichment.monid import CompanyJobs, CompanyPost, FundingRound, JobPost
 from app.providers.http import ProviderAuthError, ProviderError
 from app.services.company_signals import add_company_signals
 from tests.integration.conftest import SeededTenant, save_platform_key
@@ -41,6 +41,15 @@ class FakeMonid:
         post = CompanyPost("We opened a London office", "https://li/p/1", NOW)
         return [post], Decimal("0.00015")
 
+    async def company_jobs(self, domain: str) -> tuple[CompanyJobs, Decimal]:
+        self.calls.append(f"jobs:{domain}")
+        posts = [JobPost("Head of Talent", "https://jobs/1", datetime(2026, 12, 1, tzinfo=UTC))]
+        return CompanyJobs(posts, 4), Decimal("0.02")
+
+    async def find_email(self, **person: str | None) -> tuple[str | None, Decimal]:
+        self.calls.append(f"email:{person['first_name']} {person['last_name']}")
+        return "Ana.Perez@Northwind.example", Decimal("0.0195")
+
 
 @pytest.fixture
 def monid(monkeypatch: pytest.MonkeyPatch) -> FakeMonid:
@@ -54,6 +63,7 @@ async def add_lead(t: SeededTenant) -> UUID:
         lead = Lead(
             client_id=t.client.id,
             first_name="Ana",
+            last_name="Perez",
             company_name="Northwind",
             company_domain="northwind.example",
             company_linkedin_url="https://www.linkedin.com/company/northwind",
@@ -87,22 +97,33 @@ async def test_signals_are_stored_once_with_their_costs(
     lead_id = await add_lead(tenant_a)
 
     found = await add_company_signals(tenant_a.client.id, lead_id, now=NOW)
-    assert [s["kind"] for s in found] == ["funding", "post"]
-    assert monid.calls == ["funding:northwind.example", "posts:northwind"]
+    assert [s["kind"] for s in found] == ["funding", "post", "hiring"]
+    assert monid.calls == [
+        "funding:northwind.example",
+        "posts:northwind",
+        "jobs:northwind.example",
+        "email:Ana Perez",
+    ]
 
     lead, costs = await lead_and_costs(lead_id)
     assert [s["text"] for s in lead.signals or []] == [
         "Raised $8M Series A",  # replaces the plain one from the lead search
         "LinkedIn post: “We opened a London office”",
+        "Hiring: Head of Talent (4 open roles)",
     ]
+    # The found email is checked live by the finder: usable for email right away.
+    assert lead.email == "ana.perez@northwind.example"
+    assert lead.email_status == EmailStatus.VALID
     assert sorted((c.call, c.cost_usd) for c in costs) == [
+        ("company_jobs", Decimal("0.02")),
         ("company_posts", Decimal("0.00015")),
+        ("find_email", Decimal("0.0195")),
         ("funding_rounds", Decimal("0.012")),
     ]
 
     # Looked up once: a second research attempt does not pay again.
     assert await add_company_signals(tenant_a.client.id, lead_id, now=NOW) == []
-    assert len(monid.calls) == 2
+    assert len(monid.calls) == 4
 
 
 async def test_nothing_found_is_free_and_a_rejected_key_is_paused(
@@ -112,7 +133,7 @@ async def test_nothing_found_is_free_and_a_rejected_key_is_paused(
     lead_id = await add_lead(tenant_a)
     monid.funding_error = ProviderError("monid", "no data", 404)
     found = await add_company_signals(tenant_a.client.id, lead_id, now=NOW)
-    assert [s["kind"] for s in found] == ["post"]
+    assert [s["kind"] for s in found] == ["post", "hiring"]
     _, costs = await lead_and_costs(lead_id)
     assert {c.call: c.cost_usd for c in costs}["funding_rounds"] == 0
 
@@ -121,3 +142,15 @@ async def test_nothing_found_is_free_and_a_rejected_key_is_paused(
     assert await add_company_signals(tenant_a.client.id, other, now=NOW) == []
     keys = (await api.get("/api/v1/admin/platform-keys", headers=platform.admin_headers)).json()
     assert {k["provider"]: k["status"] for k in keys}["monid"] == "invalid"
+
+
+async def test_an_email_another_lead_has_is_not_reused(
+    api: AsyncClient, platform: SeededTenant, tenant_a: SeededTenant, monid: FakeMonid
+) -> None:
+    await save_platform_key(api, platform, "monid", "mo-good-key")
+    first = await add_lead(tenant_a)
+    await add_company_signals(tenant_a.client.id, first, now=NOW)
+    second = await add_lead(tenant_a)
+    await add_company_signals(tenant_a.client.id, second, now=NOW)
+    lead, _ = await lead_and_costs(second)
+    assert lead.email is None  # the unique email stays with the first lead

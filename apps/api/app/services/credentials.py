@@ -1,7 +1,7 @@
 """Which key a client uses for each provider, and the platform's own keys (§9).
 
 LeadPilot runs on the platform's keys: a platform admin sets one key per provider
-(Apollo, MillionVerifier, HeyReach, Instantly) and every client uses it. A client
+(Apollo, MillionVerifier, HeyReach, Instantly, Monid) and every client uses it. A client
 row in `integrations` for that provider overrides it (an own key, e.g. a later
 enterprise plan); its status is then the client's, with no fallback, because
 campaigns and accounts belong to one provider workspace. Slack is always the
@@ -40,6 +40,7 @@ PLATFORM_PROVIDERS: tuple[IntegrationProvider, ...] = (
     IntegrationProvider.VERIFIER,
     IntegrationProvider.HEYREACH,
     IntegrationProvider.INSTANTLY,
+    IntegrationProvider.MONID,
 )
 # Providers that call our webhooks (§10.5).
 WEBHOOK_PROVIDERS = (IntegrationProvider.HEYREACH, IntegrationProvider.INSTANTLY)

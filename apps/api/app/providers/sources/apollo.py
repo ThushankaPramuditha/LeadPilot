@@ -253,6 +253,7 @@ def lead_from_match(person: dict[str, Any]) -> RawLead:
         company_size=size if isinstance(size, int) and size > 0 else None,
         location=location or None,
         organization_id=_text(str(org["id"])) if org.get("id") else None,
+        company_linkedin_url=_text(org.get("linkedin_url")),
         technologies=_technologies(org),
         role_started=role_start(person),
     )

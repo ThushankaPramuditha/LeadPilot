@@ -18,6 +18,7 @@ import {
 const PROVIDER_LABEL: Record<string, string> = {
   apollo: "Apollo",
   verifier: "MillionVerifier",
+  monid: "Monid",
   heyreach: "HeyReach",
   instantly: "Instantly",
   slack: "Slack",

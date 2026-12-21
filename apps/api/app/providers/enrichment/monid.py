@@ -1,0 +1,224 @@
+"""Monid adapter: one key and one balance for many data providers. Docs: https://docs.monid.ai
+
+- ``GET /v1/wallet/balance``: free; used to check a key (401 for a bad one).
+- ``POST /v1/run`` ``{provider, endpoint, input: {queryParams | body}}``: a paid call. A quick
+  provider answers 200 with ``output``; a slow one answers 202 with ``runId``, then
+  ``GET /v1/runs/{runId}`` until ``status`` is COMPLETED or FAILED. A provider's own error
+  (``providerResponse.httpStatus`` >= 400) is not charged.
+
+Endpoints used (prices per call, as Monid lists them):
+- ``anyapi /company_enrichment.aviato_funding_rounds`` (body ``{domain}`` or
+  ``{linkedinUrl}``), $0.012: rounds with date, amount and investors.
+- ``litescrape /linkedin/company-posts`` (query ``{company: slug, limit}``), $0.00015.
+"""
+
+import asyncio
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+import httpx
+
+from app.providers.http import (
+    ProviderError,
+    ProviderHTTP,
+    ProviderOutOfCredits,
+    ProviderUnavailable,
+)
+
+BASE_URL = "https://api.monid.ai"
+NAME = "monid"
+# Litescrape may spend up to 50 s on a call before Monid answers.
+TIMEOUT = httpx.Timeout(70.0, connect=10.0)
+POLL_INTERVAL_S = 3.0
+POLL_LIMIT_S = 150.0
+
+FUNDING = ("anyapi", "/company_enrichment.aviato_funding_rounds")
+POSTS = ("litescrape", "/linkedin/company-posts")
+LIST_PRICE = {FUNDING: Decimal("0.012"), POSTS: Decimal("0.00015")}
+
+_COMPANY_SLUG_RE = re.compile(r"linkedin\.com/company/([a-zA-Z0-9][a-zA-Z0-9-]{0,99})", re.I)
+
+Sleep = Callable[[float], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class RunResult:
+    output: Any
+    cost_usd: Decimal
+
+
+@dataclass(frozen=True)
+class FundingRound:
+    name: str | None
+    stage: str | None
+    amount_usd: float | None
+    announced: datetime | None
+    lead_investors: list[str]
+
+
+@dataclass(frozen=True)
+class CompanyPost:
+    text: str
+    url: str | None
+    published: datetime | None
+
+
+def company_slug(url: str | None) -> str | None:
+    """The page name in a LinkedIn company URL, e.g. ``acme-inc``; None for other URLs."""
+    match = _COMPANY_SLUG_RE.search(url or "")
+    return match.group(1) if match else None
+
+
+def _money(value: Any) -> Decimal | None:
+    """A Monid money field: ``{"value": 0.01}``, ``{"amount": {"value": 0.01}}`` or a number."""
+    if isinstance(value, dict):
+        inner = value.get("value", value.get("amount"))
+        return _money(inner)
+    if isinstance(value, int | float | str):
+        try:
+            return Decimal(str(value))
+        except ArithmeticError:
+            return None
+    return None
+
+
+def _when(value: Any) -> datetime | None:
+    """Epoch seconds (or ms) or an ISO-8601 string, as UTC; None when unreadable."""
+    if isinstance(value, int | float) and value > 0:
+        seconds = value / 1000 if value > 1e11 else value
+        return datetime.fromtimestamp(seconds, UTC)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return None
+
+
+def _names(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        name = item.get("name") if isinstance(item, dict) else item
+        if isinstance(name, str) and name.strip():
+            out.append(name.strip())
+    return out
+
+
+def _find_list(output: Any, key: str) -> list[Any]:
+    """``output[key]`` or ``output["data"][key]``: providers nest results differently."""
+    for holder in (output, output.get("data") if isinstance(output, dict) else None):
+        if isinstance(holder, dict) and isinstance(holder.get(key), list):
+            return list(holder[key])
+    return []
+
+
+def parse_funding_rounds(output: Any) -> list[FundingRound]:
+    rounds = []
+    for row in _find_list(output, "fundingRounds"):
+        if not isinstance(row, dict):
+            continue
+        amount = row.get("amountUsd")
+        rounds.append(
+            FundingRound(
+                name=row.get("name") if isinstance(row.get("name"), str) else None,
+                stage=row.get("stage") if isinstance(row.get("stage"), str) else None,
+                amount_usd=float(amount) if isinstance(amount, int | float) and amount else None,
+                announced=_when(row.get("announcedUtc")),
+                lead_investors=_names(row.get("leadCompanyInvestors"))
+                + _names(row.get("leadPersonInvestors")),
+            )
+        )
+    return rounds
+
+
+def parse_posts(output: Any) -> list[CompanyPost]:
+    posts = []
+    for row in _find_list(output, "posts"):
+        if not isinstance(row, dict):
+            continue
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        url = row.get("url")
+        posts.append(
+            CompanyPost(
+                text=" ".join(text.split()),
+                url=url if isinstance(url, str) and url else None,
+                published=_when(row.get("published_at")),
+            )
+        )
+    return posts
+
+
+class MonidClient:
+    name = NAME
+
+    def __init__(
+        self, api_key: str, http: ProviderHTTP | None = None, sleep: Sleep | None = None
+    ) -> None:
+        self._http = http or ProviderHTTP(
+            NAME, BASE_URL, {"Authorization": f"Bearer {api_key}"}, timeout=TIMEOUT
+        )
+        self._sleep = sleep or asyncio.sleep
+
+    async def check_credentials(self) -> bool:
+        try:
+            data = (await self._http.request("GET", "/v1/wallet/balance")).json()
+        except ProviderError as exc:
+            if exc.status_code in (401, 403):
+                return False
+            raise
+        return isinstance(data, dict) and "balance" in data
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        try:
+            response = await self._http.request(method, path, **kwargs)
+        except ProviderError as exc:
+            if exc.status_code == 402:
+                raise ProviderOutOfCredits(NAME, "the Monid balance is empty") from None
+            raise
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ProviderError(NAME, "unexpected response")
+        data["_http_status"] = response.status_code
+        return data
+
+    async def run(self, provider: str, endpoint: str, data_input: dict[str, Any]) -> RunResult:
+        data = await self._request(
+            "POST",
+            "/v1/run",
+            json={"provider": provider, "endpoint": endpoint, "input": data_input},
+        )
+        waited = 0.0
+        while data.get("status") in ("READY", "RUNNING") or data["_http_status"] == 202:
+            run_id = data.get("runId")
+            if not run_id or waited >= POLL_LIMIT_S:
+                raise ProviderUnavailable(NAME, f"{provider} {endpoint} did not finish in time")
+            await self._sleep(POLL_INTERVAL_S)
+            waited += POLL_INTERVAL_S
+            data = await self._request("GET", f"/v1/runs/{run_id}")
+        if data.get("status") == "FAILED":
+            raise ProviderUnavailable(NAME, f"{provider} {endpoint} failed at Monid")
+        upstream = (data.get("providerResponse") or {}).get("httpStatus")
+        if isinstance(upstream, int) and upstream >= 400:
+            # Not charged. 404: the provider has nothing for this company.
+            raise ProviderError(NAME, f"{provider} {endpoint}: HTTP {upstream}", upstream)
+        cost = _money(data.get("cost"))
+        if cost is None:
+            cost = LIST_PRICE.get((provider, endpoint), Decimal(0))
+        return RunResult(data.get("output"), cost)
+
+    async def funding_rounds(self, domain: str) -> tuple[list[FundingRound], Decimal]:
+        result = await self.run(*FUNDING, {"body": {"domain": domain}})
+        return parse_funding_rounds(result.output), result.cost_usd
+
+    async def company_posts(self, slug: str, limit: int = 5) -> tuple[list[CompanyPost], Decimal]:
+        result = await self.run(*POSTS, {"queryParams": {"company": slug, "limit": limit}})
+        return parse_posts(result.output), result.cost_usd

@@ -114,6 +114,7 @@ async def test_search_skips_known_people_and_enriches_the_rest() -> None:
         "company_size": 250,
         "location": "Austin, Texas, United States",
         "organization_id": lead.organization_id,
+        "company_linkedin_url": lead.company_linkedin_url,
         "technologies": lead.technologies,
         "role_started": lead.role_started,
         "signals": [],

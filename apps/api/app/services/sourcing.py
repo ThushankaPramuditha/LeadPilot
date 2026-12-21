@@ -123,6 +123,7 @@ def to_lead_input(raw: RawLead) -> LeadInput:
         company_domain=_safe(normalize_domain, raw.company_domain),
         email=email,
         linkedin_url=_safe(normalize_linkedin_url, raw.linkedin_url),
+        company_linkedin_url=_safe(normalize_linkedin_url, raw.company_linkedin_url),
         seniority=_clip(raw.seniority, "seniority"),
         industry=_clip(raw.industry, "industry"),
         company_size=raw.company_size,

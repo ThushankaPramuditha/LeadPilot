@@ -45,6 +45,7 @@ class IntegrationProvider(StrEnum):
     INSTANTLY = "instantly"
     APOLLO = "apollo"
     VERIFIER = "verifier"
+    MONID = "monid"  # company data (funding rounds, LinkedIn company posts)
     SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
 

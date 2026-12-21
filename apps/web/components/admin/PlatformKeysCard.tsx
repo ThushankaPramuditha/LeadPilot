@@ -16,6 +16,10 @@ import {
 const LABELS: Record<string, { label: string; help: string }> = {
   apollo: { label: "Apollo", help: "Lead search for every client." },
   verifier: { label: "MillionVerifier", help: "Email checks for every client." },
+  monid: {
+    label: "Monid",
+    help: "Company news for messages: funding rounds and LinkedIn posts. Optional.",
+  },
   heyreach: {
     label: "HeyReach",
     help: "LinkedIn sending. Clients' LinkedIn accounts are connected in this workspace.",

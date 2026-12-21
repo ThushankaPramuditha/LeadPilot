@@ -328,7 +328,7 @@ function LeadsView() {
                     {s.date && (
                       <span className="text-subtle">
                         ·{" "}
-                        {s.kind === "hiring"
+                        {s.kind === "hiring" || s.kind === "post"
                           ? "posted "
                           : s.kind === "new_role"
                             ? "since "

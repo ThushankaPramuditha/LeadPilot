@@ -1548,7 +1548,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "slack";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -1767,7 +1767,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hiring" | "funding" | "tech" | "new_role";
+            kind: "hiring" | "funding" | "tech" | "new_role" | "post";
             /** Text */
             text: string;
             /** Date */

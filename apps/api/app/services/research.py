@@ -40,6 +40,7 @@ from app.models.lead import Lead
 from app.models.research_brief import ResearchBriefRecord
 from app.schemas.client import IcpProfile
 from app.services.batch_queue import has_active_job, no_active_job, queue_job
+from app.services.company_signals import add_company_signals
 from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
 from app.services.sourcing import budget_exhausted
@@ -149,7 +150,11 @@ async def research_lead(
         seller = client_brief(client)
         models = dict(client.ai_models or {})
 
-    # 2. research, outside any transaction, with the client's model choices
+    # 2. company signals (funding, LinkedIn posts), when a Monid key is set; the writer
+    #    gets them with the brief (services.messages.with_signals)
+    await add_company_signals(client_id, lead_id, now=now)
+
+    # 3. research, outside any transaction, with the client's model choices
     costs = DbCostTracker(client_id, lead_id)
     cache = DbCompanyCache(now)
     try:

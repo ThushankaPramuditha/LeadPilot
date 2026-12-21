@@ -27,6 +27,7 @@ from app.providers.base import (
     LinkedInSender,
 )
 from app.providers.email.instantly import InstantlyClient
+from app.providers.enrichment.monid import MonidClient
 from app.providers.http import ProviderError
 from app.providers.linkedin.heyreach import HeyReachClient
 from app.providers.notify.slack import SlackWebhook
@@ -39,6 +40,7 @@ BUILDERS: dict[IntegrationProvider, Callable[[str], object]] = {
     IntegrationProvider.APOLLO: ApolloClient,
     IntegrationProvider.VERIFIER: MillionVerifierClient,
     IntegrationProvider.SLACK: SlackWebhook,
+    IntegrationProvider.MONID: MonidClient,
 }
 
 # Providers whose campaigns are mapped to a channel.
@@ -156,6 +158,10 @@ def lead_source_for(credential: Credential) -> LeadSource:
 
 def verifier_for(credential: Credential) -> EmailVerifier:
     return cast(EmailVerifier, _adapter(credential, IntegrationProvider.VERIFIER))
+
+
+def monid_for(credential: Credential) -> MonidClient:
+    return cast(MonidClient, _adapter(credential, IntegrationProvider.MONID))
 
 
 def slack_for(credential: Credential) -> SlackWebhook:

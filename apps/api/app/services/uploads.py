@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import audit
 from app.core.tenancy import TenantContext
 from app.models.enums import LeadSourceKind, SuppressionReason
+from app.models.lead import Lead
 from app.services.lead_intake import LeadInput, insert_new_leads
 from app.services.suppression import SuppressionTarget, add_suppressions
 from app.services.urls import normalize_domain, normalize_email, normalize_linkedin_url
@@ -144,6 +145,11 @@ def _company_size(value: str | None) -> int | None:
     return int(upper)
 
 
+def can_find_email(lead: LeadInput | Lead) -> bool:
+    """Enough to look an email up (services.validation): a full name and a company."""
+    return bool(lead.first_name and lead.last_name and (lead.company_domain or lead.company_name))
+
+
 def parse_leads_csv(content: bytes) -> ParsedRows[LeadInput]:
     parsed: ParsedRows[LeadInput] = ParsedRows()
     for row_no, raw in _read_csv(content, LEAD_COLUMNS):
@@ -164,8 +170,10 @@ def parse_leads_csv(content: bytes) -> ParsedRows[LeadInput]:
         except ValueError as exc:
             parsed.errors.append(RowError(row_no, str(exc)))
             continue
-        if not lead.email and not lead.linkedin_url:
-            parsed.errors.append(RowError(row_no, "row needs an email or a LinkedIn URL"))
+        if not lead.email and not lead.linkedin_url and not can_find_email(lead):
+            parsed.errors.append(
+                RowError(row_no, "row needs an email, a LinkedIn URL, or a full name and company")
+            )
             continue
         parsed.rows.append((row_no, lead))
     return parsed

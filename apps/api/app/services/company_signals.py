@@ -47,6 +47,7 @@ log = logging.getLogger(__name__)
 FUNDING_DAYS = 365
 POST_DAYS = 60
 POST_CHARS = 160
+EMAIL_CALL = "find_email"
 JOB_DAYS = 60
 
 
@@ -137,7 +138,12 @@ async def _already_done(client_id: UUID, lead_id: UUID) -> bool:
         return (
             await db.scalar(
                 select(CostRecord.id)
-                .where(CostRecord.lead_id == lead_id, CostRecord.model == NAME)
+                .where(
+                    CostRecord.lead_id == lead_id,
+                    CostRecord.model == NAME,
+                    # An email looked up during validation is not a company lookup.
+                    CostRecord.call != EMAIL_CALL,
+                )
                 .limit(1)
             )
         ) is not None
@@ -171,6 +177,7 @@ async def add_company_signals(
             "last_name": lead.last_name,
             "domain": domain,
             "linkedin_url": lead.linkedin_url,
+            "company_name": lead.company_name,
         }
         needs_email = _needs_email(lead)
     if not (domain or slug or company_name or needs_email) or await _already_done(
@@ -210,7 +217,7 @@ async def add_company_signals(
             if jobs and (signal := hiring_signal(jobs, wanted_titles, now)) is not None:
                 found.append(signal)
         if needs_email:
-            email = await step("find_email", monid.find_email(**person))
+            email = await step(EMAIL_CALL, monid.find_email(**person))
     except ProviderAuthError:
         log.error("monid key rejected: company signals paused")
         await credentials.mark_invalid(credential)

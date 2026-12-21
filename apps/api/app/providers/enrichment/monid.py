@@ -360,10 +360,13 @@ class MonidClient:
         last_name: str | None,
         domain: str | None,
         linkedin_url: str | None,
+        company_name: str | None = None,
     ) -> tuple[str | None, Decimal]:
-        """A verified work email, by name and company domain, else by LinkedIn profile."""
-        if first_name and last_name and domain:
-            body = {"first_name": first_name, "last_name": last_name, "domain": domain}
+        """A verified work email, by name and company (domain, else name; the finder
+        resolves a name to a domain), else by LinkedIn profile."""
+        if first_name and last_name and (domain or company_name):
+            body = {"first_name": first_name, "last_name": last_name}
+            body |= {"domain": domain} if domain else {"company_name": company_name or ""}
         elif linkedin_url:
             body = {"linkedin_url": linkedin_url}
         else:

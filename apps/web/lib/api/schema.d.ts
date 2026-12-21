@@ -1522,6 +1522,7 @@ export interface components {
             locations?: string[];
             hiring?: components["schemas"]["HiringSignal"] | null;
             funding?: components["schemas"]["FundingSignal"] | null;
+            tech?: components["schemas"]["TechSignal"] | null;
         };
         /** IntegrationOut */
         IntegrationOut: {
@@ -1766,7 +1767,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hiring" | "funding";
+            kind: "hiring" | "funding" | "tech";
             /** Text */
             text: string;
             /** Date */
@@ -2483,6 +2484,22 @@ export interface components {
             output_tokens: number;
             /** Web Searches */
             web_searches: number;
+        };
+        /**
+         * TechSignal
+         * @description Companies by the tools they use: a tool you work with, or one you replace.
+         */
+        TechSignal: {
+            /**
+             * Uses Any
+             * @description Tool names
+             */
+            uses_any?: string[];
+            /**
+             * Not Using
+             * @description Tool names
+             */
+            not_using?: string[];
         };
         /** UploadResult */
         UploadResult: {

@@ -17,11 +17,16 @@
   by ``latest_funding_date_range[min]`` / ``latest_funding_amount_range[min]``, then the
   people search runs on their ``organization_ids[]`` (free). The source cursor then
   counts company pages, and a page is searched again (free) until its people run out.
+- Tech stack signal: the people search filters on ``currently_using_any_of_technology_uids[]``
+  and ``currently_not_using_any_of_technology_uids[]`` (free). Apollo ids are the tool's
+  name in lowercase with ``_`` for spaces and dots (``tech_uid``). A lead is told "Uses X"
+  only when its company's technologies (from enrichment) name a wanted tool.
 
 So: search (free), drop people we already have, then pay to enrich only new ones.
 """
 
 import math
+import re
 from collections.abc import Collection
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -54,6 +59,20 @@ _VERIFIED = "verified"
 
 def ref_for(person_id: str) -> str:
     return f"{REF_PREFIX}{person_id}"
+
+
+def tech_uid(name: str) -> str:
+    """Apollo's technology id for a tool name: "Google Analytics" -> "google_analytics"."""
+    return re.sub(r"[^a-z0-9]+", "_", name.strip().casefold()).strip("_")
+
+
+def tech_signal(technologies: list[str], wanted: list[str]) -> dict[str, Any] | None:
+    """ "Uses X" for the first wanted tool the company is known to use; None otherwise."""
+    have = {tech_uid(t): t for t in technologies if t}
+    for name in wanted:
+        if (found := have.get(tech_uid(name))) is not None:
+            return {"kind": "tech", "text": f"Uses {found}", "date": None, "url": None}
+    return None
 
 
 def _company_filters(profile: ClientProfile) -> dict[str, Any]:
@@ -116,6 +135,14 @@ def search_params(
         params["person_locations[]"] = profile.locations
     if not organization_ids:  # the companies were already chosen with these filters
         params.update(_company_filters(profile))
+    if profile.tech_uses_any:
+        params["currently_using_any_of_technology_uids[]"] = [
+            tech_uid(t) for t in profile.tech_uses_any
+        ]
+    if profile.tech_not_using:
+        params["currently_not_using_any_of_technology_uids[]"] = [
+            tech_uid(t) for t in profile.tech_not_using
+        ]
     if profile.hiring_job_titles:
         params["q_organization_job_titles[]"] = profile.hiring_job_titles
         if profile.hiring_within_days:
@@ -188,7 +215,17 @@ def lead_from_match(person: dict[str, Any]) -> RawLead:
         company_size=size if isinstance(size, int) and size > 0 else None,
         location=location or None,
         organization_id=_text(str(org["id"])) if org.get("id") else None,
+        technologies=_technologies(org),
     )
+
+
+def _technologies(org: dict[str, Any]) -> list[str]:
+    names = org.get("technology_names")
+    if not isinstance(names, list):
+        names = [
+            t.get("name") for t in org.get("current_technologies") or [] if isinstance(t, dict)
+        ]
+    return [n.strip() for n in names if isinstance(n, str) and n.strip()]
 
 
 class ApolloClient:
@@ -303,6 +340,10 @@ class ApolloClient:
             result = await self._search_funded(client, limit, start_page, exclude_refs)
         else:
             result = await self._search_people(client, limit, start_page, exclude_refs)
+        if client.tech_uses_any:
+            for lead in result.leads:
+                if signal := tech_signal(lead.technologies, client.tech_uses_any):
+                    lead.signals = [*lead.signals, signal]
         await self.add_hiring_signals(client, result)
         return result
 

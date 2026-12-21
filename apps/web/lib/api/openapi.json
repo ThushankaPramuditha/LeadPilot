@@ -4028,6 +4028,16 @@
                 "type": "null"
               }
             ]
+          },
+          "tech": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TechSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4861,7 +4871,8 @@
             "type": "string",
             "enum": [
               "hiring",
-              "funding"
+              "funding",
+              "tech"
             ],
             "title": "Kind"
           },
@@ -6722,6 +6733,31 @@
           "web_searches"
         ],
         "title": "StepModelOut"
+      },
+      "TechSignal": {
+        "properties": {
+          "uses_any": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Uses Any",
+            "description": "Tool names"
+          },
+          "not_using": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Not Using",
+            "description": "Tool names"
+          }
+        },
+        "type": "object",
+        "title": "TechSignal",
+        "description": "Companies by the tools they use: a tool you work with, or one you replace."
       },
       "UploadResult": {
         "properties": {

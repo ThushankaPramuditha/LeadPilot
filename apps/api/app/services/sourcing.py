@@ -88,6 +88,8 @@ def profile_for(client: Client) -> ClientProfile:
         hiring_min_jobs=icp.hiring.min_open_jobs if icp.hiring else None,
         funding_within_days=icp.funding.within_days if icp.funding else None,
         funding_min_amount=icp.funding.min_amount_usd if icp.funding else None,
+        tech_uses_any=icp.tech.uses_any if icp.tech else [],
+        tech_not_using=icp.tech.not_using if icp.tech else [],
     )
 
 

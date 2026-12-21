@@ -25,6 +25,9 @@ class ClientProfile(BaseModel):
     # Funding signal: only companies that raised money in the last N days.
     funding_within_days: int | None = None
     funding_min_amount: int | None = None  # USD, latest round
+    # Tech stack signal: tool names (the adapter maps them to its own ids).
+    tech_uses_any: list[str] = []
+    tech_not_using: list[str] = []
 
 
 class RawLead(BaseModel):
@@ -45,6 +48,7 @@ class RawLead(BaseModel):
     company_size: int | None = None
     location: str | None = None
     organization_id: str | None = None  # the source's company id, for company look-ups
+    technologies: list[str] = []  # the company's tools, when the source knows them
     signals: list[dict[str, Any]] = []  # schemas.lead.LeadSignal dicts
 
 

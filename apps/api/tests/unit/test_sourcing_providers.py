@@ -24,6 +24,8 @@ from app.providers.sources.apollo import (
     funding_signal,
     hiring_signal,
     search_params,
+    tech_signal,
+    tech_uid,
 )
 from app.providers.verification.verifier import BASE_URL as MV
 from app.providers.verification.verifier import MillionVerifierClient
@@ -110,6 +112,7 @@ async def test_search_skips_known_people_and_enriches_the_rest() -> None:
         "company_size": 250,
         "location": "Austin, Texas, United States",
         "organization_id": lead.organization_id,
+        "technologies": lead.technologies,
         "signals": [],
     }
     assert (result.credits_used, result.total_available) == (1, 3)
@@ -178,6 +181,26 @@ def test_funding_searches_companies_then_their_people() -> None:
     people = search_params(funded, 1, organization_ids=["o1", "o2"])
     assert people["organization_ids[]"] == ["o1", "o2"]
     assert "organization_industries[]" not in people  # the companies are already chosen
+
+
+def test_tech_filters_use_apollo_ids() -> None:
+    tech = ClientProfile(
+        tech_uses_any=["HubSpot", "Google Analytics"], tech_not_using=["Salesforce.com"]
+    )
+    params = search_params(tech, 1)
+    assert params["currently_using_any_of_technology_uids[]"] == ["hubspot", "google_analytics"]
+    assert params["currently_not_using_any_of_technology_uids[]"] == ["salesforce_com"]
+    assert tech_uid("  Marketo ") == "marketo"
+
+
+def test_tech_signal_only_with_data() -> None:
+    assert tech_signal(["Gmail", "HubSpot"], ["Salesforce", "hubspot"]) == {
+        "kind": "tech",
+        "text": "Uses HubSpot",
+        "date": None,
+        "url": None,
+    }
+    assert tech_signal([], ["HubSpot"]) is None  # the company's tools are unknown: no claim
 
 
 def test_funding_signal_text() -> None:

@@ -26,6 +26,19 @@ class FundingSignal(BaseModel):
     min_amount_usd: int | None = Field(default=None, ge=0, description="Latest round, USD")
 
 
+class TechSignal(BaseModel):
+    """Companies by the tools they use: a tool you work with, or one you replace."""
+
+    uses_any: list[str] = Field(default_factory=list, max_length=20, description="Tool names")
+    not_using: list[str] = Field(default_factory=list, max_length=20, description="Tool names")
+
+    @model_validator(mode="after")
+    def _some_tool(self) -> "TechSignal":
+        if not any(t.strip() for t in [*self.uses_any, *self.not_using]):
+            raise ValueError("name at least one tool")
+        return self
+
+
 class IcpProfile(BaseModel):
     """Ideal customer profile, stored in ``clients.icp``. Empty list = no constraint.
 
@@ -47,6 +60,7 @@ class IcpProfile(BaseModel):
     )
     hiring: HiringSignal | None = None
     funding: FundingSignal | None = None
+    tech: TechSignal | None = None
 
     @model_validator(mode="after")
     def _size_range(self) -> "IcpProfile":

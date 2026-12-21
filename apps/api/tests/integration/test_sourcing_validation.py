@@ -325,3 +325,18 @@ async def test_funding_signal_reaches_the_search(
     await run_sourcing(tenant_a.client.id)
     searched = providers.apollo.searched_profiles[-1]
     assert (searched.funding_within_days, searched.funding_min_amount) == (90, 2_000_000)
+
+
+async def test_tech_signal_reaches_the_search(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+) -> None:
+    tech = {"uses_any": ["HubSpot"], "not_using": ["Salesforce"]}
+    await connect(api, tenant_a, profile=PROFILE | {"icp": PROFILE["icp"] | {"tech": tech}})
+    providers.apollo.people = [person(1)]
+    await run_sourcing(tenant_a.client.id)
+    searched = providers.apollo.searched_profiles[-1]
+    assert (searched.tech_uses_any, searched.tech_not_using) == (["HubSpot"], ["Salesforce"])
+
+    empty = PROFILE | {"icp": PROFILE["icp"] | {"tech": {"uses_any": [" "]}}}
+    resp = await api.put("/api/v1/client/profile", json=empty, headers=tenant_a.admin_headers)
+    assert resp.status_code == 422

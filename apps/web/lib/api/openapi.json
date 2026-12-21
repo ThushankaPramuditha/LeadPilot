@@ -1002,6 +1002,68 @@
         }
       }
     },
+    "/api/v1/review/sent": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "List Sent",
+        "description": "Messages already sent, newest first (read-only).",
+        "operationId": "list_sent_api_v1_review_sent_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review/{message_set_id}/approve": {
       "post": {
         "tags": [
@@ -1245,7 +1307,7 @@
           "sourcing"
         ],
         "summary": "Run",
-        "description": "Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo\ncredits (about one per new person) and checks the monthly budget first. Leads found\ncount toward today's quota, so the daily job then finds that many fewer. Can take up\nto a minute.",
+        "description": "Search for up to `limit` new leads matching the profile, now (Copilot only:\nAutopilot finds leads on its own). Spends data credits (about one per new person)\nand checks the monthly budget first. Leads found count toward today's quota, so the\ndaily job then finds that many fewer. Can take up to a minute.",
         "operationId": "run_api_v1_sourcing_run_post",
         "requestBody": {
           "content": {
@@ -4891,6 +4953,9 @@
             "type": "string",
             "title": "Client Name"
           },
+          "mode": {
+            "$ref": "#/components/schemas/ClientMode"
+          },
           "has_password": {
             "type": "boolean",
             "title": "Has Password"
@@ -4907,6 +4972,7 @@
           "role",
           "client_id",
           "client_name",
+          "mode",
           "has_password",
           "google_linked"
         ],
@@ -4989,6 +5055,30 @@
               }
             ],
             "title": "Approved At"
+          },
+          "pushed_linkedin_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pushed Linkedin At"
+          },
+          "pushed_email_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pushed Email At"
           },
           "created_at": {
             "type": "string",

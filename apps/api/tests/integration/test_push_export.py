@@ -403,3 +403,18 @@ async def test_export_is_tenant_scoped(
     assert rows_of(resp.text) == []
     sending = (await api.get("/api/v1/sending", headers=tenant_b.admin_headers)).json()
     assert {c["waiting"] for c in sending} == {0}
+
+
+async def test_sent_messages_are_listed_read_only(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+) -> None:
+    sent = await approved_lead(tenant_a, 1, linkedin=False)
+    await connect_sending(tenant_a)
+    await push_client(tenant_a.client.id, now=NOW)
+    await approved_lead(tenant_a, 2)  # approved after the push: not sent yet
+
+    page = (await api.get("/api/v1/review/sent", headers=tenant_a.member_headers)).json()
+    assert page["total"] == 1
+    [item] = page["items"]
+    assert item["message_set"]["lead_id"] == str(sent)
+    assert item["message_set"]["variables"]["email_1_subject"]

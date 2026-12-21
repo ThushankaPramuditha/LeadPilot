@@ -10,12 +10,23 @@ import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { LeadSheet } from "@/components/LeadSheet";
 import { LeadUpload } from "@/components/LeadUpload";
-import { loadBatch, PipelineProgress, saveBatch, type Batch } from "@/components/PipelineProgress";
+import {
+  loadBatch,
+  PipelineProgress,
+  saveBatch,
+  type Batch,
+} from "@/components/PipelineProgress";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { ChannelBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   api,
   ApiError,
@@ -25,7 +36,12 @@ import {
   type LeadSource,
   type LeadStatus,
 } from "@/lib/api/client";
-import { ALL_STATUSES, formatDate, fullName, STATUS_LABELS } from "@/lib/format";
+import {
+  ALL_STATUSES,
+  formatDate,
+  fullName,
+  STATUS_LABELS,
+} from "@/lib/format";
 
 const PAGE_SIZE = 50;
 
@@ -52,6 +68,15 @@ function LeadsView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Finding leads by hand is a Copilot control; Autopilot finds them every day.
+  const [copilot, setCopilot] = useState(false);
+
+  useEffect(() => {
+    api
+      .me()
+      .then((me) => setCopilot(me.mode === "copilot"))
+      .catch(() => setCopilot(false));
+  }, []);
   const [batch, setBatch] = useState<Batch | null>(null);
 
   // The last batch survives leaving the page, until it is dismissed.
@@ -86,7 +111,11 @@ function LeadsView() {
     try {
       setPage(await api.listLeads(query));
     } catch (e) {
-      setError(e instanceof ApiError ? `${e.status}: ${e.message}` : "Could not reach the API");
+      setError(
+        e instanceof ApiError
+          ? `${e.status}: ${e.message}`
+          : "Could not reach the API",
+      );
     } finally {
       setLoading(false);
     }
@@ -117,17 +146,21 @@ function LeadsView() {
         description={`${total.toLocaleString()} lead(s). LeadPilot finds new ones every day; you can also import your own list as a CSV.`}
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <LeadSearch
-          onFound={(run) => {
-            refresh();
-            follow({
-              label: `${run.created} new lead(s) found`,
-              ids: run.lead_ids,
-              startedAt: Date.now(),
-            });
-          }}
-        />
+      <div
+        className={`grid grid-cols-1 items-start gap-6 ${copilot ? "xl:grid-cols-2" : ""}`}
+      >
+        {copilot && (
+          <LeadSearch
+            onFound={(run) => {
+              refresh();
+              follow({
+                label: `${run.created} new lead(s) found`,
+                ids: run.lead_ids,
+                startedAt: Date.now(),
+              });
+            }}
+          />
+        )}
         <LeadUpload
           onUploaded={(result) => {
             refresh();
@@ -173,7 +206,9 @@ function LeadsView() {
             <select
               aria-label="Status"
               value={status}
-              onChange={(e) => filterChanged(setStatus)(e.target.value as LeadStatus | "")}
+              onChange={(e) =>
+                filterChanged(setStatus)(e.target.value as LeadStatus | "")
+              }
             >
               <option value="">All statuses</option>
               {ALL_STATUSES.map((s) => (
@@ -185,7 +220,9 @@ function LeadsView() {
             <select
               aria-label="Channel"
               value={channel}
-              onChange={(e) => filterChanged(setChannel)(e.target.value as Channel | "")}
+              onChange={(e) =>
+                filterChanged(setChannel)(e.target.value as Channel | "")
+              }
             >
               <option value="">Any channel</option>
               <option value="email">Has email</option>
@@ -194,7 +231,9 @@ function LeadsView() {
             <select
               aria-label="Source"
               value={source}
-              onChange={(e) => filterChanged(setSource)(e.target.value as LeadSource | "")}
+              onChange={(e) =>
+                filterChanged(setSource)(e.target.value as LeadSource | "")
+              }
             >
               <option value="">All sources</option>
               <option value="csv">CSV upload</option>
@@ -215,7 +254,9 @@ function LeadsView() {
         footer={
           <>
             <span className="text-xs text-subtle">
-              {loading ? "Loading…" : `Showing ${from}–${to} of ${total.toLocaleString()}`}
+              {loading
+                ? "Loading…"
+                : `Showing ${from}–${to} of ${total.toLocaleString()}`}
             </span>
             <div className="flex gap-2">
               <Button
@@ -273,7 +314,9 @@ function LeadsView() {
                       {fullName(lead)}
                     </button>
                   }
-                  sub={[lead.title, lead.company_name ?? lead.company_domain].filter(Boolean).join(" · ")}
+                  sub={[lead.title, lead.company_name ?? lead.company_domain]
+                    .filter(Boolean)
+                    .join(" · ")}
                 />
                 {lead.signals?.map((s) => (
                   <span
@@ -282,7 +325,9 @@ function LeadsView() {
                     title={s.url ?? undefined}
                   >
                     {s.text}
-                    {s.date && <span className="text-subtle">· posted {s.date}</span>}
+                    {s.date && (
+                      <span className="text-subtle">· posted {s.date}</span>
+                    )}
                   </span>
                 ))}
               </TableCell>
@@ -292,14 +337,25 @@ function LeadsView() {
               <TableCell className="text-right font-heading tabular-nums">
                 {lead.icp_score ?? "—"}
               </TableCell>
-              <TableCell>{lead.source === "apollo" ? "LeadPilot" : "CSV"}</TableCell>
+              <TableCell>
+                {lead.source === "apollo" ? "LeadPilot" : "CSV"}
+              </TableCell>
               <TableCell>
                 <div className="flex gap-1">
-                  {lead.email && <ChannelBadge channel="email" title={lead.email} />}
-                  {lead.linkedin_url && <ChannelBadge channel="linkedin" title={lead.linkedin_url} />}
+                  {lead.email && (
+                    <ChannelBadge channel="email" title={lead.email} />
+                  )}
+                  {lead.linkedin_url && (
+                    <ChannelBadge
+                      channel="linkedin"
+                      title={lead.linkedin_url}
+                    />
+                  )}
                 </div>
               </TableCell>
-              <TableCell className="text-subtle">{formatDate(lead.created_at)}</TableCell>
+              <TableCell className="text-subtle">
+                {formatDate(lead.created_at)}
+              </TableCell>
             </TableRow>
           ))}
           {!loading && page?.items.length === 0 && (

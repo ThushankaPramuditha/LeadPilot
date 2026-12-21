@@ -94,3 +94,16 @@ async def test_queue_down_still_returns_the_leads(
     resp = await api.post("/api/v1/sourcing/run", json={"limit": 1}, headers=tenant_a.admin_headers)
     assert resp.status_code == 200
     assert resp.json()["created"] == 1 and resp.json()["checks_queued"] is False
+
+
+async def test_autopilot_has_no_manual_run(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders
+) -> None:
+    await connect(api, tenant_a)
+    h = tenant_a.admin_headers
+    assert (await api.put("/api/v1/client/mode", json={"mode": "autopilot"}, headers=h)).is_success
+    assert (await api.get("/api/v1/me", headers=h)).json()["mode"] == "autopilot"
+
+    resp = await api.post("/api/v1/sourcing/run", json={"limit": 1}, headers=h)
+    assert resp.status_code == 422 and "Copilot" in resp.json()["detail"]
+    assert providers.apollo.calls == ["check_credentials"]  # the key check at setup only

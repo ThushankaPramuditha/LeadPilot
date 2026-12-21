@@ -367,6 +367,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sent
+         * @description Messages already sent, newest first (read-only).
+         */
+        get: operations["list_sent_api_v1_review_sent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review/{message_set_id}/approve": {
         parameters: {
             query?: never;
@@ -466,10 +486,10 @@ export interface paths {
         put?: never;
         /**
          * Run
-         * @description Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo
-         *     credits (about one per new person) and checks the monthly budget first. Leads found
-         *     count toward today's quota, so the daily job then finds that many fewer. Can take up
-         *     to a minute.
+         * @description Search for up to `limit` new leads matching the profile, now (Copilot only:
+         *     Autopilot finds leads on its own). Spends data credits (about one per new person)
+         *     and checks the monthly budget first. Leads found count toward today's quota, so the
+         *     daily job then finds that many fewer. Can take up to a minute.
          */
         post: operations["run_api_v1_sourcing_run_post"];
         delete?: never;
@@ -1782,6 +1802,7 @@ export interface components {
             client_id: string;
             /** Client Name */
             client_name: string;
+            mode: components["schemas"]["ClientMode"];
             /** Has Password */
             has_password: boolean;
             /** Google Linked */
@@ -1818,6 +1839,10 @@ export interface components {
             approved_by: string | null;
             /** Approved At */
             approved_at: string | null;
+            /** Pushed Linkedin At */
+            pushed_linkedin_at?: string | null;
+            /** Pushed Email At */
+            pushed_email_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3117,6 +3142,38 @@ export interface operations {
         };
     };
     list_review_api_v1_review_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sent_api_v1_review_sent_get: {
         parameters: {
             query?: {
                 limit?: number;

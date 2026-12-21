@@ -65,6 +65,28 @@ async def list_queue(
     return [QueueItem(m, lead) for m, lead in rows], total
 
 
+async def list_sent(
+    db: AsyncSession, ctx: TenantContext, *, limit: int, offset: int
+) -> tuple[list[QueueItem], int]:
+    """Message sets sent on at least one channel, newest first."""
+    sent_at = func.greatest(MessageSet.pushed_linkedin_at, MessageSet.pushed_email_at)
+    base = (
+        select(MessageSet, Lead)
+        .join(Lead, Lead.id == MessageSet.lead_id)
+        .where(
+            MessageSet.client_id == ctx.client_id,
+            Lead.client_id == ctx.client_id,
+            (MessageSet.pushed_linkedin_at.is_not(None))
+            | (MessageSet.pushed_email_at.is_not(None)),
+        )
+    )
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = await db.execute(
+        base.order_by(sent_at.desc(), MessageSet.id).limit(limit).offset(offset)
+    )
+    return [QueueItem(m, lead) for m, lead in rows], total
+
+
 async def messages_for_lead(
     db: AsyncSession, ctx: TenantContext, lead_id: UUID
 ) -> Sequence[MessageSet]:

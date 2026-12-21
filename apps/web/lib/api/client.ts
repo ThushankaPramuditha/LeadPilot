@@ -174,6 +174,8 @@ export const api = {
   // Account
   listReview: (offset = 0, limit = 20) =>
     request<ReviewPage>(`/review?offset=${offset}&limit=${limit}`),
+  listSent: (offset = 0, limit = 20) =>
+    request<ReviewPage>(`/review/sent?offset=${offset}&limit=${limit}`),
   approveMessages: (id: string) =>
     request<MessageSet>(`/review/${encodeURIComponent(id)}/approve`, {
       method: "POST",

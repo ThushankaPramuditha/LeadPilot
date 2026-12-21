@@ -22,6 +22,8 @@ class MessageSetOut(BaseModel):
     created_by: str
     approved_by: str | None
     approved_at: datetime | None
+    pushed_linkedin_at: datetime | None = None  # sent on LinkedIn
+    pushed_email_at: datetime | None = None  # sent by email
     created_at: datetime
 
 

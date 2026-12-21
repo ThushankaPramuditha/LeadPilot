@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   MessageSquareReply,
   Rocket,
@@ -25,6 +26,7 @@ const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/leads", label: "Leads", icon: Users },
   { href: "/review", label: "Review", icon: ClipboardCheck },
+  { href: "/sent", label: "Sent messages", icon: Mail },
   { href: "/sending", label: "Sending", icon: Send },
   { href: "/replies", label: "Replies", icon: MessageSquareReply },
   { href: "/onboarding", label: "Onboarding", icon: Rocket },
@@ -85,14 +87,19 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
   const [open, setOpen] = useState(false);
   const [waiting, setWaiting] = useState(0);
   const [superadmin, setSuperadmin] = useState(false);
+  const [autopilot, setAutopilot] = useState(false);
 
-  // The Admin page is for platform admins only (the API enforces it too).
+  // The Admin page is for platform admins only (the API enforces it too). The mode is
+  // read on every navigation, so switching it in Onboarding updates the menu.
   useEffect(() => {
     api
       .me()
-      .then((me) => setSuperadmin(me.role === "platform_admin"))
+      .then((me) => {
+        setSuperadmin(me.role === "platform_admin");
+        setAutopilot(me.mode === "autopilot");
+      })
       .catch(() => setSuperadmin(false));
-  }, []);
+  }, [pathname]);
 
   // Close the drawer and refresh the Review count on every navigation.
   useEffect(() => {
@@ -149,7 +156,9 @@ export function Nav({ email, logout }: { email: string; logout: () => Promise<vo
           </button>
         </div>
 
-        {LINKS.map((link) => (
+        {/* Autopilot approves on its own: Review shows only when a lead needs a person
+            (messages QA could not fix). */}
+        {LINKS.filter((l) => l.href !== "/review" || !autopilot || waiting > 0).map((link) => (
           <NavItem
             key={link.href}
             {...link}

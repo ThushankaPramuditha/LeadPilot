@@ -1348,6 +1348,81 @@
         ]
       }
     },
+    "/api/v1/sourcing/sales-nav": {
+      "get": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Recent",
+        "operationId": "recent_api_v1_sourcing_sales_nav_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SalesNavOrderOut"
+                  },
+                  "type": "array",
+                  "title": "Response Recent Api V1 Sourcing Sales Nav Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Start",
+        "description": "Turn a Sales Navigator people search into leads (Copilot only). Runs on the data\nprovider's own LinkedIn accounts, never ours. Takes minutes to hours; the people\narrive as new leads when it finishes, then go through the usual checks.",
+        "operationId": "start_api_v1_sourcing_sales_nav_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesNavOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesNavOrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/replies": {
       "get": {
         "tags": [
@@ -4152,6 +4227,7 @@
           "apollo",
           "verifier",
           "monid",
+          "vayne",
           "snitcher",
           "slack"
         ],
@@ -4963,7 +5039,8 @@
         "type": "string",
         "enum": [
           "apollo",
-          "csv"
+          "csv",
+          "sales_nav"
         ],
         "title": "LeadSourceKind"
       },
@@ -6565,6 +6642,105 @@
           "error"
         ],
         "title": "RowErrorOut"
+      },
+      "SalesNavOrderIn": {
+        "properties": {
+          "search_url": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 10,
+            "title": "Search Url",
+            "description": "URL of a Sales Navigator people search"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 2500.0,
+            "minimum": 25.0,
+            "title": "Limit",
+            "description": "How many people at most",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "search_url"
+        ],
+        "title": "SalesNavOrderIn"
+      },
+      "SalesNavOrderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "search_url": {
+            "type": "string",
+            "title": "Search Url"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scraped": {
+            "type": "integer",
+            "title": "Scraped"
+          },
+          "leads_created": {
+            "type": "integer",
+            "title": "Leads Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "search_url",
+          "limit",
+          "status",
+          "scraped",
+          "leads_created",
+          "duplicates",
+          "error",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "SalesNavOrderOut"
       },
       "SetupStatus": {
         "properties": {

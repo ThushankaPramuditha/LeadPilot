@@ -498,6 +498,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sourcing/sales-nav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent */
+        get: operations["recent_api_v1_sourcing_sales_nav_get"];
+        put?: never;
+        /**
+         * Start
+         * @description Turn a Sales Navigator people search into leads (Copilot only). Runs on the data
+         *     provider's own LinkedIn accounts, never ours. Takes minutes to hours; the people
+         *     arrive as new leads when it finishes, then go through the usual checks.
+         */
+        post: operations["start_api_v1_sourcing_sales_nav_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/replies": {
         parameters: {
             query?: never;
@@ -1565,7 +1588,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "snitcher" | "slack";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "vayne" | "snitcher" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -1796,7 +1819,7 @@ export interface components {
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav";
         /**
          * LeadStatus
          * @enum {string}
@@ -2422,6 +2445,49 @@ export interface components {
             row: number;
             /** Error */
             error: string;
+        };
+        /** SalesNavOrderIn */
+        SalesNavOrderIn: {
+            /**
+             * Search Url
+             * @description URL of a Sales Navigator people search
+             */
+            search_url: string;
+            /**
+             * Limit
+             * @description How many people at most
+             * @default 100
+             */
+            limit: number;
+        };
+        /** SalesNavOrderOut */
+        SalesNavOrderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Search Url */
+            search_url: string;
+            /** Limit */
+            limit: number;
+            /** Status */
+            status: string;
+            /** Scraped */
+            scraped: number;
+            /** Leads Created */
+            leads_created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /**
          * SetupStatus
@@ -3430,6 +3496,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourcingRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_api_v1_sourcing_sales_nav_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesNavOrderOut"][];
+                };
+            };
+        };
+    };
+    start_api_v1_sourcing_sales_nav_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesNavOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesNavOrderOut"];
                 };
             };
             /** @description Validation Error */

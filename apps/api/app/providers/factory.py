@@ -32,6 +32,7 @@ from app.providers.http import ProviderError
 from app.providers.linkedin.heyreach import HeyReachClient
 from app.providers.notify.slack import SlackWebhook
 from app.providers.sources.apollo import ApolloClient
+from app.providers.sources.vayne import VayneClient
 from app.providers.verification.verifier import MillionVerifierClient
 from app.providers.visitors.snitcher import SnitcherSecret
 
@@ -43,6 +44,7 @@ BUILDERS: dict[IntegrationProvider, Callable[[str], object]] = {
     IntegrationProvider.SLACK: SlackWebhook,
     IntegrationProvider.MONID: MonidClient,
     IntegrationProvider.SNITCHER: SnitcherSecret,
+    IntegrationProvider.VAYNE: VayneClient,
 }
 
 # Providers whose campaigns are mapped to a channel.
@@ -168,6 +170,10 @@ def monid_for(credential: Credential) -> MonidClient:
 
 def snitcher_for(credential: Credential) -> SnitcherSecret:
     return cast(SnitcherSecret, _adapter(credential, IntegrationProvider.SNITCHER))
+
+
+def vayne_for(credential: Credential) -> VayneClient:
+    return cast(VayneClient, _adapter(credential, IntegrationProvider.VAYNE))
 
 
 def slack_for(credential: Credential) -> SlackWebhook:

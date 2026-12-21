@@ -116,6 +116,7 @@ async def test_platform_key_is_checked_encrypted_and_never_returned(
         "heyreach": "active",
         "instantly": None,
         "monid": None,
+        "vayne": None,
     }
     assert "good-key" not in listed.text
 

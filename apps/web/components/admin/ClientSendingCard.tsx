@@ -19,6 +19,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   apollo: "Apollo",
   verifier: "MillionVerifier",
   monid: "Monid",
+  vayne: "Vayne",
   snitcher: "Snitcher",
   heyreach: "HeyReach",
   instantly: "Instantly",

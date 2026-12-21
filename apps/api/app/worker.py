@@ -24,6 +24,7 @@ celery_app.conf.include = [
     "app.tasks.classifier",
     "app.tasks.push",
     "app.tasks.research",
+    "app.tasks.sales_nav",
     "app.tasks.scheduled",
     "app.tasks.sourcing",
     "app.tasks.validation",
@@ -41,6 +42,11 @@ celery_app.conf.beat_schedule = {
     },
     # First pushes, staggered email and retries with backoff (ORC-02–06).
     "push_due_leads": {"task": "app.tasks.scheduled.push_due_leads", "schedule": 5 * 60},
+    # Sales Navigator lists: import the finished ones (a quick no-op when none is open).
+    "poll_sales_nav_orders": {
+        "task": "app.tasks.sales_nav.poll_sales_nav_orders",
+        "schedule": 5 * 60,
+    },
     "close_finished_sequences": {
         "task": "app.tasks.scheduled.close_finished_sequences",
         "schedule": 3600,

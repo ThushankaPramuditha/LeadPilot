@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { Search, Users } from "lucide-react";
 
 import { LeadSearch } from "@/components/LeadSearch";
+import { SalesNavList } from "@/components/SalesNavList";
 import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { LeadSheet } from "@/components/LeadSheet";
@@ -161,6 +162,7 @@ function LeadsView() {
             }}
           />
         )}
+        {copilot && <SalesNavList onImported={refresh} />}
         <LeadUpload
           onUploaded={(result) => {
             refresh();

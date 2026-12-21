@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     # set them to your plans' rates (quantities are recorded either way).
     apollo_usd_per_credit: Decimal = Decimal("0")
     verifier_usd_per_check: Decimal = Decimal("0")
+    vayne_usd_per_credit: Decimal = Decimal("0")  # e.g. Starter: $49 / 20,000 credits
     # Skip the paid email check when the source itself marked the email verified.
     trust_source_verified_emails: bool = True
     sourcing_max_per_run: int = 500  # cap per client per run, whatever the daily quota

@@ -46,6 +46,7 @@ class IntegrationProvider(StrEnum):
     APOLLO = "apollo"
     VERIFIER = "verifier"
     MONID = "monid"  # company data (funding rounds, LinkedIn company posts)
+    VAYNE = "vayne"  # Sales Navigator searches, run on Vayne's LinkedIn accounts
     SNITCHER = "snitcher"  # website visitors: the "key" is the client's Snitcher webhook secret
     SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
@@ -66,6 +67,7 @@ class CostKind(StrEnum):
 class LeadSourceKind(StrEnum):
     APOLLO = "apollo"
     CSV = "csv"
+    SALES_NAV = "sales_nav"  # a Sales Navigator search, run cookieless (Vayne)
 
 
 class SuppressionReason(StrEnum):

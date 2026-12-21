@@ -47,11 +47,17 @@ POSTS = ("litescrape", "/linkedin/company-posts")
 JOBS = ("apify", "/harvestapi/linkedin-job-search")
 JOBS_MAX = 5
 EMAIL = ("anymailfinder", "/find-email/person")
+TECH = ("dataforseo", "/domain/domain-technologies")
+NEWS = ("context.dev", "/news/search")
+NEWS_MAX = 10  # billed per 10 articles
+NEWS_MIN_CONFIDENCE = 0.7
 LIST_PRICE = {
     FUNDING: Decimal("0.012"),
     POSTS: Decimal("0.00015"),
     JOBS: Decimal("0.001") * (JOBS_MAX + 1),
     EMAIL: Decimal("0.0195"),
+    TECH: Decimal("0.012"),
+    NEWS: Decimal("0.002"),
 }
 
 _COMPANY_SLUG_RE = re.compile(r"linkedin\.com/company/([a-zA-Z0-9][a-zA-Z0-9-]{0,99})", re.I)
@@ -92,6 +98,19 @@ class CompanyJobs:
 @dataclass(frozen=True)
 class CompanyPost:
     text: str
+    url: str | None
+    published: datetime | None
+
+
+@dataclass(frozen=True)
+class Technology:
+    category: str  # "<group>.<category>", e.g. "marketing.crm"
+    name: str
+
+
+@dataclass(frozen=True)
+class NewsArticle:
+    title: str
     url: str | None
     published: datetime | None
 
@@ -242,6 +261,48 @@ def parse_email(output: Any) -> str | None:
     return None
 
 
+def parse_technologies(output: Any) -> list[Technology]:
+    """The technology tree of DataForSEO's domain lookup, flattened in its order."""
+    items = output if isinstance(output, list) else [output]
+    found: list[Technology] = []
+    for item in items:
+        tree = item.get("technologies") if isinstance(item, dict) else None
+        if not isinstance(tree, dict):
+            continue
+        for group, cats in tree.items():
+            if not isinstance(cats, dict):
+                continue
+            for cat, names in cats.items():
+                for name in names if isinstance(names, list) else []:
+                    if isinstance(name, str) and name.strip():
+                        found.append(Technology(f"{group}.{cat}", name.strip()))
+    return found
+
+
+def parse_news(output: Any) -> list[NewsArticle]:
+    """Articles that are mainly about the company, newest first as returned."""
+    found: list[NewsArticle] = []
+    for row in _find_list(output, "data"):
+        if not isinstance(row, dict) or not str(row.get("title") or "").strip():
+            continue
+        raw_match = row.get("match")
+        match: dict[str, Any] = raw_match if isinstance(raw_match, dict) else {}
+        confidence = match.get("confidence")
+        if match.get("level") not in (None, "primary"):
+            continue
+        if isinstance(confidence, int | float) and confidence < NEWS_MIN_CONFIDENCE:
+            continue
+        url = row.get("url")
+        found.append(
+            NewsArticle(
+                title=" ".join(str(row["title"]).split()),
+                url=url if isinstance(url, str) and url.startswith("http") else None,
+                published=_when(row.get("published_at")),
+            )
+        )
+    return found
+
+
 def parse_posts(output: Any) -> list[CompanyPost]:
     posts = []
     for row in _find_list(output, "posts"):
@@ -318,6 +379,32 @@ class MonidClient:
         if cost is None:
             cost = LIST_PRICE.get((provider, endpoint), Decimal(0))
         return RunResult(data.get("output"), cost)
+
+    async def technologies(self, domain: str) -> tuple[list[Technology], Decimal]:
+        result = await self.run(*TECH, {"body": {"target": domain}})
+        return parse_technologies(result.output), result.cost_usd
+
+    async def company_news(
+        self, since: datetime, *, domain: str | None = None, company_name: str | None = None
+    ) -> tuple[list[NewsArticle], Decimal]:
+        """Recent editorial coverage and press releases about one company."""
+        entity = (
+            {"type": "domain", "domain": domain}
+            if domain
+            else {"type": "name", "name": company_name or ""}
+        )
+        body = {
+            "searchBy": {"type": "entity", "entity": entity},
+            "filterBy": {
+                "articleType": ["editorial", "press_release"],
+                "date": {"from": int(since.timestamp() * 1000)},
+            },
+            # Most relevant first: the newest are often passing mentions.
+            "sortBy": {"type": "relevance"},
+            "limit": NEWS_MAX,
+        }
+        result = await self.run(*NEWS, {"body": body})
+        return parse_news(result.output), result.cost_usd
 
     async def funding_rounds(self, domain: str) -> tuple[list[FundingRound], Decimal]:
         result = await self.run(*FUNDING, {"body": {"domain": domain}})

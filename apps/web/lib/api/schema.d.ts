@@ -1807,7 +1807,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit";
+            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit" | "news";
             /** Text */
             text: string;
             /** Date */

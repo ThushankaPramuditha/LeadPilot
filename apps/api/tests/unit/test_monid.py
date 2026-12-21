@@ -12,15 +12,26 @@ from app.providers.enrichment.monid import (
     CompanyPost,
     FundingRound,
     MonidClient,
+    NewsArticle,
+    Technology,
     company_slug,
     parse_email,
     parse_funding_rounds,
     parse_jobs,
+    parse_news,
     parse_posts,
+    parse_technologies,
     same_company,
 )
 from app.providers.http import ProviderError, ProviderHTTP, ProviderOutOfCredits
-from app.services.company_signals import funding_signal, hiring_signal, merged, post_signal
+from app.services.company_signals import (
+    funding_signal,
+    hiring_signal,
+    merged,
+    news_signal,
+    post_signal,
+    tech_signal,
+)
 
 NOW = datetime(2026, 12, 21, tzinfo=UTC)
 
@@ -292,3 +303,81 @@ async def test_find_email_by_name_and_domain_else_linkedin() -> None:
     assert await client().find_email(
         first_name="A", last_name="B", domain="c.com", linkedin_url=None
     ) == (None, Decimal(0))
+
+
+# Shapes as returned live (trimmed).
+TECH_OUTPUT = [
+    {
+        "domain": "www.acme.com",
+        "technologies": {
+            "web_development": {"javascript_frameworks": ["Next.js", "React"]},
+            "servers": {"paas": ["Vercel"]},
+            "analytics": {"analytics": ["Google Analytics"]},
+            "marketing": {"crm": ["HubSpot"], "email": ["Klaviyo"]},
+            "sales": {"ecommerce": ["Shopify"]},
+            "business_tools": {"crm": ["HubSpot"], "live_chat": ["Intercom"]},
+        },
+    }
+]
+
+
+def test_tech_signal_names_business_tools_only_most_telling_first() -> None:
+    techs = parse_technologies(TECH_OUTPUT)
+    assert Technology("servers.paas", "Vercel") in techs
+    signal = tech_signal(techs)
+    assert signal is not None
+    assert signal["text"] == "Uses HubSpot, Shopify, Intercom, Klaviyo"  # deduped, at most 4
+    only_dev = [Technology("web_development.javascript_frameworks", "React")]
+    assert tech_signal(only_dev) is None
+    assert parse_technologies(None) == [] and parse_technologies([{"technologies": None}]) == []
+
+
+def test_parse_news_keeps_articles_mainly_about_the_company() -> None:
+    def row(title: str, level: str, confidence: float) -> dict[str, object]:
+        return {
+            "title": title,
+            "url": "https://news.example/a",
+            "published_at": "2026-12-01T10:00:00.000Z",
+            "match": {"level": level, "confidence": confidence},
+        }
+
+    output = {
+        "data": [
+            row("Acme raises  $10M", "primary", 0.92),
+            row("Market roundup", "secondary", 0.95),
+            row("Unsure", "primary", 0.4),
+        ]
+    }
+    [article] = parse_news(output)
+    assert article.title == "Acme raises $10M" and article.url == "https://news.example/a"
+    assert article.published == datetime(2026, 12, 1, 10, tzinfo=UTC)
+
+
+def test_news_signal_takes_the_newest_recent_article() -> None:
+    old = NewsArticle("Acme buys BodCon", "u0", datetime(2022, 12, 5, tzinfo=UTC))
+    assert news_signal([old], NOW) is None
+    new = NewsArticle("Acme opens Berlin office", "u1", datetime(2026, 12, 10, tzinfo=UTC))
+    older = NewsArticle("Acme hires CFO", "u2", datetime(2026, 11, 1, tzinfo=UTC))
+    assert news_signal([older, new, old], NOW) == {
+        "kind": "news",
+        "text": "In the news: Acme opens Berlin office",
+        "date": "2026-12-10",
+        "url": "u1",
+    }
+
+
+@respx.mock
+async def test_company_news_asks_for_recent_coverage_of_the_domain() -> None:
+    route = respx.post(f"{BASE_URL}/v1/run").respond(
+        200, json={"status": "COMPLETED", "output": {"data": []}, "cost": "0.002"}
+    )
+    since = datetime(2026, 9, 22, tzinfo=UTC)
+    assert await client().company_news(since, domain="acme.com") == ([], Decimal("0.002"))
+    body = json.loads(route.calls[0].request.content)
+    assert body["provider"] == "context.dev" and body["endpoint"] == "/news/search"
+    sent = body["input"]["body"]
+    assert sent["searchBy"]["entity"] == {"type": "domain", "domain": "acme.com"}
+    assert sent["filterBy"]["date"] == {"from": int(since.timestamp() * 1000)}
+    await client().company_news(since, company_name="Acme")
+    entity = json.loads(route.calls[1].request.content)["input"]["body"]["searchBy"]["entity"]
+    assert entity == {"type": "name", "name": "Acme"}

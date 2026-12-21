@@ -6,6 +6,10 @@
   LinkedIn page, which the lead search gives).
 - Hiring: an open LinkedIn job post of the company, preferring the roles in the
   client's hiring signal, when the lead search did not already find one.
+- Tech: the business tools the company's website runs (CRM, marketing, ecommerce, chat,
+  analytics...), when the lead search did not already name some. Web frameworks, servers
+  and the like are left out: nothing to say about them in a message.
+- News: the newest article or press release mainly about the company, within NEWS_DAYS.
 - Email: a verified work email for a lead with none (or an undeliverable one), so it can
   be reached by email too. Lookups that find nothing are not charged.
 
@@ -34,6 +38,8 @@ from app.providers.enrichment.monid import (
     CompanyPost,
     FundingRound,
     MonidClient,
+    NewsArticle,
+    Technology,
     company_slug,
 )
 from app.providers.http import ProviderAuthError, ProviderError, ProviderOutOfCredits
@@ -49,6 +55,35 @@ POST_DAYS = 60
 POST_CHARS = 160
 EMAIL_CALL = "find_email"
 JOB_DAYS = 60
+NEWS_DAYS = 90
+TECH_MAX = 4
+# Technology categories worth naming in a message, most telling first.
+TECH_CATEGORIES = (
+    "business_tools.crm",
+    "marketing.crm",
+    "marketing.marketing_automation",
+    "marketing.customer_data_platform",
+    "analytics.customer_data_platform",
+    "sales.ecommerce",
+    "business_tools.live_chat",
+    "communication.live_chat",
+    "marketing.email",
+    "marketing.personalisation",
+    "marketing.reviews",
+    "sales.payment_processors",
+    "sales.buy_now_pay_later",
+    "sales.loyalty_and_rewards",
+    "booking.appointment_scheduling",
+    "other.user_onboarding",
+    "analytics.a_b_testing",
+    "analytics.surveys",
+    "content.lms",
+    "content.cms",
+    "marketing.affiliate_programs",
+    "marketing.advertising",
+    "marketing.retargeting",
+    "analytics.analytics",
+)
 
 
 def _usd(amount: float) -> str:
@@ -124,6 +159,41 @@ def hiring_signal(
     }
 
 
+def _clip(text: str) -> str:
+    return text if len(text) <= POST_CHARS else text[: POST_CHARS - 1].rsplit(" ", 1)[0] + "…"
+
+
+def tech_signal(techs: list[Technology]) -> dict[str, Any] | None:
+    rank = {cat: i for i, cat in enumerate(TECH_CATEGORIES)}
+    names: list[str] = []
+    for tech in sorted((t for t in techs if t.category in rank), key=lambda t: rank[t.category]):
+        if tech.name.casefold() not in {n.casefold() for n in names}:
+            names.append(tech.name)
+    if not names:
+        return None
+    return {
+        "kind": "tech",
+        "text": f"Uses {', '.join(names[:TECH_MAX])}",
+        "date": None,
+        "url": None,
+    }
+
+
+def news_signal(articles: list[NewsArticle], now: datetime) -> dict[str, Any] | None:
+    since = now - timedelta(days=NEWS_DAYS)
+    recent = [a for a in articles if a.published and a.published >= since]
+    if not recent:
+        return None
+    latest = max(recent, key=lambda a: a.published or now)
+    assert latest.published is not None
+    return {
+        "kind": "news",
+        "text": f"In the news: {_clip(latest.title)}",
+        "date": latest.published.date().isoformat(),
+        "url": latest.url,
+    }
+
+
 def merged(
     existing: list[dict[str, Any]] | None, found: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -170,7 +240,8 @@ async def add_company_signals(
         company_url = lead.company_linkedin_url
         # LinkedIn's job search needs a place: the lead's country (last part of location).
         country = (lead.location or "").rsplit(",", 1)[-1].strip() or None
-        has_hiring = any(s.get("kind") == "hiring" for s in lead.signals or [])
+        kinds = {s.get("kind") for s in lead.signals or []}
+        has_hiring = "hiring" in kinds
         wanted_titles = profile_for(client).hiring_job_titles
         person = {
             "first_name": lead.first_name,
@@ -215,6 +286,18 @@ async def add_company_signals(
                 monid.company_jobs(company_name, country, company_url=company_url, domain=domain),
             )
             if jobs and (signal := hiring_signal(jobs, wanted_titles, now)) is not None:
+                found.append(signal)
+        if domain and "tech" not in kinds:
+            techs = await step("technologies", monid.technologies(domain))
+            if techs and (signal := tech_signal(techs)) is not None:
+                found.append(signal)
+        if domain or company_name:
+            since = now - timedelta(days=NEWS_DAYS)
+            news = await step(
+                "company_news",
+                monid.company_news(since, domain=domain, company_name=company_name),
+            )
+            if news and (signal := news_signal(news, now)) is not None:
                 found.append(signal)
         if needs_email:
             email = await step(EMAIL_CALL, monid.find_email(**person))

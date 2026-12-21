@@ -41,10 +41,12 @@ class FakeMonid:
         post = CompanyPost("We opened a London office", "https://li/p/1", NOW)
         return [post], Decimal("0.00015")
 
-    async def company_jobs(self, domain: str) -> tuple[CompanyJobs, Decimal]:
-        self.calls.append(f"jobs:{domain}")
+    async def company_jobs(
+        self, company_name: str, country: str, **_: str | None
+    ) -> tuple[CompanyJobs, Decimal]:
+        self.calls.append(f"jobs:{company_name}:{country}")
         posts = [JobPost("Head of Talent", "https://jobs/1", datetime(2026, 12, 1, tzinfo=UTC))]
-        return CompanyJobs(posts, 4), Decimal("0.02")
+        return CompanyJobs(posts, 4), Decimal("0.006")
 
     async def find_email(self, **person: str | None) -> tuple[str | None, Decimal]:
         self.calls.append(f"email:{person['first_name']} {person['last_name']}")
@@ -67,6 +69,7 @@ async def add_lead(t: SeededTenant) -> UUID:
             company_name="Northwind",
             company_domain="northwind.example",
             company_linkedin_url="https://www.linkedin.com/company/northwind",
+            location="London, England, United Kingdom",
             signals=[{"kind": "funding", "text": "Raised new funding", "date": None, "url": None}],
             source=LeadSourceKind.APOLLO,
             status=LeadStatus.QUALIFIED,
@@ -101,7 +104,7 @@ async def test_signals_are_stored_once_with_their_costs(
     assert monid.calls == [
         "funding:northwind.example",
         "posts:northwind",
-        "jobs:northwind.example",
+        "jobs:Northwind:United Kingdom",
         "email:Ana Perez",
     ]
 
@@ -109,13 +112,13 @@ async def test_signals_are_stored_once_with_their_costs(
     assert [s["text"] for s in lead.signals or []] == [
         "Raised $8M Series A",  # replaces the plain one from the lead search
         "LinkedIn post: “We opened a London office”",
-        "Hiring: Head of Talent (4 open roles)",
+        "Hiring: Head of Talent (4+ open roles)",
     ]
     # The found email is checked live by the finder: usable for email right away.
     assert lead.email == "ana.perez@northwind.example"
     assert lead.email_status == EmailStatus.VALID
     assert sorted((c.call, c.cost_usd) for c in costs) == [
-        ("company_jobs", Decimal("0.02")),
+        ("company_jobs", Decimal("0.006")),
         ("company_posts", Decimal("0.00015")),
         ("find_email", Decimal("0.0195")),
         ("funding_rounds", Decimal("0.012")),

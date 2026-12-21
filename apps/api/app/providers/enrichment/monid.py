@@ -10,8 +10,10 @@ Endpoints used (prices per call, as Monid lists them):
 - ``anyapi /company_enrichment.aviato_funding_rounds`` (body ``{domain}`` or
   ``{linkedinUrl}``), $0.012: rounds with date, amount and investors.
 - ``litescrape /linkedin/company-posts`` (query ``{company: slug, limit}``), $0.00015.
-- ``akta /v1/company/jobs`` (query ``{company: domain, limit}``), $0.02 per job returned:
-  open job posts from LinkedIn, Indeed and others; 404 (not charged) when Akta has none.
+- ``apify /harvestapi/linkedin-job-search`` (body ``{searchQueries, locations, company,
+  maxItems}``), $0.001 + $0.001 per job: LinkedIn jobs filtered by employer (company page
+  URL or name) in one country. A list of jobs (``title``, ``linkedinUrl``, ``postedDate``,
+  ``company.name``/``website``); only the lead's company is kept (``same_company``).
 - ``anymailfinder /find-email/person`` (body: name + domain, or ``linkedin_url``), $0.0195
   only when found: a work email checked live over SMTP (``valid_email``).
 """
@@ -42,13 +44,13 @@ POLL_LIMIT_S = 150.0
 
 FUNDING = ("anyapi", "/company_enrichment.aviato_funding_rounds")
 POSTS = ("litescrape", "/linkedin/company-posts")
-JOBS = ("akta", "/v1/company/jobs")
+JOBS = ("apify", "/harvestapi/linkedin-job-search")
+JOBS_MAX = 5
 EMAIL = ("anymailfinder", "/find-email/person")
-JOBS_LIMIT = 3
 LIST_PRICE = {
     FUNDING: Decimal("0.012"),
     POSTS: Decimal("0.00015"),
-    JOBS: Decimal("0.02") * JOBS_LIMIT,
+    JOBS: Decimal("0.001") * (JOBS_MAX + 1),
     EMAIL: Decimal("0.0195"),
 }
 
@@ -77,12 +79,14 @@ class JobPost:
     title: str
     url: str | None
     posted: datetime | None
+    company: str | None = None
+    company_website: str | None = None
 
 
 @dataclass(frozen=True)
 class CompanyJobs:
     posts: list[JobPost]
-    total: int | None  # open roles in all, when the provider says
+    total: int | None  # at least this many open roles (the posts kept), when > 0
 
 
 @dataclass(frozen=True)
@@ -171,10 +175,11 @@ def _first(row: dict[str, Any], *keys: str) -> Any:
 
 
 def parse_jobs(output: Any) -> CompanyJobs:
-    rows: list[Any] = []
+    rows: list[Any] = list(output) if isinstance(output, list) else []
     for key in ("jobs", "job_posts", "results", "items", "data"):
-        if rows := _find_list(output, key):
+        if rows:
             break
+        rows = _find_list(output, key)
     posts = []
     for row in rows:
         if not isinstance(row, dict):
@@ -182,22 +187,50 @@ def parse_jobs(output: Any) -> CompanyJobs:
         title = _first(row, "title", "job_title", "name")
         if not isinstance(title, str) or not title.strip():
             continue
-        url = _first(row, "url", "link", "job_url")
+        if row.get("closedAt"):
+            continue
+        url = _first(row, "linkedinUrl", "url", "link", "job_url")
+        company = _first(row, "company", "company_name", "companyName")
+        website = None
+        if isinstance(company, dict):
+            website = company.get("website")
+            company = company.get("name")
         posts.append(
             JobPost(
                 title=" ".join(title.split()),
                 url=url if isinstance(url, str) else None,
-                posted=_when(_first(row, "date", "posted_at", "date_posted", "published_at")),
+                posted=_when(
+                    _first(row, "postedDate", "date", "posted_at", "date_posted", "published_at")
+                ),
+                company=company if isinstance(company, str) else None,
+                company_website=website if isinstance(website, str) else None,
             )
         )
-    total = None
-    for holder in (output, output.get("data") if isinstance(output, dict) else None):
-        if isinstance(holder, dict):
-            value = _first(holder, "total_open_roles", "total", "total_jobs", "count")
-            if isinstance(value, int):
-                total = value
-                break
-    return CompanyJobs(posts, total)
+    return CompanyJobs(posts, len(posts) or None)
+
+
+_LEGAL_SUFFIX = re.compile(
+    r"\b(inc|incorporated|llc|ltd|limited|plc|gmbh|ag|ab|as|oy|sa|sas|srl|spa|bv|nv|"
+    r"sp z o o|co|corp|corporation|company|group|holding|holdings)\b"
+)
+
+
+def _company_key(name: str) -> str:
+    key = re.sub(r"\(.*?\)", " ", name.casefold())
+    key = re.sub(r"[^a-z0-9]+", " ", key)
+    return " ".join(_LEGAL_SUFFIX.sub(" ", key).split())
+
+
+def same_company(a: str | None, b: str | None) -> bool:
+    """``Trafilea`` = ``Trafilea Tech Inc.``? Equal names without legal suffixes, or one
+    starting with the other (5+ letters), so a namesake is not taken for the lead's."""
+    if not a or not b:
+        return False
+    ka, kb = _company_key(a), _company_key(b)
+    if not ka or not kb:
+        return False
+    short, long = sorted((ka, kb), key=len)
+    return ka == kb or (len(short) >= 5 and long.startswith(short + " "))
 
 
 def parse_email(output: Any) -> str | None:
@@ -294,9 +327,31 @@ class MonidClient:
         result = await self.run(*POSTS, {"queryParams": {"company": slug, "limit": limit}})
         return parse_posts(result.output), result.cost_usd
 
-    async def company_jobs(self, domain: str) -> tuple[CompanyJobs, Decimal]:
-        result = await self.run(*JOBS, {"queryParams": {"company": domain, "limit": JOBS_LIMIT}})
-        return parse_jobs(result.output), result.cost_usd
+    async def company_jobs(
+        self,
+        company_name: str,
+        country: str,
+        *,
+        company_url: str | None = None,
+        domain: str | None = None,
+    ) -> tuple[CompanyJobs, Decimal]:
+        """Up to JOBS_MAX open LinkedIn jobs of the company in ``country``; a job of
+        another employer (a namesake) is dropped."""
+        body = {
+            "searchQueries": [company_name],
+            "locations": [country],
+            "company": [company_url or company_name],
+            "maxItems": JOBS_MAX,
+        }
+        result = await self.run(*JOBS, {"body": body})
+        found = parse_jobs(result.output)
+        posts = [
+            p
+            for p in found.posts
+            if same_company(p.company, company_name)
+            or (domain and p.company_website and domain in p.company_website.casefold())
+        ]
+        return CompanyJobs(posts, len(posts) or None), result.cost_usd
 
     async def find_email(
         self,

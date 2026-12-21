@@ -17,6 +17,7 @@ from app.providers.enrichment.monid import (
     parse_funding_rounds,
     parse_jobs,
     parse_posts,
+    same_company,
 )
 from app.providers.http import ProviderError, ProviderHTTP, ProviderOutOfCredits
 from app.services.company_signals import funding_signal, hiring_signal, merged, post_signal
@@ -192,20 +193,73 @@ def test_parse_jobs_and_hiring_signal_prefers_wanted_roles() -> None:
                     {"title": "Senior  Recruiter", "date": "2026-12-01", "url": "https://j/2"},
                     {"title": "Recruiter (old)", "date": "2026-06-01"},
                 ],
-                "total_open_roles": 12,
             }
         }
     )
-    assert jobs.total == 12 and len(jobs.posts) == 3
+    assert jobs.total == 3 and len(jobs.posts) == 3
     wanted = hiring_signal(jobs, ["recruiter"], NOW)
     assert wanted == {
         "kind": "hiring",
-        "text": "Hiring: Senior Recruiter (12 open roles)",
+        "text": "Hiring: Senior Recruiter (3+ open roles)",
         "date": "2026-12-01",
         "url": "https://j/2",
     }
     assert hiring_signal(jobs, [], NOW)["text"].startswith("Hiring: Backend Engineer")  # type: ignore[index]
     assert hiring_signal(jobs, ["designer"], NOW) is None
+
+
+def test_same_company_ignores_legal_suffixes_but_not_namesakes() -> None:
+    assert same_company("Trafilea Tech Inc.", "Trafilea Tech")
+    assert same_company("Youngevity International, Inc. (YGYI)", "Youngevity International")
+    assert same_company("LLENTAB Poland Sp. z o.o.", "LLENTAB Poland")
+    assert same_company("Trafilea", "trafilea group")
+    assert not same_company("Lev", "Levi Strauss & Co.")
+    assert not same_company("Wild", "Wild Fork Foods")  # too short to match by prefix
+    assert not same_company(None, "Acme")
+
+
+@respx.mock
+async def test_company_jobs_filters_by_employer_in_one_country() -> None:
+    def job(title: str, name: str, website: str, **extra: object) -> dict[str, object]:
+        return {
+            "title": title,
+            "linkedinUrl": f"https://www.linkedin.com/jobs/view/{len(title)}/",
+            "postedDate": "2026-12-10T09:00:00.000Z",
+            "company": {"name": name, "website": website},
+            **extra,
+        }
+
+    route = respx.post(f"{BASE_URL}/v1/run").respond(
+        200,
+        json={
+            "status": "COMPLETED",
+            "providerResponse": {"httpStatus": 200},
+            "cost": {"value": 0.004},
+            "output": [
+                job("Account Manager", "Trafilea", "https://www.trafilea.com/"),
+                job("Store Lead", "Trafilea Tech", "https://trafilea.com"),
+                job("Closed role", "Trafilea", "https://trafilea.com", closedAt="2026-12-01"),
+                job("Driver", "Other Corp", "https://other.example"),
+            ],
+        },
+    )
+    jobs, cost = await client().company_jobs(
+        "Trafilea",
+        "United Kingdom",
+        company_url="https://www.linkedin.com/company/trafilea",
+        domain="trafilea.com",
+    )
+    assert json.loads(route.calls[0].request.content)["input"] == {
+        "body": {
+            "searchQueries": ["Trafilea"],
+            "locations": ["United Kingdom"],
+            "company": ["https://www.linkedin.com/company/trafilea"],
+            "maxItems": 5,
+        }
+    }
+    assert [j.title for j in jobs.posts] == ["Account Manager", "Store Lead"]
+    assert jobs.total == 2 and cost == Decimal("0.004")
+    assert jobs.posts[0].posted is not None and jobs.posts[0].url
 
 
 def test_parse_email_takes_only_the_verified_address() -> None:

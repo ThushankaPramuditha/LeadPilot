@@ -4,7 +4,7 @@
   and lead investors. It replaces a plainer funding signal from the lead search.
 - Posts: the company's latest LinkedIn post within POST_DAYS (needs the company's
   LinkedIn page, which the lead search gives).
-- Hiring: an open job post (LinkedIn, Indeed and others), preferring the roles in the
+- Hiring: an open LinkedIn job post of the company, preferring the roles in the
   client's hiring signal, when the lead search did not already find one.
 - Email: a verified work email for a lead with none (or an undeliverable one), so it can
   be reached by email too. Lookups that find nothing are not charged.
@@ -114,7 +114,7 @@ def hiring_signal(
     best = max(posts, key=lambda p: p.posted or oldest)
     text = f"Hiring: {best.title}"
     if jobs.total and jobs.total > 1:
-        text += f" ({jobs.total} open roles)"
+        text += f" ({jobs.total}+ open roles)"
     return {
         "kind": "hiring",
         "text": text,
@@ -160,6 +160,10 @@ async def add_company_signals(
         if credential is None or lead is None or client is None:
             return []
         domain, slug = lead.company_domain, company_slug(lead.company_linkedin_url)
+        company_name = lead.company_name
+        company_url = lead.company_linkedin_url
+        # LinkedIn's job search needs a place: the lead's country (last part of location).
+        country = (lead.location or "").rsplit(",", 1)[-1].strip() or None
         has_hiring = any(s.get("kind") == "hiring" for s in lead.signals or [])
         wanted_titles = profile_for(client).hiring_job_titles
         person = {
@@ -169,7 +173,9 @@ async def add_company_signals(
             "linkedin_url": lead.linkedin_url,
         }
         needs_email = _needs_email(lead)
-    if not (domain or slug or needs_email) or await _already_done(client_id, lead_id):
+    if not (domain or slug or company_name or needs_email) or await _already_done(
+        client_id, lead_id
+    ):
         return []
 
     monid: MonidClient = factory.monid_for(credential)
@@ -196,8 +202,11 @@ async def add_company_signals(
         if slug and (posts := await step("company_posts", monid.company_posts(slug))):
             if (signal := post_signal(posts, now)) is not None:
                 found.append(signal)
-        if domain and not has_hiring:
-            jobs = await step("company_jobs", monid.company_jobs(domain))
+        if company_name and country and not has_hiring:
+            jobs = await step(
+                "company_jobs",
+                monid.company_jobs(company_name, country, company_url=company_url, domain=domain),
+            )
             if jobs and (signal := hiring_signal(jobs, wanted_titles, now)) is not None:
                 found.append(signal)
         if needs_email:

@@ -32,7 +32,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app.agents.competitors import CompanyFacts, CompetitorSuggestion, find_competitors
-from app.agents.llm import LLMClient, LLMError
+from app.agents.llm import LLMClient, LLMError, use_models
 from app.agents.llm.costs import CostEntry
 from app.config import get_settings
 from app.core import audit
@@ -157,6 +157,7 @@ async def refresh_competitors(
             return run
         facts, own_domain, own_name = _facts(client), _domain(client.website), client.name
         current_hash = profile_hash(client)
+        models = dict(client.ai_models or {})
         removed = set(
             await db.scalars(
                 select(Competitor.slug).where(
@@ -166,7 +167,8 @@ async def refresh_competitors(
         )
 
     try:
-        suggestions = await find_competitors(facts, costs=DbCostTracker(client_id), client=llm)
+        with use_models(models):
+            suggestions = await find_competitors(facts, costs=DbCostTracker(client_id), client=llm)
     except LLMError as exc:
         log.warning("competitor research failed client=%s: %s", client_id, exc)
         run.skipped = "the AI could not research competitors"

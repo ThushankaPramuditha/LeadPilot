@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from app.agents.competitors import prompts
 from app.agents.competitors.schemas import CompetitorList, CompetitorSuggestion
 from app.agents.llm import CostTracker, LLMClient, call_structured, call_web_research
-from app.config import get_settings
+from app.agents.llm.client import require_model
 
 
 @dataclass(frozen=True)
@@ -30,9 +30,9 @@ def _or_unknown(value: str | list[str] | None) -> str:
 async def find_competitors(
     facts: CompanyFacts, *, costs: CostTracker, client: LLMClient | None = None
 ) -> list[CompetitorSuggestion]:
-    model = get_settings().model_onboarding
+    # The client's research and structuring models (Settings), as for lead research.
     research = await call_web_research(
-        model,
+        require_model("model_research"),
         prompts.RESEARCH_PROMPT.format(
             name=facts.name,
             website=_or_unknown(facts.website),
@@ -48,7 +48,7 @@ async def find_competitors(
         client=client,
     )
     result = await call_structured(
-        model,
+        require_model("model_structure"),
         prompts.STRUCTURE_PROMPT.format(
             name=facts.name, website=_or_unknown(facts.website), notes=research.text
         ),

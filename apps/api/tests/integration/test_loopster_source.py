@@ -28,24 +28,39 @@ class FakeLoopster:
         self.cursors: list[str | None] = []
         self.emails: dict[str, FoundEmail] = {}
         self.email_calls: list[str] = []
+        self.hiring_people: list[RawLead] = []
+        self.hiring_calls: list[tuple[int, frozenset[str]]] = []
 
     async def check_credentials(self) -> bool:
         return self.key == "lp-good-key"
 
-    async def search(
+    async def search_markets(
+        self,
+        profile: ClientProfile,
+        limit: int,
+        *,
+        state: str | None = None,
+        exclude_refs: Collection[str] = (),
+    ) -> SourcingResult:
+        self.cursors.append(state)
+        fresh = [p for p in self.people if p.source_ref not in exclude_refs][:limit]
+        more = len([p for p in self.people if p.source_ref not in exclude_refs]) > limit
+        return SourcingResult(
+            leads=fresh, next_page=1 if more else None, next_token="c-next" if more else None
+        )
+
+    async def search_hiring(
         self,
         profile: ClientProfile,
         limit: int,
         *,
         cursor: str | None = None,
         exclude_refs: Collection[str] = (),
+        known_companies: Collection[str] = (),
     ) -> SourcingResult:
-        self.cursors.append(cursor)
-        fresh = [p for p in self.people if p.source_ref not in exclude_refs][:limit]
-        more = len([p for p in self.people if p.source_ref not in exclude_refs]) > limit
-        return SourcingResult(
-            leads=fresh, next_page=1 if more else None, next_token="c-next" if more else None
-        )
+        self.hiring_calls.append((limit, frozenset(known_companies)))
+        fresh = [p for p in self.hiring_people if p.source_ref not in exclude_refs][:limit]
+        return SourcingResult(leads=fresh, next_page=1, next_token="h-next")
 
     async def find_work_email(self, linkedin_url: str, domain: str | None) -> FoundEmail | None:
         self.email_calls.append(linkedin_url)
@@ -111,6 +126,45 @@ async def test_loopster_alone_resumes_from_its_cursor(
     second = await run_sourcing(tenant_a.client.id, now=datetime.now(UTC) + timedelta(days=1))
     assert second.created == 2 and loopster.cursors[-1] == "c-next"
     assert [c for c in providers.apollo.calls if c.startswith("search")] == []
+
+
+async def test_hiring_leads_come_first_when_the_profile_asks(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders, loopster: FakeLoopster
+) -> None:
+    from tests.integration.test_sourcing_validation import PROFILE
+
+    hiring = {"job_titles": ["SDR", "BDR"], "posted_within_days": 14}
+    await connect(
+        api, tenant_a, profile=PROFILE | {"icp": PROFILE["icp"] | {"hiring_leads": hiring}}
+    )
+    await save_platform_key(api, await get_platform(), "loopster", "lp-good-key")
+    signal = {"kind": "hiring", "text": "Hiring: 3 open jobs for roles like SDR / BDR"}
+    loopster.hiring_people = [
+        person(
+            200,
+            source_ref="hiring:h-1",
+            company_linkedin_url="https://linkedin.com/company/acme",
+            signals=[signal],
+        )
+    ]
+    loopster.people = [lp(n) for n in range(1, 6)]
+    providers.apollo.people = [person(n) for n in range(1, 6)]
+
+    run = await run_sourcing(tenant_a.client.id)  # quota 3: one each
+    assert run.created == 3
+    assert loopster.hiring_calls == [(1, frozenset())]
+    async with system_session() as db:
+        leads = (await db.scalars(select(Lead).where(Lead.client_id == tenant_a.client.id))).all()
+        assert sorted(lead.source.value for lead in leads) == ["apollo", "hiring", "loopster"]
+        hired = next(lead for lead in leads if lead.source == LeadSourceKind.HIRING)
+        assert hired.signals and hired.signals[0]["kind"] == "hiring"
+
+    # The next run skips the company it already used.
+    await run_sourcing(tenant_a.client.id, now=datetime.now(UTC) + timedelta(days=1))
+    assert loopster.hiring_calls[-1][1] == {
+        "https://www.linkedin.com/company/acme",
+        "company200.example",
+    }
 
 
 async def qualified_lead(tenant: SeededTenant, n: int, **fields: object) -> Lead:

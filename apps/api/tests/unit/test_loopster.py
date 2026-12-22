@@ -15,7 +15,9 @@ from app.providers.sources.loopster import (
     band_size,
     countries,
     filters_for,
+    hiring_filters,
     industries,
+    markets,
     raw_lead,
     size_bands,
 )
@@ -180,3 +182,110 @@ async def test_a_bad_key_fails_the_check_but_a_role_refusal_is_not_a_bad_key() -
     with pytest.raises(ProviderError) as err:
         await client().find_work_email("https://www.linkedin.com/in/x", None)
     assert type(err.value) is ProviderError and err.value.status_code == 403
+
+
+def test_markets_split_by_location_and_global_is_one() -> None:
+    assert markets(["UK", "USA"]) == [
+        ("UK", countries(["UK"])),
+        ("USA", ["United States"]),
+    ]
+    assert markets(["UK", "global"]) == [("all", [])] and markets([]) == [("all", [])]
+
+
+def test_hiring_filters_use_job_country_codes_and_company_size() -> None:
+    profile = ClientProfile(
+        locations=["UK", "Germany"],
+        company_size_min=50,
+        company_size_max=500,
+        hiring_leads_titles=["SDR"],
+        hiring_leads_days=14,
+    )
+    assert hiring_filters(profile) == {
+        "jobTitle": {"kind": "textList", "include": ["SDR"]},
+        "postedWithinDays": 14,
+        "hideStaffingAgencies": True,
+        "employeeCount": {"kind": "numberRange", "min": 50, "max": 500},
+        "jobCountry": {"kind": "multiSelect", "include": ["GB", "DE"]},
+    }
+
+
+@respx.mock
+async def test_markets_take_turns_and_keep_their_own_cursor() -> None:
+    respx.get(f"{BASE_URL}/v1/search/filters").respond(json=FILTERS)
+    route = respx.post(f"{BASE_URL}/v1/search").mock(
+        side_effect=[
+            httpx.Response(200, json={"records": [record(1)], "nextCursor": "uk-1"}),
+            httpx.Response(200, json={"records": [record(2)], "nextCursor": None}),
+            httpx.Response(200, json={"records": [record(3)], "nextCursor": "uk-2"}),
+        ]
+    )
+    profile = ClientProfile(locations=["UK", "USA"])
+    first = await client().search_markets(profile, 2)
+    assert [r.source_ref for r in first.leads] == ["loopster:p-1", "loopster:p-2"]
+    bodies = [json.loads(c.request.content) for c in route.calls]
+    assert bodies[0]["filters"]["country"]["include"][0] == "United Kingdom"
+    assert bodies[1]["filters"]["country"]["include"] == ["United States"]
+    state = json.loads(first.next_token or "")
+    assert state == {"next": 1, "cursors": {"UK": "uk-1"}, "done": ["USA"]}
+
+    # USA ran out: the next run asks only the UK, from its own cursor.
+    second = await client().search_markets(profile, 1, state=first.next_token)
+    assert len(second.leads) == 1
+    last = json.loads(route.calls[2].request.content)
+    assert last["cursor"] == "uk-1" and last["limit"] == 50
+
+
+@respx.mock
+async def test_search_hiring_finds_people_at_each_new_company() -> None:
+    companies = {
+        "records": [
+            {
+                "fields": {
+                    "linkedinUrl": "https://www.linkedin.com/company/known",
+                    "domain": "k.com",
+                }
+            },
+            {
+                "fields": {
+                    "linkedinUrl": "https://www.linkedin.com/company/acme",
+                    "domain": "acme.com",
+                    "matchingJobs": 3,
+                    "newestPostAt": "2026-12-20T10:00:00Z",
+                    "employees": 180,
+                }
+            },
+        ],
+        "nextCursor": "co-2",
+        "approximateTotal": 884,
+    }
+    people = {"records": [record(1), record(2), record(3)], "nextCursor": None}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        return httpx.Response(
+            200, json=companies if body["entity"] == "companies_hiring" else people
+        )
+
+    route = respx.post(f"{BASE_URL}/v1/search").mock(side_effect=answer)
+    profile = ClientProfile(titles=["CEO"], hiring_leads_titles=["SDR", "BDR"])
+    result = await client().search_hiring(
+        profile, 2, known_companies={"https://www.linkedin.com/company/known"}
+    )
+    assert [r.source_ref for r in result.leads] == ["hiring:p-1", "hiring:p-2"]
+    lead = result.leads[0]
+    assert lead.company_size == 180
+    assert lead.signals == [
+        {
+            "kind": "hiring",
+            "text": "Hiring: 3 open jobs for roles like SDR / BDR",
+            "date": "2026-12-20",
+            "url": None,
+        }
+    ]
+    assert result.next_token == "co-2" and result.total_available == 884
+    people_body = json.loads(route.calls[1].request.content)
+    assert people_body["filters"]["specificCompanies"]["include"] == [
+        "https://www.linkedin.com/company/acme"
+    ]
+    assert "companyIndustry" not in people_body["filters"]
+    assert len(route.calls) == 2  # the known company was not searched

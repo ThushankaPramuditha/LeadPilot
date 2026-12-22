@@ -1641,6 +1641,23 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
+         * HiringLeads
+         * @description Find leads at companies hiring for these roles: a lead source of its own (it does
+         *     not narrow the other searches, unlike ``HiringSignal``).
+         */
+        HiringLeads: {
+            /**
+             * Job Titles
+             * @description Roles in the company's open job posts
+             */
+            job_titles: string[];
+            /**
+             * Posted Within Days
+             * @default 30
+             */
+            posted_within_days: number;
+        };
+        /**
          * HiringSignal
          * @description Only companies hiring now for these roles: a sign they need help with that work.
          */
@@ -1697,6 +1714,7 @@ export interface components {
              */
             locations?: string[];
             hiring?: components["schemas"]["HiringSignal"] | null;
+            hiring_leads?: components["schemas"]["HiringLeads"] | null;
             funding?: components["schemas"]["FundingSignal"] | null;
             tech?: components["schemas"]["TechSignal"] | null;
         };
@@ -1955,7 +1973,7 @@ export interface components {
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors" | "loopster";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors" | "loopster" | "hiring";
         /**
          * LeadStatus
          * @enum {string}

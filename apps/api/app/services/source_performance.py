@@ -40,6 +40,8 @@ CUT_SHARE = Decimal("0.10")  # a cut source may spend 10% of the monthly budget
 MANUAL = frozenset({LeadSourceKind.CSV, LeadSourceKind.SALES_NAV})
 ORDER = (
     LeadSourceKind.APOLLO,
+    LeadSourceKind.LOOPSTER,
+    LeadSourceKind.HIRING,
     LeadSourceKind.WEBSITE_VISITORS,
     LeadSourceKind.COMPETITOR_ENGAGEMENT,
     LeadSourceKind.SALES_NAV,

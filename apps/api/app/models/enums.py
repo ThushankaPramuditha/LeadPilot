@@ -74,6 +74,7 @@ class LeadSourceKind(StrEnum):
     # People at companies that visited the client's website (Snitcher, then Apollo).
     WEBSITE_VISITORS = "website_visitors"
     LOOPSTER = "loopster"  # Loopster's free people search, from the profile
+    HIRING = "hiring"  # people at companies hiring for the profile's roles (Loopster)
 
 
 class SuppressionReason(StrEnum):

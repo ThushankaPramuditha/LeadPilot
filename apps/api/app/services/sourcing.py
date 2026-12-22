@@ -58,12 +58,14 @@ log = logging.getLogger(__name__)
 SOURCE = LeadSourceKind.APOLLO
 # The profile searches, in the order they run, and the provider each needs.
 SEARCH_SOURCES = {
+    LeadSourceKind.HIRING: IntegrationProvider.LOOPSTER,  # when the profile asks for it
     LeadSourceKind.LOOPSTER: IntegrationProvider.LOOPSTER,
     LeadSourceKind.APOLLO: IntegrationProvider.APOLLO,
 }
 REASONS = {
     LeadSourceKind.APOLLO: "found by lead search",
     LeadSourceKind.LOOPSTER: "found by lead search (Loopster)",
+    LeadSourceKind.HIRING: "works at a company hiring for your roles",
 }
 _TEXT_LIMITS = {
     "first_name": 100,
@@ -103,6 +105,8 @@ def profile_for(client: Client) -> ClientProfile:
         hiring_job_titles=icp.hiring.job_titles if icp.hiring else [],
         hiring_within_days=icp.hiring.posted_within_days if icp.hiring else None,
         hiring_min_jobs=icp.hiring.min_open_jobs if icp.hiring else None,
+        hiring_leads_titles=icp.hiring_leads.job_titles if icp.hiring_leads else [],
+        hiring_leads_days=icp.hiring_leads.posted_within_days if icp.hiring_leads else None,
         funding_within_days=icp.funding.within_days if icp.funding else None,
         funding_min_amount=icp.funding.min_amount_usd if icp.funding else None,
         tech_uses_any=icp.tech.uses_any if icp.tech else [],
@@ -181,6 +185,7 @@ class _Plan:
     limit: int
     exclude_refs: set[str]
     start_token: str | None = None
+    known_companies: set[str] = field(default_factory=set)  # hiring: already used
 
 
 async def _plan(
@@ -244,6 +249,14 @@ async def _plan(
             Lead.client_id == client.id, Lead.source == source, Lead.source_ref.is_not(None)
         )
     )
+    known: set[str] = set()
+    if source == LeadSourceKind.HIRING:
+        rows = await db.execute(
+            select(Lead.company_linkedin_url, Lead.company_domain).where(
+                Lead.client_id == client.id, Lead.source == source
+            )
+        )
+        known = {v for row in rows for v in row if v}
     return _Plan(
         source,
         credential,
@@ -253,6 +266,7 @@ async def _plan(
         wanted,
         {r for r in refs if r},
         start_token,
+        known,
     )
 
 
@@ -377,10 +391,13 @@ async def _search_sources(client_id: UUID) -> list[LeadSourceKind]:
     """The searches this client can use, in order (Apollo when none is set up, so the
     run says what is missing)."""
     async with client_session(client_id) as db:
+        client = await db.get(Client, client_id)
+        hiring = client is not None and bool(profile_for(client).hiring_leads_titles)
         found = [
             source
             for source, provider in SEARCH_SOURCES.items()
-            if await credentials.resolve_active(db, client_id, provider) is not None
+            if (source != LeadSourceKind.HIRING or hiring)
+            and await credentials.resolve_active(db, client_id, provider) is not None
         ]
     return found or [SOURCE]
 
@@ -430,8 +447,16 @@ async def _run_source(
 
     try:
         if plan.source == LeadSourceKind.LOOPSTER:
-            result = await factory.loopster_for(plan.credential).search(
-                plan.profile, plan.limit, cursor=plan.start_token, exclude_refs=plan.exclude_refs
+            result = await factory.loopster_for(plan.credential).search_markets(
+                plan.profile, plan.limit, state=plan.start_token, exclude_refs=plan.exclude_refs
+            )
+        elif plan.source == LeadSourceKind.HIRING:
+            result = await factory.loopster_for(plan.credential).search_hiring(
+                plan.profile,
+                plan.limit,
+                cursor=plan.start_token,
+                exclude_refs=plan.exclude_refs,
+                known_companies=plan.known_companies,
             )
         else:
             result = await factory.lead_source_for(plan.credential).search(

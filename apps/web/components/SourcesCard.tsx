@@ -12,6 +12,7 @@ const USD = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD
 const SOURCE_LABELS: Record<string, string> = {
   apollo: "Lead search",
   loopster: "Lead search (free data)",
+  hiring: "Companies hiring",
   website_visitors: "Website visitors",
   competitor_engagement: "Competitor post engagers",
   sales_nav: "Sales Navigator lists",

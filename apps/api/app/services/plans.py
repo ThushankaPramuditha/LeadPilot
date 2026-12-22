@@ -185,6 +185,7 @@ async def leads_this_month(db: AsyncSession, client_id: UUID, now: datetime) -> 
                     (
                         LeadSourceKind.APOLLO,
                         LeadSourceKind.LOOPSTER,
+                        LeadSourceKind.HIRING,
                         LeadSourceKind.WEBSITE_VISITORS,
                     )
                 ),

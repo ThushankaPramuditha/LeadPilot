@@ -10,6 +10,9 @@ lookup runs); it can stay "can't start paid work".
 - ``POST /v1/search`` ``{entity: "people", filters, limit (max 50), cursor}``: free.
   Records come in index order; ``nextCursor`` is null once the matches run out. A page
   can hold fewer records than asked (titles that only look alike are set aside).
+- ``POST /v1/search`` ``{entity: "companies_hiring", ...}``: companies with open job
+  posts matching ``jobTitle`` (most matching jobs first). Free, but each company
+  returned uses one of the workspace's free job records.
 - ``POST /v1/capabilities/loopster-data-find-work-email/runs`` ``{inputs: [...]}``,
   then ``GET /v1/runs/{id}`` until it is no longer ``running`` (answers are cached for
   5 s), then ``GET /v1/runs/{id}/items``: each item's ``output`` is a JSON text,
@@ -35,6 +38,63 @@ MAX_PAGES = 10  # per run: a page can come back short, so a few may be needed
 EMAIL_TEMPLATE = "loopster-data-find-work-email"
 POLL_SECONDS = 5
 POLL_MAX = 24  # two minutes
+COMPANY_PAGE = 5  # companies hiring, per page: a page left part-way is not revisited
+MAX_COMPANY_PAGES = 6
+PEOPLE_PER_COMPANY = 2
+HIRING = "hiring"  # source_ref prefix of leads found at companies hiring
+# Country names (services.scoring.LOCATION_ALIASES) -> the codes job searches take.
+COUNTRY_CODES = {
+    "united states": "US",
+    "united kingdom": "GB",
+    "great britain": "GB",
+    "england": "GB",
+    "scotland": "GB",
+    "wales": "GB",
+    "ireland": "IE",
+    "france": "FR",
+    "germany": "DE",
+    "netherlands": "NL",
+    "belgium": "BE",
+    "luxembourg": "LU",
+    "spain": "ES",
+    "portugal": "PT",
+    "italy": "IT",
+    "switzerland": "CH",
+    "austria": "AT",
+    "denmark": "DK",
+    "sweden": "SE",
+    "norway": "NO",
+    "finland": "FI",
+    "iceland": "IS",
+    "poland": "PL",
+    "czechia": "CZ",
+    "czech republic": "CZ",
+    "slovakia": "SK",
+    "hungary": "HU",
+    "romania": "RO",
+    "bulgaria": "BG",
+    "greece": "GR",
+    "croatia": "HR",
+    "slovenia": "SI",
+    "serbia": "RS",
+    "estonia": "EE",
+    "latvia": "LV",
+    "lithuania": "LT",
+    "ukraine": "UA",
+    "malta": "MT",
+    "cyprus": "CY",
+    "australia": "AU",
+    "new zealand": "NZ",
+    "canada": "CA",
+    "united arab emirates": "AE",
+    "india": "IN",
+    "singapore": "SG",
+    "south africa": "ZA",
+    "israel": "IL",
+    "japan": "JP",
+    "brazil": "BR",
+    "mexico": "MX",
+}
 
 # Our seniority levels (services.scoring.SENIORITIES) -> Loopster's.
 SENIORITY = {
@@ -103,6 +163,33 @@ def countries(locations: list[str]) -> list[str]:
     return list(dict.fromkeys(names))
 
 
+def country_codes(names: list[str]) -> list[str]:
+    return list(dict.fromkeys(c for n in names if (c := COUNTRY_CODES.get(n.casefold()))))
+
+
+def markets(locations: list[str]) -> list[tuple[str, list[str]]]:
+    """One search per profile location ("UK", "Europe"...), each with its countries,
+    so every market gets leads from the start: Loopster returns people in its own
+    stored order, which would otherwise fill days with one country. A global or empty
+    profile is one market with no country filter."""
+    terms = [t.strip() for t in locations if t.strip()]
+    if not terms or any(t.casefold() in GLOBAL for t in terms):
+        return [("all", [])]
+    return [(t, countries([t])) for t in dict.fromkeys(terms)]
+
+
+def hiring_signal(fields: dict[str, Any], titles: list[str]) -> dict[str, Any]:
+    jobs = fields.get("matchingJobs") or 0
+    roles = " / ".join(titles[:3])
+    count = f"{jobs} open jobs" if jobs > 1 else "an open job"
+    return {
+        "kind": "hiring",
+        "text": f"Hiring: {count} for roles like {roles}",
+        "date": (fields.get("newestPostAt") or "")[:10] or None,
+        "url": None,
+    }
+
+
 def industries(wanted: list[str], options: Collection[str]) -> list[str]:
     """Loopster industries for the profile's: an exact match, else every option that
     starts or ends with the term as a word ("Technology" -> "Information Technology",
@@ -121,21 +208,59 @@ def industries(wanted: list[str], options: Collection[str]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def filters_for(profile: ClientProfile, industry_options: Collection[str]) -> dict[str, Any]:
+def filters_for(
+    profile: ClientProfile,
+    industry_options: Collection[str],
+    country_names: list[str] | None = None,
+    company: str | None = None,
+) -> dict[str, Any]:
+    """People filters for the profile: in ``country_names`` (default: the profile's
+    locations), or only at ``company`` (a LinkedIn company URL or website), where just
+    the person filters apply."""
     filters: dict[str, Any] = {}
     if profile.titles:
         filters["jobTitle"] = {"kind": "textList", "include": profile.titles, "mode": "contains"}
     levels = [lv for s in profile.seniorities for lv in SENIORITY.get(s, [])]
     if levels:
         filters["seniority"] = {"kind": "multiSelect", "include": list(dict.fromkeys(levels))}
+    if company:
+        filters["specificCompanies"] = {"kind": "textList", "include": [company]}
+        return filters
     if profile.industries:
         include = industries(profile.industries, industry_options)
         filters["companyIndustry"] = {"kind": "multiSelect", "include": include}
     if bands := size_bands(profile.company_size_min, profile.company_size_max):
         filters["companySizeBand"] = {"kind": "multiSelect", "include": bands}
-    if names := countries(profile.locations):
+    names = countries(profile.locations) if country_names is None else country_names
+    if names:
         filters["country"] = {"kind": "textList", "include": names}
     return filters
+
+
+def hiring_filters(profile: ClientProfile) -> dict[str, Any]:
+    filters: dict[str, Any] = {
+        "jobTitle": {"kind": "textList", "include": profile.hiring_leads_titles},
+        "postedWithinDays": profile.hiring_leads_days or 30,
+        "hideStaffingAgencies": True,
+    }
+    size = {
+        k: v
+        for k, v in (("min", profile.company_size_min), ("max", profile.company_size_max))
+        if v is not None
+    }
+    if size:
+        filters["employeeCount"] = {"kind": "numberRange", **size}
+    if codes := country_codes(countries(profile.locations)):
+        filters["jobCountry"] = {"kind": "multiSelect", "include": codes}
+    return filters
+
+
+def _state(token: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(token) if token else {}
+    except ValueError:
+        data = {}
+    return data if isinstance(data, dict) else {}
 
 
 def raw_lead(record: dict[str, Any]) -> RawLead | None:
@@ -206,12 +331,15 @@ class LoopsterClient:
         *,
         cursor: str | None = None,
         exclude_refs: Collection[str] = (),
+        country_names: list[str] | None = None,
+        company: str | None = None,
     ) -> SourcingResult:
         """Up to ``limit`` people not in ``exclude_refs``, from ``cursor`` on. A cursor
         Loopster no longer knows starts the search over (known people are skipped)."""
+        options = [] if company else await self.industry_options()
         body: dict[str, Any] = {
             "entity": "people",
-            "filters": filters_for(profile, await self.industry_options()),
+            "filters": filters_for(profile, options, country_names, company),
         }
         found: list[RawLead] = []
         total: int | None = None
@@ -232,6 +360,132 @@ class LoopsterClient:
                 lead = raw_lead(record)
                 if lead and lead.source_ref not in exclude_refs and len(found) < limit:
                     found.append(lead)
+            cursor = data.get("nextCursor")
+            if not cursor:
+                exhausted = True
+                break
+            if len(found) >= limit:
+                break
+        return SourcingResult(
+            leads=found,
+            next_page=None if exhausted else 1,
+            next_token=None if exhausted else cursor,
+            total_available=total,
+        )
+
+    async def search_markets(
+        self,
+        profile: ClientProfile,
+        limit: int,
+        *,
+        state: str | None = None,
+        exclude_refs: Collection[str] = (),
+    ) -> SourcingResult:
+        """``search`` across the profile's markets (``markets``): the run's leads are
+        shared among them, starting with a different market each run. ``state`` (the
+        result's ``next_token``) keeps each market's cursor and which ran out."""
+        ms = markets(profile.locations)
+        keys = [k for k, _ in ms]
+        st = _state(state)
+        cursors: dict[str, str] = dict(st.get("cursors") or {})
+        done = set(st.get("done") or []) & set(keys)
+        first = int(st.get("next") or 0) % len(ms)
+        order = [ms[(first + i) % len(ms)] for i in range(len(ms))]
+        order = [m for m in order if m[0] not in done]
+        found: list[RawLead] = []
+        seen = set(exclude_refs)
+        total = 0
+        for i, (key, names) in enumerate(order):
+            want = math.ceil((limit - len(found)) / (len(order) - i))
+            if want <= 0:
+                break
+            result = await self.search(
+                profile, want, cursor=cursors.get(key), exclude_refs=seen, country_names=names
+            )
+            for lead in result.leads:
+                found.append(lead)
+                seen.add(lead.source_ref)
+            total += result.total_available or 0
+            if result.next_token:
+                cursors[key] = result.next_token
+            else:
+                cursors.pop(key, None)
+                done.add(key)
+        exhausted = done >= set(keys)
+        token = json.dumps(
+            {"next": (first + 1) % len(ms), "cursors": cursors, "done": sorted(done)}
+        )
+        return SourcingResult(
+            leads=found,
+            next_page=None if exhausted else 1,
+            next_token=None if exhausted else token,
+            total_available=total or None,
+        )
+
+    async def search_hiring(
+        self,
+        profile: ClientProfile,
+        limit: int,
+        *,
+        cursor: str | None = None,
+        exclude_refs: Collection[str] = (),
+        known_companies: Collection[str] = (),
+    ) -> SourcingResult:
+        """People who fit the profile at companies with open jobs for the profile's
+        hiring roles, ``PEOPLE_PER_COMPANY`` per company, each with a hiring signal.
+        Companies in ``known_companies`` (LinkedIn URL or domain) are skipped."""
+        filters = hiring_filters(profile)
+        found: list[RawLead] = []
+        seen = set(exclude_refs)
+        skip = {c.casefold() for c in known_companies}
+        total: int | None = None
+        exhausted = restarted = False
+        for _ in range(MAX_COMPANY_PAGES):
+            body: dict[str, Any] = {
+                "entity": "companies_hiring",
+                "filters": filters,
+                "limit": COMPANY_PAGE,
+            }
+            if cursor:  # the job search refuses a null cursor
+                body["cursor"] = cursor
+            try:
+                data = await self._request("POST", "/v1/search", json=body)
+            except ProviderError as exc:
+                if cursor is not None and exc.status_code == 400 and not restarted:
+                    cursor, restarted = None, True
+                    continue
+                raise
+            total = data.get("approximateTotal", total)
+            for record in data.get("records") or []:
+                f = record.get("fields") or {}
+                company = f.get("linkedinUrl") or f.get("domain")
+                if not company or len(found) >= limit:
+                    continue
+                ids = {str(v).casefold() for v in (f.get("linkedinUrl"), f.get("domain")) if v}
+                if ids & skip:
+                    continue
+                skip |= ids
+                people = await self.search(
+                    profile, PEOPLE_PER_COMPANY, company=company, exclude_refs=seen
+                )
+                signal = hiring_signal(f, profile.hiring_leads_titles)
+                for person in people.leads[: limit - len(found)]:
+                    ref = f"{HIRING}:{person.source_ref.split(':', 1)[-1]}"
+                    if ref in seen:
+                        continue
+                    seen.add(ref)
+                    found.append(
+                        person.model_copy(
+                            update={
+                                "source_ref": ref,
+                                "company_linkedin_url": person.company_linkedin_url
+                                or f.get("linkedinUrl"),
+                                "company_domain": person.company_domain or f.get("domain"),
+                                "company_size": f.get("employees") or person.company_size,
+                                "signals": [*person.signals, signal],
+                            }
+                        )
+                    )
             cursor = data.get("nextCursor")
             if not cursor:
                 exhausted = True

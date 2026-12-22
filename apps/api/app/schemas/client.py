@@ -19,6 +19,16 @@ class HiringSignal(BaseModel):
     min_open_jobs: int = Field(default=1, ge=1, le=100, description="Open jobs, any role")
 
 
+class HiringLeads(BaseModel):
+    """Find leads at companies hiring for these roles: a lead source of its own (it does
+    not narrow the other searches, unlike ``HiringSignal``)."""
+
+    job_titles: list[str] = Field(
+        min_length=1, max_length=20, description="Roles in the company's open job posts"
+    )
+    posted_within_days: int = Field(default=30, ge=1, le=90)
+
+
 class FundingSignal(BaseModel):
     """Only companies that raised money recently: budget to spend, pressure to grow."""
 
@@ -59,6 +69,7 @@ class IcpProfile(BaseModel):
         default_factory=list, max_length=50, description="Matched as substrings"
     )
     hiring: HiringSignal | None = None
+    hiring_leads: HiringLeads | None = None
     funding: FundingSignal | None = None
     tech: TechSignal | None = None
 

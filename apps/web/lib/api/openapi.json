@@ -4297,6 +4297,33 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HiringLeads": {
+        "properties": {
+          "job_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Job Titles",
+            "description": "Roles in the company's open job posts"
+          },
+          "posted_within_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Posted Within Days",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_titles"
+        ],
+        "title": "HiringLeads",
+        "description": "Find leads at companies hiring for these roles: a lead source of its own (it does\nnot narrow the other searches, unlike ``HiringSignal``)."
+      },
       "HiringSignal": {
         "properties": {
           "job_titles": {
@@ -4410,6 +4437,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/HiringSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hiring_leads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringLeads"
               },
               {
                 "type": "null"
@@ -5325,7 +5362,8 @@
           "sales_nav",
           "competitor_engagement",
           "website_visitors",
-          "loopster"
+          "loopster",
+          "hiring"
         ],
         "title": "LeadSourceKind"
       },

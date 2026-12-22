@@ -28,6 +28,9 @@ interface Form {
   hiringOn: string; // "1" when only companies hiring now are wanted
   hiringTitles: string;
   hiringDays: string;
+  hiringLeadsOn: string; // "1" to find leads at companies hiring for some roles
+  hiringLeadsTitles: string;
+  hiringLeadsDays: string;
   fundingOn: string; // "1" when only recently funded companies are wanted
   fundingDays: string;
   fundingMin: string; // USD millions, "" = any amount
@@ -65,6 +68,9 @@ function fromProfile(p: Profile): Form {
     hiringOn: p.icp.hiring ? "1" : "",
     hiringTitles: lines(p.icp.hiring?.job_titles),
     hiringDays: String(p.icp.hiring?.posted_within_days ?? 30),
+    hiringLeadsOn: p.icp.hiring_leads ? "1" : "",
+    hiringLeadsTitles: lines(p.icp.hiring_leads?.job_titles),
+    hiringLeadsDays: String(p.icp.hiring_leads?.posted_within_days ?? 30),
     fundingOn: p.icp.funding ? "1" : "",
     techOn: p.icp.tech ? "1" : "",
     techUses: lines(p.icp.tech?.uses_any),
@@ -101,6 +107,13 @@ function toUpdate(f: Form, website: string): ClientProfileUpdate {
               job_titles: toList(f.hiringTitles),
               posted_within_days: toInt(f.hiringDays) ?? 30,
               min_open_jobs: 1,
+            }
+          : null,
+      hiring_leads:
+        f.hiringLeadsOn && toList(f.hiringLeadsTitles).length
+          ? {
+              job_titles: toList(f.hiringLeadsTitles),
+              posted_within_days: toInt(f.hiringLeadsDays) ?? 30,
             }
           : null,
       tech:
@@ -419,6 +432,56 @@ export function ProfileSection({
             </div>
           )}
           {form.hiringOn && !toList(form.hiringTitles).length && (
+            <p className="small error m-0">
+              Add at least one role, or untick this.
+            </p>
+          )}
+        </fieldset>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.hiringLeadsOn)}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  hiringLeadsOn: e.target.checked ? "1" : "",
+                }))
+              }
+            />
+            Also find leads at companies hiring for these roles
+          </label>
+          <p className="small muted m-0">
+            Every day, some leads come from companies with open jobs for these roles: the
+            right people there, with the open job noted for the message. The other lead
+            searches are not narrowed.
+          </p>
+          {form.hiringLeadsOn && (
+            <div className="pair">
+              <label>
+                Roles{" "}
+                <span className="hint">
+                  one per line, e.g. SDR, Business Development Representative
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.hiringLeadsTitles}
+                  onChange={set("hiringLeadsTitles")}
+                />
+              </label>
+              <label>
+                Job posted in the last
+                <select value={form.hiringLeadsDays} onChange={set("hiringLeadsDays")}>
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                  <option value="90">90 days</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {form.hiringLeadsOn && !toList(form.hiringLeadsTitles).length && (
             <p className="small error m-0">
               Add at least one role, or untick this.
             </p>

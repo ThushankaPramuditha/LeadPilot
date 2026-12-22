@@ -3910,6 +3910,27 @@
             "type": "string",
             "format": "date-time",
             "title": "Found At"
+          },
+          "leads_found": {
+            "type": "integer",
+            "title": "Leads Found",
+            "default": 0
+          },
+          "leads_qualified": {
+            "type": "integer",
+            "title": "Leads Qualified",
+            "default": 0
+          },
+          "paused_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Reason"
           }
         },
         "type": "object",

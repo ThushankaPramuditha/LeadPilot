@@ -14,6 +14,10 @@
    competitor or the client is dropped, and the rest become `new` leads with a
    team-only "engaged" signal. They then go through the usual checks, scoring, research
    and writing.
+3. ``update_quality`` (before each weekly check): how many of each competitor's
+   engagers became leads and how many passed the checks. A competitor whose engagers
+   rarely fit (under MIN_FIT_RATE after MIN_CHECKED leads) is paused automatically: its
+   posts are no longer paid for, and the next competitor search may replace it.
 
 A message never mentions the competitor or the post (``services.messages.with_signals``
 leaves the signal out): that would read as surveillance.
@@ -41,7 +45,8 @@ from app.core.tenancy import TenantContext
 from app.models.client import Client
 from app.models.competitor import Competitor, CompetitorPost
 from app.models.cost_record import CostRecord
-from app.models.enums import CostKind, IntegrationProvider, LeadSourceKind
+from app.models.enums import CostKind, IntegrationProvider, LeadSourceKind, LeadStatus
+from app.models.lead import Lead
 from app.providers import factory
 from app.providers.base import RawLead
 from app.providers.enrichment.monid import (
@@ -73,7 +78,9 @@ REFRESH_DAYS = 30
 CHECK_EVERY_DAYS = 7
 POST_DAYS = 14
 POSTS_PER_COMPETITOR = 10
-MATCH_MAX = 50
+MATCH_MAX = 20
+MIN_CHECKED = 10  # leads from a competitor before judging it
+MIN_FIT_RATE = 0.05
 MIN_FOLLOWERS = 200
 MAX_FOLLOWERS = 2_000_000  # bigger pages draw crowds, not buyers
 SNIPPET_CHARS = 90
@@ -158,10 +165,13 @@ async def refresh_competitors(
         facts, own_domain, own_name = _facts(client), _domain(client.website), client.name
         current_hash = profile_hash(client)
         models = dict(client.ai_models or {})
+        # Removed by a person, or paused because their engagers rarely fit: neither is
+        # suggested again, so the search fills the free places with others.
         removed = set(
             await db.scalars(
                 select(Competitor.slug).where(
-                    Competitor.client_id == client_id, Competitor.removed.is_(True)
+                    Competitor.client_id == client_id,
+                    Competitor.removed.is_(True) | Competitor.paused_reason.is_not(None),
                 )
             )
         )
@@ -254,7 +264,7 @@ async def _store_competitors(
         }
         keep = {c.slug for c in best}
         for slug, row in rows.items():
-            if slug not in keep and not row.removed:
+            if slug not in keep and not row.removed and row.paused_reason is None:
                 await db.delete(row)  # no longer a competitor for this profile
         for c in best:
             row = rows.get(c.slug) or Competitor(client_id=client_id, slug=c.slug, removed=False)
@@ -342,6 +352,7 @@ async def check_engagers(client_id: UUID, *, now: datetime | None = None) -> Eng
     now = now or datetime.now(UTC)
     run = EngagerRun()
     ctx = TenantContext.system(client_id)
+    await update_quality(client_id)
     async with client_session(client_id) as db:
         client = await db.get(Client, client_id)
         monid_key = await credentials.resolve_active(db, client_id, IntegrationProvider.MONID)
@@ -355,12 +366,14 @@ async def check_engagers(client_id: UUID, *, now: datetime | None = None) -> Eng
         competitors = list(
             await db.scalars(
                 select(Competitor).where(
-                    Competitor.client_id == client_id, Competitor.removed.is_(False)
+                    Competitor.client_id == client_id,
+                    Competitor.removed.is_(False),
+                    Competitor.paused_reason.is_(None),
                 )
             )
         )
         if not competitors:
-            run.skipped = "no competitors found yet"
+            run.skipped = "no active competitors (none found yet, or all paused)"
             return run
         done = set(
             await db.scalars(
@@ -434,6 +447,59 @@ async def check_engagers(client_id: UUID, *, now: datetime | None = None) -> Eng
         len(run.created_ids),
     )
     return run
+
+
+async def update_quality(client_id: UUID) -> dict[str, tuple[int, int]]:
+    """Count, per competitor, its engagers that became leads and were checked, and how
+    many of them fit; pause the ones whose engagers rarely fit. Returns name ->
+    (checked, fit)."""
+    async with client_session(client_id) as db:
+        competitors = {
+            c.id: c
+            for c in await db.scalars(
+                select(Competitor).where(
+                    Competitor.client_id == client_id, Competitor.removed.is_(False)
+                )
+            )
+        }
+        if not competitors:
+            return {}
+        post_owner = {
+            url: cid
+            for url, cid in await db.execute(
+                select(CompetitorPost.post_url, CompetitorPost.competitor_id).where(
+                    CompetitorPost.client_id == client_id
+                )
+            )
+        }
+        leads = await db.execute(
+            select(Lead.status, Lead.signals).where(
+                Lead.client_id == client_id,
+                Lead.source == LeadSourceKind.COMPETITOR_ENGAGEMENT,
+                Lead.status != LeadStatus.NEW,  # not checked yet
+            )
+        )
+        counts = {cid: [0, 0] for cid in competitors}
+        for status, signals in leads:
+            urls = [s.get("url") for s in signals or [] if s.get("kind") == "engaged"]
+            cid = next((post_owner[u] for u in urls if u in post_owner), None)
+            if cid in counts:
+                counts[cid][0] += 1
+                counts[cid][1] += status != LeadStatus.REJECTED
+        result: dict[str, tuple[int, int]] = {}
+        for cid, (checked, fit) in counts.items():
+            c = competitors[cid]
+            c.leads_found, c.leads_qualified = checked, fit
+            if c.paused_reason is None and checked >= MIN_CHECKED and fit / checked < MIN_FIT_RATE:
+                c.paused_reason = (
+                    f"Paused automatically: only {fit} of {checked} of its engagers fit"
+                )
+                log.info(
+                    "competitor paused client=%s name=%s fit=%d/%d", client_id, c.name, fit, checked
+                )
+            result[c.name] = (checked, fit)
+        await db.commit()
+    return result
 
 
 def _linkedin(url: str | None) -> str | None:

@@ -1467,6 +1467,18 @@ export interface components {
              * Format: date-time
              */
             found_at: string;
+            /**
+             * Leads Found
+             * @default 0
+             */
+            leads_found: number;
+            /**
+             * Leads Qualified
+             * @default 0
+             */
+            leads_qualified: number;
+            /** Paused Reason */
+            paused_reason?: string | null;
         };
         /** CompetitorsOut */
         CompetitorsOut: {

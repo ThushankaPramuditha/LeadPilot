@@ -27,7 +27,7 @@ async def _overview(ctx: Tenant, *, queued: bool = False) -> CompetitorsOut:
         rows = await db.scalars(
             select(Competitor)
             .where(Competitor.client_id == ctx.client_id, Competitor.removed.is_(False))
-            .order_by(Competitor.name)
+            .order_by(Competitor.paused_reason.is_not(None), Competitor.name)
         )
         return CompetitorsOut(
             competitors=[CompetitorOut.model_validate(r) for r in rows],

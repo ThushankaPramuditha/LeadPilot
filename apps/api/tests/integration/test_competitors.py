@@ -267,3 +267,96 @@ async def test_profile_saves_the_website_as_a_domain(
     assert bad.status_code == 422
     cleared = await api.put("/api/v1/client/profile", json=PROFILE, headers=h)
     assert cleared.json()["profile"]["website"] is None
+
+
+async def test_a_competitor_whose_engagers_rarely_fit_is_paused(
+    api: AsyncClient, tenant_a: SeededTenant, providers: FakeProviders, monid: FakeMonid, ai: list
+) -> None:
+    from app.models.enums import LeadStatus
+
+    await setup(api, tenant_a)
+    async with system_session() as db:
+        weak = Competitor(
+            client_id=tenant_a.client.id,
+            name="Weak",
+            domain="weak.com",
+            slug="weak",
+            linkedin_url="https://www.linkedin.com/company/weak",
+            confidence="high",
+            removed=False,
+            found_at=NOW,
+        )
+        good = Competitor(
+            client_id=tenant_a.client.id,
+            name="Good",
+            domain="good.com",
+            slug="good",
+            linkedin_url="https://www.linkedin.com/company/good",
+            confidence="high",
+            removed=False,
+            found_at=NOW,
+        )
+        db.add_all([weak, good])
+        await db.flush()
+        for c in (weak, good):
+            db.add(
+                CompetitorPost(
+                    client_id=tenant_a.client.id,
+                    competitor_id=c.id,
+                    post_url=f"https://li/{c.slug}",
+                    engagers=10,
+                )
+            )
+        # 12 checked leads from Weak's post, none fit; 10 from Good's, 3 fit; 5 unchecked.
+        for i in range(27):
+            slug, status = (
+                ("weak", LeadStatus.REJECTED)
+                if i < 12
+                else ("good", LeadStatus.QUALIFIED if i < 15 else LeadStatus.REJECTED)
+                if i < 22
+                else ("weak", LeadStatus.NEW)
+            )
+            db.add(
+                Lead(
+                    client_id=tenant_a.client.id,
+                    first_name=f"P{i}",
+                    linkedin_url=f"{LI}p{i}",
+                    source=LeadSourceKind.COMPETITOR_ENGAGEMENT,
+                    status=status,
+                    signals=[
+                        {"kind": "engaged", "text": "x", "date": None, "url": f"https://li/{slug}"}
+                    ],
+                )
+            )
+        await db.commit()
+
+    run = await service.check_engagers(tenant_a.client.id, now=NOW)
+    assert "posts:weak" not in monid.calls and "posts:good" in monid.calls
+    assert run.skipped is None
+
+    body = (await api.get("/api/v1/competitors", headers=tenant_a.admin_headers)).json()
+    rows = {c["name"]: c for c in body["competitors"]}
+    assert (
+        rows["Good"]["leads_found"],
+        rows["Good"]["leads_qualified"],
+        rows["Good"]["paused_reason"],
+    ) == (10, 3, None)
+    assert rows["Weak"]["paused_reason"] == "Paused automatically: only 0 of 12 of its engagers fit"
+    assert [c["name"] for c in body["competitors"]] == ["Good", "Weak"]  # paused last
+
+    # The next competitor search neither suggests nor deletes the paused one.
+    ai.extend([suggestion("Weak", "weak"), suggestion("Fresh", "fresh")])
+    monid.pages = {
+        "weak": CompanyPage("Weak", "https://weak.com", 500),
+        "fresh": CompanyPage("Fresh", "https://fresh.com", 800),
+    }
+    monid.calls.clear()
+    found = await service.refresh_competitors(tenant_a.client.id, now=NOW)
+    assert found.kept == ["Fresh"] and "page:weak" not in monid.calls
+    names = {
+        c["name"]
+        for c in (await api.get("/api/v1/competitors", headers=tenant_a.admin_headers)).json()[
+            "competitors"
+        ]
+    }
+    assert names == {"Fresh", "Weak"}  # Good was not suggested again; Weak stays paused

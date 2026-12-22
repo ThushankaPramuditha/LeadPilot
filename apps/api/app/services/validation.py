@@ -54,7 +54,7 @@ from app.schemas.client import IcpProfile
 from app.services import credentials
 from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
-from app.services.scoring import LeadFacts, score_lead
+from app.services.scoring import LeadFacts, score_lead, size_outside
 from app.services.sourcing import budget_exhausted
 from app.services.suppression import find_suppression
 from app.services.uploads import can_find_email
@@ -217,8 +217,11 @@ async def _find_emails(
     by_id = {lead.id: lead for lead in leads}
     icp = IcpProfile.model_validate(client.icp or {})
     for check in wanted:
-        score = score_lead(_facts(by_id[check.lead_id]), icp).score
-        if score < client.score_threshold:
+        lead = by_id[check.lead_id]
+        score = score_lead(_facts(lead), icp).score
+        if (too := size_outside(lead.company_size, icp)) is not None:
+            check.reject = too
+        elif score < client.score_threshold:
             check.reject = f"ICP score {score} < {client.score_threshold}"
     wanted = [c for c in wanted if not c.reject]
     async with client_session(client_id) as db:
@@ -312,9 +315,13 @@ async def _finish(
     await transition(db, lead, LeadStatus.VERIFIED, f"checks passed ({email_note})", actor)
     run.verified += 1
 
-    result = score_lead(_facts(lead), IcpProfile.model_validate(client.icp or {}))
+    icp = IcpProfile.model_validate(client.icp or {})
+    result = score_lead(_facts(lead), icp)
     lead.icp_score = result.score
-    if result.score >= client.score_threshold:
+    if (too := size_outside(lead.company_size, icp)) is not None:
+        await transition(db, lead, LeadStatus.REJECTED, too, actor)
+        run.rejected += 1
+    elif result.score >= client.score_threshold:
         await transition(
             db,
             lead,

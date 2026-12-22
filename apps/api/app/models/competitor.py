@@ -25,6 +25,11 @@ class Competitor(TenantMixin, Base):
     # Removed by a person: never used or suggested again for this client.
     removed: Mapped[bool] = mapped_column(default=False)
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Its engagers so far: leads created, and leads that passed the checks. When too few
+    # fit, it is paused automatically (paused_reason) and its posts are not checked.
+    leads_found: Mapped[int] = mapped_column(default=0, server_default="0")
+    leads_qualified: Mapped[int] = mapped_column(default=0, server_default="0")
+    paused_reason: Mapped[str | None] = mapped_column(Text)
 
 
 class CompetitorPost(TenantMixin, Base):

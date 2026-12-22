@@ -116,6 +116,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The tables force row-level security: without the bypass these deletes see no rows.
+    op.execute("SELECT set_config('app.rls_bypass', 'on', true)")
     op.execute("DELETE FROM leads WHERE source = 'competitor_engagement'")
     op.execute("DELETE FROM source_cursors WHERE source = 'competitor_engagement'")
     _checks(OLD_SOURCES)

@@ -80,3 +80,39 @@ def test_infer_seniority(title: str, level: str | None) -> None:
 def test_icp_rejects_inverted_size_range() -> None:
     with pytest.raises(ValueError):
         IcpProfile(company_size_min=500, company_size_max=10)
+
+
+def test_locations_match_by_alias_and_region() -> None:
+    from app.services.scoring import location_matches
+
+    assert location_matches("Austin, Texas, United States", ["USA"])
+    assert location_matches("Leeds, England, United Kingdom", ["UK"])
+    assert location_matches("Berlin, Germany", ["Europe"])
+    assert location_matches("Sydney, New South Wales, Australia", ["APAC"])
+    assert location_matches("Toronto, Ontario, Canada", ["North America"])
+    assert location_matches("Lahore, Pakistan", ["UK", "USA", "global"])  # global: anywhere
+    assert location_matches(None, ["global"])
+    assert not location_matches("Lahore, Pakistan", ["UK", "USA", "Europe"])
+    assert not location_matches("Ukraine", ["UK"])  # "uk" is not part of "ukraine"
+    assert not location_matches("Austin, Texas, United States", ["Australia"])
+    assert not location_matches(None, ["USA"])
+
+
+def test_apollo_founders_and_owners_count_as_c_suite() -> None:
+    icp = IcpProfile(seniorities=["c_suite", "vp"])
+    assert score_lead(LeadFacts(seniority="founder"), icp).breakdown["seniority"] == 20
+    assert score_lead(LeadFacts(seniority="owner"), icp).breakdown["seniority"] == 20
+    assert score_lead(LeadFacts(seniority="partner"), icp).breakdown["seniority"] == 20  # vp
+    assert score_lead(LeadFacts(seniority="entry"), icp).breakdown["seniority"] == 0
+
+
+def test_size_outside_the_range_is_a_hard_no() -> None:
+    from app.services.scoring import size_outside
+
+    icp = IcpProfile(company_size_min=50, company_size_max=500)
+    assert size_outside(3, icp) == "company size 3 outside 50–500"
+    assert size_outside(900, icp) == "company size 900 outside 50–500"
+    assert size_outside(200, icp) is None
+    assert size_outside(None, icp) is None  # unknown: only loses the size points
+    assert size_outside(3, IcpProfile()) is None
+    assert size_outside(10, IcpProfile(company_size_min=100)) == "company size 10 outside 100+"

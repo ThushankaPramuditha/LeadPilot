@@ -17,6 +17,9 @@ class CompetitorOut(BaseModel):
     confidence: str
     followers: int | None
     found_at: datetime
+    leads_found: int = 0  # its engagers that became leads and were checked
+    leads_qualified: int = 0  # of those, how many fit
+    paused_reason: str | None = None  # paused automatically: too few of them fit
 
 
 class CompetitorsOut(BaseModel):

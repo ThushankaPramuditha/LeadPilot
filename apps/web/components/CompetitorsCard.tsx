@@ -80,7 +80,8 @@ export function CompetitorsCard() {
           <p className="small muted">
             Found automatically from your profile and refreshed every month. Each week, people
             who react to or comment on their LinkedIn posts become leads when they fit your
-            ideal customer. Messages never mention the competitor or the post.
+            ideal customer. A competitor whose audience rarely fits is paused automatically.
+            Messages never mention the competitor or the post.
           </p>
         </div>
       </div>
@@ -103,6 +104,12 @@ export function CompetitorsCard() {
                 </a>
                 {c.domain && <span className="text-subtle"> · {c.domain}</span>}
                 {c.reason && <p className="small muted m-0">{c.reason}</p>}
+                {(c.leads_found ?? 0) > 0 && (
+                  <p className="small m-0 text-subtle">
+                    {c.leads_qualified} of {c.leads_found} of its engagers fit
+                  </p>
+                )}
+                {c.paused_reason && <p className="small m-0 issue-suggestion">{c.paused_reason}</p>}
               </div>
               {admin && (
                 <Button

@@ -43,6 +43,7 @@ from app.services.batch_queue import has_active_job, no_active_job, queue_job
 from app.services.company_signals import add_company_signals
 from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
+from app.services.source_performance import source_capped
 from app.services.sourcing import budget_exhausted
 
 log = logging.getLogger(__name__)
@@ -138,6 +139,8 @@ async def research_lead(
             return ResearchRun(lead_id, "skipped", "waiting for an OpenAI batch")
         if await budget_exhausted(db, client, now):
             return ResearchRun(lead_id, "skipped", "monthly budget reached")
+        if capped := await source_capped(db, client, lead.source, now):
+            return ResearchRun(lead_id, "skipped", capped)
         facts = LeadFacts(
             full_name=_full_name(lead),
             title=lead.title,

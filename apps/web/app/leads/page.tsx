@@ -46,6 +46,14 @@ import {
 
 const PAGE_SIZE = 50;
 
+const SOURCE_NAMES: Record<string, string> = {
+  apollo: "LeadPilot",
+  csv: "CSV",
+  sales_nav: "Sales Navigator",
+  competitor_engagement: "Competitor post",
+  website_visitors: "Website visit",
+};
+
 export default function LeadsPage() {
   // useSearchParams needs a Suspense boundary for the static build.
   return (
@@ -242,6 +250,7 @@ function LeadsView() {
               <option value="apollo">Found by LeadPilot</option>
               <option value="sales_nav">Sales Navigator list</option>
               <option value="competitor_engagement">Competitor engagement</option>
+              <option value="website_visitors">Website visitors</option>
             </select>
             <input
               aria-label="Minimum ICP score"
@@ -370,7 +379,7 @@ function LeadsView() {
                 {lead.icp_score ?? "—"}
               </TableCell>
               <TableCell>
-                {lead.source === "apollo" ? "LeadPilot" : "CSV"}
+                {SOURCE_NAMES[lead.source] ?? lead.source}
               </TableCell>
               <TableCell>
                 <div className="flex gap-1">

@@ -174,14 +174,14 @@ async def assign_plan(
 
 
 async def leads_this_month(db: AsyncSession, client_id: UUID, now: datetime) -> int:
-    """New leads found by sourcing since the 1st (uploads do not count)."""
+    """New leads found by sourcing since the 1st (uploads and other sources do not count)."""
     return (
         await db.scalar(
             select(func.count())
             .select_from(Lead)
             .where(
                 Lead.client_id == client_id,
-                Lead.source == LeadSourceKind.APOLLO,
+                Lead.source.in_((LeadSourceKind.APOLLO, LeadSourceKind.WEBSITE_VISITORS)),
                 Lead.created_at >= _month_start(now),
             )
         )

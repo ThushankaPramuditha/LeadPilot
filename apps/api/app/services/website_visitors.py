@@ -34,6 +34,7 @@ from app.providers.visitors.snitcher import Visit
 from app.services import credentials
 from app.services.clients import is_profile_complete
 from app.services.lead_intake import insert_new_leads
+from app.services.source_performance import source_capped
 from app.services.sourcing import budget_exhausted, profile_for, to_lead_input
 from app.services.urls import normalize_domain
 
@@ -140,6 +141,8 @@ async def handle_visits(
             blocked = "lead search is not set up"
         elif await budget_exhausted(db, client, now):
             blocked = "monthly budget reached"
+        elif capped := await source_capped(db, client, LeadSourceKind.WEBSITE_VISITORS, now):
+            blocked = capped
         profile = profile_for(client)
         known_refs = {
             r
@@ -188,7 +191,7 @@ async def handle_visits(
             db,
             ctx,
             found,
-            source=LeadSourceKind.APOLLO,
+            source=LeadSourceKind.WEBSITE_VISITORS,
             reason="visited your website",
             actor=ctx.actor,
         )
@@ -197,6 +200,7 @@ async def handle_visits(
             db.add(
                 CostRecord(
                     client_id=client_id,
+                    source=LeadSourceKind.WEBSITE_VISITORS,
                     kind=CostKind.DATA_CREDIT,
                     quantity=run.credits_used,
                     cost_usd=get_settings().apollo_usd_per_credit * run.credits_used,

@@ -202,6 +202,7 @@ async def _poll_one(client_id: UUID, order_id: UUID, now: datetime) -> list[UUID
             db.add(
                 CostRecord(
                     client_id=client_id,
+                    source=LeadSourceKind.SALES_NAV,
                     kind=CostKind.DATA_CREDIT,
                     quantity=order.credits_charged,
                     cost_usd=get_settings().vayne_usd_per_credit * order.credits_charged,

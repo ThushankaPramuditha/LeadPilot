@@ -44,6 +44,7 @@ export type ReplyLabel = ClassifyIn["label"];
 export type InterestedPage = Schemas["InterestedPage"];
 export type DashboardSummary = Schemas["DashboardSummary"];
 export type RepliesByWeek = Schemas["RepliesByWeek"];
+export type SourcesReport = Schemas["SourcesReport"];
 export type PlatformKey = Schemas["PlatformKeyOut"];
 export type PlatformKeySaved = Schemas["PlatformKeySaved"];
 export type ClientHealth = Schemas["ClientHealthOut"];
@@ -216,6 +217,7 @@ export const api = {
     ),
   exportInterested: () => download("/reports/interested.csv"),
   dashboard: () => request<DashboardSummary>("/dashboard/summary"),
+  sources: () => request<SourcesReport>("/dashboard/sources"),
   repliesByWeek: (weeks = 12) =>
     request<RepliesByWeek>(`/dashboard/replies?weeks=${weeks}`),
   me: () => request<Me>("/me"),

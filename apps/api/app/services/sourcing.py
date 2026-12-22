@@ -43,6 +43,7 @@ from app.services import credentials, plans
 from app.services.clients import is_profile_complete
 from app.services.costs import month_to_date_spend
 from app.services.lead_intake import LeadInput, insert_new_leads
+from app.services.source_performance import source_capped
 from app.services.urls import normalize_domain, normalize_email, normalize_linkedin_url
 
 log = logging.getLogger(__name__)
@@ -181,6 +182,9 @@ async def _plan(
     if await budget_exhausted(db, client, now):
         run.skipped = "monthly budget reached"
         return None
+    if capped := await source_capped(db, client, SOURCE, now):
+        run.skipped = capped
+        return None
 
     if limit is None:  # scheduled run: what is left of today's quota
         wanted = max(client.daily_lead_quota - await _sourced_today(db, client.id, now), 0)
@@ -239,6 +243,7 @@ async def _save(
         db.add(
             CostRecord(
                 client_id=run.client_id,
+                source=SOURCE,
                 kind=CostKind.DATA_CREDIT,
                 quantity=result.credits_used,
                 cost_usd=get_settings().apollo_usd_per_credit * result.credits_used,

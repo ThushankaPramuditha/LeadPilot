@@ -24,6 +24,7 @@ never stored, so it never reaches this step.
 """
 
 import logging
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -91,7 +92,7 @@ ROLE_LOCAL_PARTS = frozenset(
 )
 
 # Sources whose own "verified" flag we accept (see TRUST_SOURCE_VERIFIED_EMAILS).
-TRUSTED_SOURCES = frozenset({LeadSourceKind.APOLLO})
+TRUSTED_SOURCES = frozenset({LeadSourceKind.APOLLO, LeadSourceKind.WEBSITE_VISITORS})
 
 
 def is_role_address(email: str) -> bool:
@@ -390,15 +391,20 @@ async def validate_leads(
     # 2b. paid email checks, outside any transaction
     verdicts = await _verify(run, integration, to_check)
     if run.checks:
+        # Split by lead source: each checked email is charged to the source of its lead.
+        source_of = {c.needs_check: lead.source for lead, c in zip(leads, checks, strict=True)}
+        per_source = Counter(source_of.get(email) for email in verdicts)
         async with client_session(client_id) as db:
-            db.add(
+            db.add_all(
                 CostRecord(
                     client_id=client_id,
+                    source=source,
                     kind=CostKind.VERIFICATION,
-                    quantity=run.checks,
-                    cost_usd=settings.verifier_usd_per_check * run.checks,
+                    quantity=n,
+                    cost_usd=settings.verifier_usd_per_check * n,
                     model="millionverifier",
                 )
+                for source, n in per_source.items()
             )
             await db.commit()
 

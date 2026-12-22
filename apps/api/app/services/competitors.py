@@ -67,6 +67,7 @@ from app.services.costs import DbCostTracker
 from app.services.dedupe import existing_identities
 from app.services.lead_intake import LeadInput, insert_new_leads
 from app.services.scoring import infer_seniority
+from app.services.source_performance import source_capped
 from app.services.sourcing import budget_exhausted, profile_for, to_lead_input
 from app.services.suppression import find_suppression
 from app.services.urls import normalize_domain, normalize_linkedin_url
@@ -91,6 +92,7 @@ NOT_BUYERS = re.compile(
     r"seeking|looking for (?:a )?(?:new )?(?:role|job|opportunit\w*)|aspiring|retired)\b",
     re.I,
 )
+SOURCE = LeadSourceKind.COMPETITOR_ENGAGEMENT
 SOURCE_REASON = "engaged with a competitor's LinkedIn post"
 
 
@@ -178,7 +180,9 @@ async def refresh_competitors(
 
     try:
         with use_models(models):
-            suggestions = await find_competitors(facts, costs=DbCostTracker(client_id), client=llm)
+            suggestions = await find_competitors(
+                facts, costs=DbCostTracker(client_id, source=SOURCE), client=llm
+            )
     except LLMError as exc:
         log.warning("competitor research failed client=%s: %s", client_id, exc)
         run.skipped = "the AI could not research competitors"
@@ -239,7 +243,7 @@ async def refresh_competitors(
         log.error("monid balance is empty: competitor check paused")
         run.skipped = "the Monid balance is empty"
     finally:
-        await DbCostTracker(client_id).record(costs)
+        await DbCostTracker(client_id, source=SOURCE).record(costs)
     if run.skipped:
         return run
 
@@ -362,6 +366,9 @@ async def check_engagers(client_id: UUID, *, now: datetime | None = None) -> Eng
             return run
         if await budget_exhausted(db, client, now):
             run.skipped = "monthly budget reached"
+            return run
+        if capped := await source_capped(db, client, SOURCE, now):
+            run.skipped = capped
             return run
         competitors = list(
             await db.scalars(
@@ -565,7 +572,7 @@ async def _collect(
         log.error("monid balance is empty: competitor engagers paused")
         run.skipped = "the Monid balance is empty"
     finally:
-        await DbCostTracker(client_id).record(costs)
+        await DbCostTracker(client_id, source=SOURCE).record(costs)
     return found
 
 
@@ -648,6 +655,7 @@ async def _match(
                 db.add(
                     CostRecord(
                         client_id=client_id,
+                        source=SOURCE,
                         kind=CostKind.DATA_CREDIT,
                         quantity=credits,
                         cost_usd=get_settings().apollo_usd_per_credit * credits,

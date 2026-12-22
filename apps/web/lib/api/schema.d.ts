@@ -666,6 +666,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Sources
+         * @description Each lead source's results and cost over the last 30 days, and which get less.
+         */
+        get: operations["dashboard_sources_api_v1_dashboard_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/replies": {
         parameters: {
             query?: never;
@@ -1935,7 +1955,7 @@ export interface components {
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors";
         /**
          * LeadStatus
          * @enum {string}
@@ -2632,6 +2652,52 @@ export interface components {
             url: string;
             /** Title */
             title: string;
+        };
+        /** SourcePerformance */
+        SourcePerformance: {
+            /** Source */
+            source: string;
+            /** Leads */
+            leads: number;
+            /** Qualified */
+            qualified: number;
+            /** Contacted */
+            contacted: number;
+            /** Replied */
+            replied: number;
+            /** Interested */
+            interested: number;
+            /** Spend */
+            spend: string;
+            /** Spend Month */
+            spend_month: string;
+            /** Cost Per Qualified */
+            cost_per_qualified: string | null;
+            /** Cost Per Reply */
+            cost_per_reply: string | null;
+            /** Judged */
+            judged: boolean;
+            /** Unpriced Credits */
+            unpriced_credits: number;
+            /** Cut Reason */
+            cut_reason: string | null;
+            /** Cap Usd */
+            cap_usd: string | null;
+        };
+        /** SourcesReport */
+        SourcesReport: {
+            /** Window Days */
+            window_days: number;
+            /** Min Leads */
+            min_leads: number;
+            /** Sources */
+            sources: components["schemas"]["SourcePerformance"][];
+            /** Other Spend */
+            other_spend: string;
+            /** Best */
+            best: string | null;
+            /** Budget */
+            budget: string | null;
         };
         /** SourcingRunIn */
         SourcingRunIn: {
@@ -3885,6 +3951,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    dashboard_sources_api_v1_dashboard_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesReport"];
                 };
             };
         };

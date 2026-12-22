@@ -19,7 +19,8 @@ from app.config import get_settings
 from app.core.db import client_session
 from app.core.tenancy import TenantContext
 from app.models.cost_record import CostRecord
-from app.models.enums import CostKind
+from app.models.enums import CostKind, LeadSourceKind
+from app.models.lead import Lead
 
 log = logging.getLogger(__name__)
 
@@ -27,21 +28,33 @@ log = logging.getLogger(__name__)
 class DbCostTracker:
     """Writes cost entries to ``cost_records`` for one client (and optionally one lead).
 
+    Each row carries the lead source it was spent for: ``source``, or else the lead's.
+
     For a lead, it also logs a warning the first time the lead's total passes
     MAX_COST_PER_LEAD_USD (the work is not stopped)."""
 
-    def __init__(self, client_id: uuid.UUID, lead_id: uuid.UUID | None = None) -> None:
+    def __init__(
+        self,
+        client_id: uuid.UUID,
+        lead_id: uuid.UUID | None = None,
+        source: LeadSourceKind | None = None,
+    ) -> None:
         self.client_id = client_id
         self.lead_id = lead_id
+        self.source = source
 
     async def record(self, entries: Sequence[CostEntry]) -> None:
         if not entries:
             return
         async with client_session(self.client_id) as db:
+            source = self.source
+            if source is None and self.lead_id is not None:
+                source = await db.scalar(select(Lead.source).where(Lead.id == self.lead_id))
             db.add_all(
                 CostRecord(
                     client_id=self.client_id,
                     lead_id=self.lead_id,
+                    source=source,
                     kind=e.kind,
                     quantity=e.quantity,
                     cost_usd=e.cost_usd,

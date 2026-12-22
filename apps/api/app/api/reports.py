@@ -2,19 +2,22 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.core.tenancy import Tenant, TenantDB
+from app.models.client import Client
 from app.schemas.reply import ReplyOut
 from app.schemas.report import (
     DashboardSummary,
     InterestedItem,
     InterestedPage,
     RepliesByWeek,
+    SourcePerformance,
+    SourcesReport,
     WeekReplies,
 )
 from app.schemas.review import ReviewLead
-from app.services import reports
+from app.services import reports, source_performance
 
 router = APIRouter(tags=["reports"])
 
@@ -62,6 +65,41 @@ async def interested_csv(ctx: Tenant, db: TenantDB) -> Response:
 async def dashboard_summary(ctx: Tenant, db: TenantDB) -> DashboardSummary:
     s = await reports.summary(db, ctx)
     return DashboardSummary.model_validate(s, from_attributes=True)
+
+
+@router.get("/dashboard/sources", response_model=SourcesReport)
+async def dashboard_sources(ctx: Tenant, db: TenantDB) -> SourcesReport:
+    """Each lead source's results and cost over the last 30 days, and which get less."""
+    client = await db.get(Client, ctx.client_id)
+    if client is None:
+        raise HTTPException(status_code=404, detail="Client not found")
+    r = await source_performance.report(db, client)
+    return SourcesReport(
+        window_days=r.window_days,
+        min_leads=source_performance.MIN_LEADS,
+        sources=[
+            SourcePerformance(
+                source=s.source.value,
+                leads=s.leads,
+                qualified=s.qualified,
+                contacted=s.contacted,
+                replied=s.replied,
+                interested=s.interested,
+                spend=s.spend,
+                spend_month=s.spend_month,
+                cost_per_qualified=s.cost_per_qualified,
+                cost_per_reply=s.cost_per_reply,
+                judged=s.judged,
+                unpriced_credits=s.unpriced_credits,
+                cut_reason=s.cut_reason,
+                cap_usd=s.cap_usd,
+            )
+            for s in r.sources
+        ],
+        other_spend=r.other_spend,
+        best=r.best.value if r.best else None,
+        budget=r.budget,
+    )
 
 
 @router.get("/dashboard/replies", response_model=RepliesByWeek)

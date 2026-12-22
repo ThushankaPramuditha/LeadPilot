@@ -1808,6 +1808,33 @@
         ]
       }
     },
+    "/api/v1/dashboard/sources": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Dashboard Sources",
+        "description": "Each lead source's results and cost over the last 30 days, and which get less.",
+        "operationId": "dashboard_sources_api_v1_dashboard_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/dashboard/replies": {
       "get": {
         "tags": [
@@ -5295,7 +5322,8 @@
           "apollo",
           "csv",
           "sales_nav",
-          "competitor_engagement"
+          "competitor_engagement",
+          "website_visitors"
         ],
         "title": "LeadSourceKind"
       },
@@ -7057,6 +7085,167 @@
           "title"
         ],
         "title": "SourceOut"
+      },
+      "SourcePerformance": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "leads": {
+            "type": "integer",
+            "title": "Leads"
+          },
+          "qualified": {
+            "type": "integer",
+            "title": "Qualified"
+          },
+          "contacted": {
+            "type": "integer",
+            "title": "Contacted"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "interested": {
+            "type": "integer",
+            "title": "Interested"
+          },
+          "spend": {
+            "type": "string",
+            "title": "Spend"
+          },
+          "spend_month": {
+            "type": "string",
+            "title": "Spend Month"
+          },
+          "cost_per_qualified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Qualified"
+          },
+          "cost_per_reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Reply"
+          },
+          "judged": {
+            "type": "boolean",
+            "title": "Judged"
+          },
+          "unpriced_credits": {
+            "type": "integer",
+            "title": "Unpriced Credits"
+          },
+          "cut_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut Reason"
+          },
+          "cap_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "leads",
+          "qualified",
+          "contacted",
+          "replied",
+          "interested",
+          "spend",
+          "spend_month",
+          "cost_per_qualified",
+          "cost_per_reply",
+          "judged",
+          "unpriced_credits",
+          "cut_reason",
+          "cap_usd"
+        ],
+        "title": "SourcePerformance"
+      },
+      "SourcesReport": {
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "min_leads": {
+            "type": "integer",
+            "title": "Min Leads"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourcePerformance"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "other_spend": {
+            "type": "string",
+            "title": "Other Spend"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_days",
+          "min_leads",
+          "sources",
+          "other_spend",
+          "best",
+          "budget"
+        ],
+        "title": "SourcesReport"
       },
       "SourcingRunIn": {
         "properties": {

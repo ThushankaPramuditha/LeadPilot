@@ -70,6 +70,8 @@ class LeadSourceKind(StrEnum):
     SALES_NAV = "sales_nav"  # a Sales Navigator search, run cookieless (Vayne)
     # People who reacted to or commented on a competitor's LinkedIn post (cookieless).
     COMPETITOR_ENGAGEMENT = "competitor_engagement"
+    # People at companies that visited the client's website (Snitcher, then Apollo).
+    WEBSITE_VISITORS = "website_visitors"
 
 
 class SuppressionReason(StrEnum):

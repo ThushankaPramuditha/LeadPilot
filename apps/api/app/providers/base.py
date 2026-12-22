@@ -58,6 +58,7 @@ class SourcingResult(BaseModel):
     leads: list[RawLead] = Field(default_factory=list)
     credits_used: int = 0  # paid data credits spent (Apollo enrichment)
     next_page: int | None = None  # where the next run should resume; None = results exhausted
+    next_token: str | None = None  # the same, for sources that page by an opaque cursor
     total_available: int | None = None  # matches the source reports for this search
     # Set when a paid call failed part-way: ``leads`` still holds what was already paid for.
     error: str | None = None

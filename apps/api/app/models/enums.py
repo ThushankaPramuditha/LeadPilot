@@ -47,6 +47,7 @@ class IntegrationProvider(StrEnum):
     VERIFIER = "verifier"
     MONID = "monid"  # company data (funding rounds, LinkedIn company posts)
     VAYNE = "vayne"  # Sales Navigator searches, run on Vayne's LinkedIn accounts
+    LOOPSTER = "loopster"  # free people search and work emails (Loopster's own data)
     SNITCHER = "snitcher"  # website visitors: the "key" is the client's Snitcher webhook secret
     SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
@@ -72,6 +73,7 @@ class LeadSourceKind(StrEnum):
     COMPETITOR_ENGAGEMENT = "competitor_engagement"
     # People at companies that visited the client's website (Snitcher, then Apollo).
     WEBSITE_VISITORS = "website_visitors"
+    LOOPSTER = "loopster"  # Loopster's free people search, from the profile
 
 
 class SuppressionReason(StrEnum):

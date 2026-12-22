@@ -42,6 +42,7 @@ PLATFORM_PROVIDERS: tuple[IntegrationProvider, ...] = (
     IntegrationProvider.INSTANTLY,
     IntegrationProvider.MONID,
     IntegrationProvider.VAYNE,
+    IntegrationProvider.LOOPSTER,
 )
 # Providers that call our webhooks (§10.5).
 WEBHOOK_PROVIDERS = (IntegrationProvider.HEYREACH, IntegrationProvider.INSTANTLY)

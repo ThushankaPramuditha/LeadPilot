@@ -1724,7 +1724,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "vayne" | "snitcher" | "slack";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "vayne" | "loopster" | "snitcher" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -1955,7 +1955,7 @@ export interface components {
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors" | "loopster";
         /**
          * LeadStatus
          * @enum {string}

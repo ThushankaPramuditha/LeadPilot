@@ -17,6 +17,7 @@ import {
 
 const PROVIDER_LABEL: Record<string, string> = {
   apollo: "Apollo",
+  loopster: "Loopster",
   verifier: "MillionVerifier",
   monid: "Monid",
   vayne: "Vayne",

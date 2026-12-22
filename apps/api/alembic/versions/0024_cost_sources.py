@@ -40,7 +40,7 @@ def upgrade() -> None:
         sa.Column(
             "source",
             sa.String(length=32),
-            sa.CheckConstraint(f"source IN ({allowed})", name="ck_cost_records_cost_source"),
+            sa.CheckConstraint(f"source IN ({allowed})", name="cost_source"),
             nullable=True,
         ),
     )

@@ -15,6 +15,10 @@ import {
 
 const LABELS: Record<string, { label: string; help: string }> = {
   apollo: { label: "Apollo", help: "Lead search for every client." },
+  loopster: {
+    label: "Loopster",
+    help: "Free lead search and free work emails, alongside Apollo. Use an editor key; it can stay \"can't start paid work\".",
+  },
   verifier: { label: "MillionVerifier", help: "Email checks for every client." },
   vayne: {
     label: "Vayne",

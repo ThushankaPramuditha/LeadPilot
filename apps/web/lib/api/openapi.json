@@ -4507,6 +4507,7 @@
           "verifier",
           "monid",
           "vayne",
+          "loopster",
           "snitcher",
           "slack"
         ],
@@ -5323,7 +5324,8 @@
           "csv",
           "sales_nav",
           "competitor_engagement",
-          "website_visitors"
+          "website_visitors",
+          "loopster"
         ],
         "title": "LeadSourceKind"
       },

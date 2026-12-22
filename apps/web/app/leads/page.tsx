@@ -52,6 +52,7 @@ const SOURCE_NAMES: Record<string, string> = {
   sales_nav: "Sales Navigator",
   competitor_engagement: "Competitor post",
   website_visitors: "Website visit",
+  loopster: "LeadPilot",
 };
 
 export default function LeadsPage() {
@@ -251,6 +252,7 @@ function LeadsView() {
               <option value="sales_nav">Sales Navigator list</option>
               <option value="competitor_engagement">Competitor engagement</option>
               <option value="website_visitors">Website visitors</option>
+              <option value="loopster">Found by LeadPilot (free data)</option>
             </select>
             <input
               aria-label="Minimum ICP score"

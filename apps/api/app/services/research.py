@@ -42,6 +42,7 @@ from app.schemas.client import IcpProfile
 from app.services.batch_queue import has_active_job, no_active_job, queue_job
 from app.services.company_signals import add_company_signals
 from app.services.costs import DbCostTracker
+from app.services.free_email import find_free_email
 from app.services.lead_status import transition
 from app.services.source_performance import source_capped
 from app.services.sourcing import budget_exhausted
@@ -153,8 +154,10 @@ async def research_lead(
         seller = client_brief(client)
         models = dict(client.ai_models or {})
 
-    # 2. company signals (funding, LinkedIn posts), when a Monid key is set; the writer
-    #    gets them with the brief (services.messages.with_signals)
+    # 2. a free work email first (Loopster), then company signals (funding, LinkedIn
+    #    posts) and a paid email lookup when still needed, when a Monid key is set; the
+    #    writer gets the signals with the brief (services.messages.with_signals)
+    await find_free_email(client_id, lead_id)
     await add_company_signals(client_id, lead_id, now=now)
 
     # 3. research, outside any transaction, with the client's model choices

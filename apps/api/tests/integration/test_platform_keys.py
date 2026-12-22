@@ -117,6 +117,7 @@ async def test_platform_key_is_checked_encrypted_and_never_returned(
         "instantly": None,
         "monid": None,
         "vayne": None,
+        "loopster": None,
     }
     assert "good-key" not in listed.text
 

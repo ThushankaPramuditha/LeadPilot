@@ -22,6 +22,8 @@ class SourceCursor(TenantMixin, Base):
     source: Mapped[LeadSourceKind] = mapped_column(str_enum(LeadSourceKind, "cursor_source"))
     query_hash: Mapped[str] = mapped_column(String(64))
     next_page: Mapped[int | None]  # NULL: this search has no more results
+    # Sources that page by an opaque cursor (Loopster) keep it here.
+    next_token: Mapped[str | None] = mapped_column(String(500))
     total_available: Mapped[int | None]
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)

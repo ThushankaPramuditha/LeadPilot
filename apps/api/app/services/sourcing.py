@@ -7,6 +7,12 @@ One run for one client:
    and which Apollo people we already have. Then the transaction ends, so no
    database transaction stays open during provider calls.
 2. Search the source (free) and enrich only new people (paid).
+
+Two search sources: Loopster (free search, no emails) and Apollo (free search, paid
+enrichment). With both set up, Loopster is asked for half of the leads first and Apollo
+for the rest, so the two can be compared (``services.source_performance``) and Apollo
+makes up what Loopster could not find. A source that is not set up, or capped for
+costing too much, is left out.
 3. Write: insert `new` leads (deduped), record data-credit costs, move the cursor,
    audit. Leads are validated afterwards (``services.validation``).
 
@@ -15,6 +21,7 @@ A failure part-way still stores what was already paid for.
 
 import hashlib
 import logging
+import math
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -49,6 +56,15 @@ from app.services.urls import normalize_domain, normalize_email, normalize_linke
 log = logging.getLogger(__name__)
 
 SOURCE = LeadSourceKind.APOLLO
+# The profile searches, in the order they run, and the provider each needs.
+SEARCH_SOURCES = {
+    LeadSourceKind.LOOPSTER: IntegrationProvider.LOOPSTER,
+    LeadSourceKind.APOLLO: IntegrationProvider.APOLLO,
+}
+REASONS = {
+    LeadSourceKind.APOLLO: "found by lead search",
+    LeadSourceKind.LOOPSTER: "found by lead search (Loopster)",
+}
 _TEXT_LIMITS = {
     "first_name": 100,
     "last_name": 100,
@@ -141,7 +157,7 @@ async def _sourced_today(db: AsyncSession, client_id: UUID, now: datetime) -> in
             .select_from(Lead)
             .where(
                 Lead.client_id == client_id,
-                Lead.source == SOURCE,
+                Lead.source.in_(SEARCH_SOURCES),
                 Lead.created_at >= _day_start(now),
             )
         )
@@ -157,17 +173,25 @@ async def budget_exhausted(db: AsyncSession, client: Client, now: datetime | Non
 
 @dataclass
 class _Plan:
+    source: LeadSourceKind
     credential: Credential
     profile: ClientProfile
     query_hash: str
     start_page: int
     limit: int
     exclude_refs: set[str]
+    start_token: str | None = None
 
 
 async def _plan(
-    db: AsyncSession, run: SourcingRun, limit: int | None, now: datetime
+    db: AsyncSession,
+    run: SourcingRun,
+    limit: int | None,
+    now: datetime,
+    source: LeadSourceKind = SOURCE,
+    share: float = 1.0,
 ) -> _Plan | None:
+    """What one source should look for now; ``share`` of what is wanted (rounded up)."""
     client = await db.get(Client, run.client_id)
     if client is None:
         run.skipped = "client not found"
@@ -175,14 +199,14 @@ async def _plan(
     if not is_profile_complete(client):
         run.skipped = "profile incomplete"
         return None
-    credential = await credentials.resolve_active(db, client.id, IntegrationProvider.APOLLO)
+    credential = await credentials.resolve_active(db, client.id, SEARCH_SOURCES[source])
     if credential is None:
         run.skipped = "lead search is not set up"
         return None
     if await budget_exhausted(db, client, now):
         run.skipped = "monthly budget reached"
         return None
-    if capped := await source_capped(db, client, SOURCE, now):
+    if capped := await source_capped(db, client, source, now):
         run.skipped = capped
         return None
 
@@ -197,6 +221,7 @@ async def _plan(
         return None
     if month_left is not None:
         wanted = min(wanted, month_left)
+    wanted = math.ceil(wanted * share)
     if wanted <= 0:
         run.skipped = "daily quota reached" if client.daily_lead_quota else "sourcing is off"
         return None
@@ -205,21 +230,30 @@ async def _plan(
     qhash = query_hash(profile)
     cursor = await db.scalar(
         select(SourceCursor).where(
-            SourceCursor.client_id == client.id, SourceCursor.source == SOURCE
+            SourceCursor.client_id == client.id, SourceCursor.source == source
         )
     )
-    start_page = 1
+    start_page, start_token = 1, None
     if cursor is not None and cursor.query_hash == qhash:
         if cursor.next_page is None:
             run.skipped = "no more search results; widen the ideal customer profile"
             return None
-        start_page = cursor.next_page
+        start_page, start_token = cursor.next_page, cursor.next_token
     refs = await db.scalars(
         select(Lead.source_ref).where(
-            Lead.client_id == client.id, Lead.source == SOURCE, Lead.source_ref.is_not(None)
+            Lead.client_id == client.id, Lead.source == source, Lead.source_ref.is_not(None)
         )
     )
-    return _Plan(credential, profile, qhash, start_page, wanted, {r for r in refs if r})
+    return _Plan(
+        source,
+        credential,
+        profile,
+        qhash,
+        start_page,
+        wanted,
+        {r for r in refs if r},
+        start_token,
+    )
 
 
 async def _save(
@@ -230,8 +264,8 @@ async def _save(
         db,
         ctx,
         [(raw.source_ref[:255], to_lead_input(raw)) for raw in result.leads],
-        source=SOURCE,
-        reason="found by lead search",
+        source=plan.source,
+        reason=REASONS[plan.source],
         actor=ctx.actor,
     )
     run.created_ids = intake.created_ids
@@ -243,7 +277,7 @@ async def _save(
         db.add(
             CostRecord(
                 client_id=run.client_id,
-                source=SOURCE,
+                source=plan.source,
                 kind=CostKind.DATA_CREDIT,
                 quantity=result.credits_used,
                 cost_usd=get_settings().apollo_usd_per_credit * result.credits_used,
@@ -253,14 +287,17 @@ async def _save(
 
     cursor = await db.scalar(
         select(SourceCursor).where(
-            SourceCursor.client_id == run.client_id, SourceCursor.source == SOURCE
+            SourceCursor.client_id == run.client_id, SourceCursor.source == plan.source
         )
     )
     if cursor is None:
-        cursor = SourceCursor(client_id=run.client_id, source=SOURCE, query_hash=plan.query_hash)
+        cursor = SourceCursor(
+            client_id=run.client_id, source=plan.source, query_hash=plan.query_hash
+        )
         db.add(cursor)
     cursor.query_hash = plan.query_hash
     cursor.next_page = result.next_page
+    cursor.next_token = result.next_token
     cursor.total_available = result.total_available
     cursor.last_run_at = now
     cursor.last_error = result.error
@@ -270,7 +307,7 @@ async def _save(
         ctx,
         "sourcing.run",
         target_type="source",
-        target_id=SOURCE.value,
+        target_id=plan.source.value,
         details={
             "requested": run.requested,
             "created": run.created,
@@ -288,15 +325,16 @@ async def _record_failure(client_id: UUID, plan: _Plan, exc: ProviderError, now:
     async with client_session(client_id) as db:
         cursor = await db.scalar(
             select(SourceCursor).where(
-                SourceCursor.client_id == client_id, SourceCursor.source == SOURCE
+                SourceCursor.client_id == client_id, SourceCursor.source == plan.source
             )
         )
         if cursor is None:
             cursor = SourceCursor(
                 client_id=client_id,
-                source=SOURCE,
+                source=plan.source,
                 query_hash=plan.query_hash,
                 next_page=plan.start_page,
+                next_token=plan.start_token,
             )
             db.add(cursor)
         cursor.last_run_at = now
@@ -335,22 +373,73 @@ async def run_sourcing(
         return await _run_sourcing(client_id, limit, now)
 
 
+async def _search_sources(client_id: UUID) -> list[LeadSourceKind]:
+    """The searches this client can use, in order (Apollo when none is set up, so the
+    run says what is missing)."""
+    async with client_session(client_id) as db:
+        found = [
+            source
+            for source, provider in SEARCH_SOURCES.items()
+            if await credentials.resolve_active(db, client_id, provider) is not None
+        ]
+    return found or [SOURCE]
+
+
+def _combined(client_id: UUID, runs: list[SourcingRun]) -> SourcingRun:
+    out = SourcingRun(client_id=client_id)
+    for r in runs:
+        out.requested += r.requested
+        out.created_ids += r.created_ids
+        out.duplicates += r.duplicates
+        out.credits_used += r.credits_used
+    errors = [r.error for r in runs if r.error]
+    out.error = "; ".join(errors) or None
+    if not out.requested:  # nothing asked of any source: say why
+        out.skipped = next((r.skipped for r in runs if r.skipped), None)
+    return out
+
+
 async def _run_sourcing(client_id: UUID, limit: int | None, now: datetime | None) -> SourcingRun:
     now = now or datetime.now(UTC)
-    run = SourcingRun(client_id=client_id)
+    sources = await _search_sources(client_id)
+    runs: list[SourcingRun] = []
+    for i, source in enumerate(sources):
+        last = i == len(sources) - 1
+        share = 1.0 if last else 1 / (len(sources) - i)
+        left = limit
+        if limit is not None:  # an explicit run: what the earlier sources did not find
+            left = limit - sum(r.created for r in runs)
+            if left <= 0:
+                break
+        runs.append(await _run_source(client_id, source, left, share, now))
+    return runs[0] if len(runs) == 1 else _combined(client_id, runs)
 
+
+async def _run_source(
+    client_id: UUID, source_kind: LeadSourceKind, limit: int | None, share: float, now: datetime
+) -> SourcingRun:
+    run = SourcingRun(client_id=client_id)
     async with client_session(client_id) as db:
-        plan = await _plan(db, run, limit, now)
+        plan = await _plan(db, run, limit, now, source_kind, share)
     if plan is None:
-        log.info("sourcing skipped client=%s reason=%s", client_id, run.skipped)
+        log.info(
+            "sourcing skipped client=%s source=%s reason=%s", client_id, source_kind, run.skipped
+        )
         return run
     run.requested = plan.limit
 
-    source = factory.lead_source_for(plan.credential)
     try:
-        result = await source.search(
-            plan.profile, plan.limit, start_page=plan.start_page, exclude_refs=plan.exclude_refs
-        )
+        if plan.source == LeadSourceKind.LOOPSTER:
+            result = await factory.loopster_for(plan.credential).search(
+                plan.profile, plan.limit, cursor=plan.start_token, exclude_refs=plan.exclude_refs
+            )
+        else:
+            result = await factory.lead_source_for(plan.credential).search(
+                plan.profile,
+                plan.limit,
+                start_page=plan.start_page,
+                exclude_refs=plan.exclude_refs,
+            )
     except ProviderError as exc:
         run.error = str(exc)
         await _record_failure(client_id, plan, exc, now)
@@ -360,8 +449,9 @@ async def _run_sourcing(client_id: UUID, limit: int | None, now: datetime | None
     async with client_session(client_id) as db:
         await _save(db, run, plan, result, now)
     log.info(
-        "sourcing done client=%s created=%d duplicates=%d credits=%d",
+        "sourcing done client=%s source=%s created=%d duplicates=%d credits=%d",
         client_id,
+        plan.source,
         run.created,
         run.duplicates,
         run.credits_used,

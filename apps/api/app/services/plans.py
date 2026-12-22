@@ -181,7 +181,13 @@ async def leads_this_month(db: AsyncSession, client_id: UUID, now: datetime) -> 
             .select_from(Lead)
             .where(
                 Lead.client_id == client_id,
-                Lead.source.in_((LeadSourceKind.APOLLO, LeadSourceKind.WEBSITE_VISITORS)),
+                Lead.source.in_(
+                    (
+                        LeadSourceKind.APOLLO,
+                        LeadSourceKind.LOOPSTER,
+                        LeadSourceKind.WEBSITE_VISITORS,
+                    )
+                ),
                 Lead.created_at >= _month_start(now),
             )
         )

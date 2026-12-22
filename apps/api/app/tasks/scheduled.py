@@ -35,8 +35,8 @@ from app.worker import celery_app
 
 
 async def clients_to_source() -> list[UUID]:
-    """Started clients with a daily quota and a working Apollo key: their own, or the
-    platform's (cross-tenant: system session)."""
+    """Started clients with a daily quota and a working search key (Apollo or Loopster):
+    their own, or the platform's (cross-tenant: system session)."""
     async with system_session() as db:
         ids = list(
             await db.scalars(
@@ -47,6 +47,7 @@ async def clients_to_source() -> list[UUID]:
             client_id
             for client_id in ids
             if await credentials.resolve_active(db, client_id, IntegrationProvider.APOLLO)
+            or await credentials.resolve_active(db, client_id, IntegrationProvider.LOOPSTER)
         ]
 
 

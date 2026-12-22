@@ -45,8 +45,14 @@ ORDER = (
     LeadSourceKind.SALES_NAV,
     LeadSourceKind.CSV,
 )
-# Data credits recorded with no price: the source's cost is understated until set.
-_UNPRICED = (CostRecord.kind == CostKind.DATA_CREDIT) & (CostRecord.cost_usd == 0)
+# Credits priced from a setting (APOLLO_/VAYNE_USD_PER_CREDIT) but recorded at $0: the
+# setting is missing, so the source's cost is understated. Other providers report what
+# each call really cost, and a lookup that found nothing is often free.
+_UNPRICED = (
+    (CostRecord.kind == CostKind.DATA_CREDIT)
+    & (CostRecord.cost_usd == 0)
+    & CostRecord.model.in_(("apollo", "vayne"))
+)
 
 
 @dataclass

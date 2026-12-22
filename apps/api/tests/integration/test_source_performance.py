@@ -54,6 +54,7 @@ async def spend(client_id, source: LeadSourceKind | None, usd: str, **kw) -> Non
                 kind=kw.get("kind", CostKind.LLM_TOKENS),
                 quantity=kw.get("quantity", 1),
                 cost_usd=Decimal(usd),
+                model=kw.get("model"),
             )
         )
         await db.commit()
@@ -84,7 +85,9 @@ async def test_report_and_cap(api: AsyncClient, tenant_a: SeededTenant) -> None:
     await add_leads(cid, LeadSourceKind.APOLLO, 40, 20)
     await add_leads(cid, LeadSourceKind.COMPETITOR_ENGAGEMENT, 40, 1)
     await spend(cid, LeadSourceKind.APOLLO, "2")
-    await spend(cid, LeadSourceKind.APOLLO, "0", kind=CostKind.DATA_CREDIT, quantity=7)
+    await spend(
+        cid, LeadSourceKind.APOLLO, "0", kind=CostKind.DATA_CREDIT, quantity=7, model="apollo"
+    )
     await spend(cid, LeadSourceKind.COMPETITOR_ENGAGEMENT, "4")
     await spend(cid, None, "0.30")
 

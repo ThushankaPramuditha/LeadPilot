@@ -13,6 +13,7 @@ export type Channel = Schemas["Channel"];
 export type UploadResult = Schemas["LeadUploadResult"];
 export type SourcingRun = Schemas["SourcingRunOut"];
 export type SalesNavOrder = Schemas["SalesNavOrderOut"];
+export type Competitors = Schemas["CompetitorsOut"];
 export type Progress = Schemas["ProgressOut"];
 export type Stage = Schemas["LeadProgressOut"]["stage"];
 export type ClientOverview = Schemas["ClientOverview"];
@@ -166,6 +167,11 @@ export const api = {
     request<LeadDetail>(`/leads/${encodeURIComponent(id)}`),
   findLeads: (limit: number) =>
     request<SourcingRun>("/sourcing/run", jsonBody("POST", { limit })),
+  competitors: () => request<Competitors>("/competitors"),
+  removeCompetitor: (id: string) =>
+    request<void>(`/competitors/${id}`, { method: "DELETE" }),
+  refreshCompetitors: () =>
+    request<Competitors>("/competitors/refresh", { method: "POST" }),
   salesNavLists: () => request<SalesNavOrder[]>("/sourcing/sales-nav"),
   startSalesNavList: (search_url: string, limit: number) =>
     request<SalesNavOrder>("/sourcing/sales-nav", jsonBody("POST", { search_url, limit })),

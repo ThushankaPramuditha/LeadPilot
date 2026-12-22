@@ -75,6 +75,7 @@ class ClientProfileUpdate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     offer: str = Field(default="", max_length=5000)
+    website: str = Field(default="", max_length=255, description="The company's website")
     icp: IcpProfile = Field(default_factory=IcpProfile)
     brand_voice: str = Field(default="", max_length=2000)
     banned_phrases: list[str] = Field(default_factory=list, max_length=200)
@@ -106,6 +107,7 @@ class ClientProfileOut(BaseModel):
     name: str
     mode: ClientMode
     offer: str | None
+    website: str | None = None
     icp: IcpProfile
     brand_voice: str | None
     banned_phrases: list[str]

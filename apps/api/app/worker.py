@@ -22,6 +22,7 @@ celery_app.conf.update(
 celery_app.conf.include = [
     "app.tasks.batches",
     "app.tasks.classifier",
+    "app.tasks.competitors",
     "app.tasks.push",
     "app.tasks.research",
     "app.tasks.sales_nav",
@@ -46,6 +47,12 @@ celery_app.conf.beat_schedule = {
     "poll_sales_nav_orders": {
         "task": "app.tasks.sales_nav.poll_sales_nav_orders",
         "schedule": 5 * 60,
+    },
+    # Competitor engagement: daily, but each client acts only when due (competitors
+    # monthly or on profile edits, their posts weekly).
+    "run_competitor_engagement": {
+        "task": "app.tasks.competitors.run_competitor_engagement",
+        "schedule": 24 * 3600,
     },
     "close_finished_sequences": {
         "task": "app.tasks.scheduled.close_finished_sequences",

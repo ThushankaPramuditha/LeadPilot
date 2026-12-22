@@ -26,6 +26,7 @@ class Client(Base):
         str_enum(ClientMode, "client_mode"), default=ClientMode.COPILOT
     )
     offer: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(String(255))  # domain, e.g. acme.com
     icp: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     brand_voice: Mapped[str | None] = mapped_column(Text)
     banned_phrases: Mapped[list[str]] = mapped_column(JSONB, default=list)
@@ -40,3 +41,8 @@ class Client(Base):
     # When the client pressed Start: sourcing runs (now, then daily) only from then on.
     # NULL: not started yet, or paused.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Competitor engagement (services.competitors): when the AI last looked for
+    # competitors and on which profile, and when their posts were last checked.
+    competitors_found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    competitors_profile_hash: Mapped[str | None] = mapped_column(String(64))
+    engagers_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

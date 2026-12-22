@@ -53,3 +53,11 @@ class FakeApollo:
             if p.company_domain == domain and p.source_ref not in exclude_refs
         ][:limit]
         return SourcingResult(leads=at, credits_used=len(at))
+
+    async def match_linkedin(self, profile_urls: list[str]) -> tuple[list[RawLead], int]:
+        self.state.calls.append(f"match_linkedin:{len(profile_urls)}")
+        if self.state.revoked or self.api_key not in self.state.valid_keys:
+            raise ProviderAuthError(self.name, "HTTP 401", 401)
+        wanted = set(profile_urls)
+        found = [p for p in self.state.people if p.linkedin_url in wanted]
+        return found, len(found)

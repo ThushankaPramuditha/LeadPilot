@@ -1423,6 +1423,101 @@
         ]
       }
     },
+    "/api/v1/competitors": {
+      "get": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "List Competitors",
+        "operationId": "list_competitors_api_v1_competitors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitorsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/competitors/{competitor_id}": {
+      "delete": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "Remove",
+        "description": "A wrong competitor (a partner, a namesake): never used or suggested again.",
+        "operationId": "remove_api_v1_competitors__competitor_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "competitor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Competitor Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/competitors/refresh": {
+      "post": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "Refresh",
+        "description": "Look for competitors again now (they are refreshed monthly and on profile edits).",
+        "operationId": "refresh_api_v1_competitors_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitorsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/replies": {
       "get": {
         "tags": [
@@ -3552,6 +3647,17 @@
             ],
             "title": "Offer"
           },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          },
           "icp": {
             "$ref": "#/components/schemas/IcpProfile"
           },
@@ -3644,6 +3750,13 @@
             "type": "string",
             "maxLength": 5000,
             "title": "Offer",
+            "default": ""
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Website",
+            "description": "The company's website",
             "default": ""
           },
           "icp": {
@@ -3740,6 +3853,124 @@
         ],
         "title": "ClientSendingOut",
         "description": "What a platform admin needs to set up one client's sending."
+      },
+      "CompetitorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "linkedin_url": {
+            "type": "string",
+            "title": "Linkedin Url"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followers"
+          },
+          "found_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Found At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "domain",
+          "linkedin_url",
+          "reason",
+          "confidence",
+          "followers",
+          "found_at"
+        ],
+        "title": "CompetitorOut"
+      },
+      "CompetitorsOut": {
+        "properties": {
+          "competitors": {
+            "items": {
+              "$ref": "#/components/schemas/CompetitorOut"
+            },
+            "type": "array",
+            "title": "Competitors"
+          },
+          "found_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found At"
+          },
+          "engagers_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engagers Checked At"
+          },
+          "refresh_queued": {
+            "type": "boolean",
+            "title": "Refresh Queued",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "competitors",
+          "found_at",
+          "engagers_checked_at"
+        ],
+        "title": "CompetitorsOut"
       },
       "CostsOut": {
         "properties": {
@@ -4997,7 +5228,8 @@
               "new_role",
               "post",
               "visit",
-              "news"
+              "news",
+              "engaged"
             ],
             "title": "Kind"
           },
@@ -5041,7 +5273,8 @@
         "enum": [
           "apollo",
           "csv",
-          "sales_nav"
+          "sales_nav",
+          "competitor_engagement"
         ],
         "title": "LeadSourceKind"
       },

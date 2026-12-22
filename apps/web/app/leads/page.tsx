@@ -240,6 +240,8 @@ function LeadsView() {
               <option value="">All sources</option>
               <option value="csv">CSV upload</option>
               <option value="apollo">Found by LeadPilot</option>
+              <option value="sales_nav">Sales Navigator list</option>
+              <option value="competitor_engagement">Competitor engagement</option>
             </select>
             <input
               aria-label="Minimum ICP score"

@@ -156,6 +156,11 @@ class LeadSource(Protocol):
         profile's person filters."""
         ...
 
+    async def match_linkedin(self, profile_urls: list[str]) -> tuple[list[RawLead], int]:
+        """Up to 10 people looked up by LinkedIn profile URL: the matches (with their
+        company) and the credits spent. Nobody found costs nothing."""
+        ...
+
 
 class EmailVerifier(Protocol):
     async def verify(self, emails: list[str]) -> dict[str, EmailStatus]:

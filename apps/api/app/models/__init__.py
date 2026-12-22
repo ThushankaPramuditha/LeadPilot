@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.campaign_mapping import CampaignMapping
 from app.models.client import Client
 from app.models.company_research_cache import CompanyResearchCache
+from app.models.competitor import Competitor, CompetitorPost
 from app.models.cost_record import CostRecord
 from app.models.integration import Integration
 from app.models.lead import Lead
@@ -38,6 +39,8 @@ __all__ = [
     "Reply",
     "ResearchBriefRecord",
     "SalesNavOrder",
+    "Competitor",
+    "CompetitorPost",
     "SourceCursor",
     "Suppression",
     "User",

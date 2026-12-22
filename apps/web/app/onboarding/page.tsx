@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check } from "lucide-react";
 
 import { ModeSection } from "@/components/onboarding/ModeSection";
+import { CompetitorsCard } from "@/components/CompetitorsCard";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
 import { StartSection } from "@/components/onboarding/StartSection";
 import { Page, PageHeader } from "@/components/PageHeader";
@@ -98,6 +99,9 @@ export default function OnboardingPage() {
           profile={overview.profile}
           onSaved={setOverview}
         />
+      </div>
+      <div id="competitors" className="scroll-mt-20">
+        <CompetitorsCard />
       </div>
       <div id="mode" className="scroll-mt-20">
         <ModeSection mode={overview.profile.mode} onSaved={setOverview} />

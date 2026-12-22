@@ -68,6 +68,8 @@ class LeadSourceKind(StrEnum):
     APOLLO = "apollo"
     CSV = "csv"
     SALES_NAV = "sales_nav"  # a Sales Navigator search, run cookieless (Vayne)
+    # People who reacted to or commented on a competitor's LinkedIn post (cookieless).
+    COMPETITOR_ENGAGEMENT = "competitor_engagement"
 
 
 class SuppressionReason(StrEnum):

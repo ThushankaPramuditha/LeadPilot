@@ -308,13 +308,21 @@ class ApolloClient:
     async def enrich(self, person_ids: list[str]) -> tuple[list[RawLead], int]:
         """Enrich up to 10 people. Returns the matches and the credits spent."""
         assert len(person_ids) <= ENRICH_BATCH
+        return await self._bulk_match([{"id": pid} for pid in person_ids])
+
+    async def match_linkedin(self, profile_urls: list[str]) -> tuple[list[RawLead], int]:
+        """Enrich up to 10 people by their LinkedIn profile URL (~1 credit per match)."""
+        assert len(profile_urls) <= ENRICH_BATCH
+        return await self._bulk_match([{"linkedin_url": url} for url in profile_urls])
+
+    async def _bulk_match(self, details: list[dict[str, str]]) -> tuple[list[RawLead], int]:
         try:
             data: dict[str, Any] = (
                 await self._http.request(
                     "POST",
                     "/people/bulk_match",
                     params={"reveal_personal_emails": "false", "reveal_phone_number": "false"},
-                    json={"details": [{"id": pid} for pid in person_ids]},
+                    json={"details": details},
                 )
             ).json()
         except ProviderError as exc:

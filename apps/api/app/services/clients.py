@@ -17,6 +17,7 @@ from app.models.enums import Channel, ClientMode, IntegrationProvider, UserRole
 from app.schemas.ai_models import AIModelsOut, AIModelsUpdate, ModelOptionOut, StepModelOut
 from app.schemas.client import ClientProfileUpdate, IcpProfile, SetupStatus
 from app.services import credentials
+from app.services.urls import normalize_domain
 
 
 async def get_client(db: AsyncSession, ctx: TenantContext) -> Client:
@@ -39,6 +40,10 @@ async def update_profile(db: AsyncSession, ctx: TenantContext, body: ClientProfi
     before = _snapshot(client)
     client.name = body.name.strip()
     client.offer = body.offer.strip() or None
+    try:
+        client.website = normalize_domain(body.website)
+    except ValueError:
+        raise Unprocessable("The website is not a valid address") from None
     icp = body.icp.model_copy(
         update={
             field: _clean_list(getattr(body.icp, field))
@@ -71,6 +76,7 @@ def _snapshot(client: Client) -> dict[str, object]:
     return {
         "name": client.name,
         "offer": client.offer,
+        "website": client.website,
         "icp": client.icp,
         "brand_voice": client.brand_voice,
         "banned_phrases": client.banned_phrases,

@@ -521,6 +521,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/competitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Competitors */
+        get: operations["list_competitors_api_v1_competitors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/{competitor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description A wrong competitor (a partner, a namesake): never used or suggested again.
+         */
+        delete: operations["remove_api_v1_competitors__competitor_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Look for competitors again now (they are refreshed monthly and on profile edits).
+         */
+        post: operations["refresh_api_v1_competitors_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/replies": {
         parameters: {
             query?: never;
@@ -1308,6 +1365,8 @@ export interface components {
             mode: components["schemas"]["ClientMode"];
             /** Offer */
             offer: string | null;
+            /** Website */
+            website?: string | null;
             icp: components["schemas"]["IcpProfile"];
             /** Brand Voice */
             brand_voice: string | null;
@@ -1336,6 +1395,12 @@ export interface components {
              * @default
              */
             offer: string;
+            /**
+             * Website
+             * @description The company's website
+             * @default
+             */
+            website: string;
             icp?: components["schemas"]["IcpProfile"];
             /**
              * Brand Voice
@@ -1377,6 +1442,45 @@ export interface components {
                 [key: string]: string;
             };
             mappings: components["schemas"]["CampaignMappingsOut"];
+        };
+        /** CompetitorOut */
+        CompetitorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Domain */
+            domain: string | null;
+            /** Linkedin Url */
+            linkedin_url: string;
+            /** Reason */
+            reason: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Followers */
+            followers: number | null;
+            /**
+             * Found At
+             * Format: date-time
+             */
+            found_at: string;
+        };
+        /** CompetitorsOut */
+        CompetitorsOut: {
+            /** Competitors */
+            competitors: components["schemas"]["CompetitorOut"][];
+            /** Found At */
+            found_at: string | null;
+            /** Engagers Checked At */
+            engagers_checked_at: string | null;
+            /**
+             * Refresh Queued
+             * @default false
+             */
+            refresh_queued: boolean;
         };
         /** CostsOut */
         CostsOut: {
@@ -1807,7 +1911,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit" | "news";
+            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit" | "news" | "engaged";
             /** Text */
             text: string;
             /** Date */
@@ -1819,7 +1923,7 @@ export interface components {
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv" | "sales_nav";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement";
         /**
          * LeadStatus
          * @enum {string}
@@ -3558,6 +3662,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_competitors_api_v1_competitors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorsOut"];
+                };
+            };
+        };
+    };
+    remove_api_v1_competitors__competitor_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_competitors_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorsOut"];
                 };
             };
         };

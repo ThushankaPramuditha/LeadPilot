@@ -51,6 +51,13 @@ TECH = ("dataforseo", "/domain/domain-technologies")
 NEWS = ("context.dev", "/news/search")
 NEWS_MAX = 10  # billed per 10 articles
 NEWS_MIN_CONFIDENCE = 0.7
+COMPANY_PAGE = ("litescrape", "/linkedin/company")
+REACTIONS = ("anyapi", "/linkedin.post_reactions")
+COMMENTS = ("anyapi", "/linkedin.post_comments")
+ENGAGERS_MAX = 100  # people per post, per call
+# AnyAPI picks the cheapest source under this cap (a per-call source, ~$0.0025 for up to
+# 100 people) and fails over; uncapped it could bill per person (up to $0.24 a post).
+ENGAGERS_MAX_COST = Decimal("0.005")
 LIST_PRICE = {
     FUNDING: Decimal("0.012"),
     POSTS: Decimal("0.00015"),
@@ -58,6 +65,9 @@ LIST_PRICE = {
     EMAIL: Decimal("0.0195"),
     TECH: Decimal("0.012"),
     NEWS: Decimal("0.002"),
+    COMPANY_PAGE: Decimal("0.00015"),
+    REACTIONS: ENGAGERS_MAX_COST,
+    COMMENTS: ENGAGERS_MAX_COST,
 }
 
 _COMPANY_SLUG_RE = re.compile(r"linkedin\.com/company/([a-zA-Z0-9][a-zA-Z0-9-]{0,99})", re.I)
@@ -113,6 +123,23 @@ class NewsArticle:
     title: str
     url: str | None
     published: datetime | None
+
+
+@dataclass(frozen=True)
+class CompanyPage:
+    name: str | None
+    website: str | None
+    followers: int | None
+
+
+@dataclass(frozen=True)
+class Engager:
+    """Someone who reacted to or commented on a post."""
+
+    name: str
+    profile_url: str
+    headline: str | None
+    comment: str | None = None  # the comment text; None for a reaction
 
 
 def company_slug(url: str | None) -> str | None:
@@ -303,6 +330,71 @@ def parse_news(output: Any) -> list[NewsArticle]:
     return found
 
 
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.replace(",", "").strip().isdigit():
+        return int(value.replace(",", "").strip())
+    return None
+
+
+def parse_company_page(output: Any) -> CompanyPage | None:
+    data = output.get("data") if isinstance(output, dict) else None
+    row = data if isinstance(data, dict) else output
+    if isinstance(row, dict) and isinstance(row.get("company"), dict):
+        row = row["company"]
+    if not isinstance(row, dict):
+        return None
+    name = _first(row, "name", "company_name", "title")
+    website = _first(row, "website", "website_url", "websiteUrl", "url_website")
+    followers = _int(_first(row, "followers", "follower_count", "followers_count", "followerCount"))
+    if not name and not website:
+        return None
+    return CompanyPage(
+        name=str(name).strip() if name else None,
+        website=str(website).strip() if website else None,
+        followers=followers,
+    )
+
+
+def _profile_url(value: Any) -> str | None:
+    if isinstance(value, str) and "linkedin.com/in/" in value:
+        return value.split("?")[0]
+    return None
+
+
+def parse_engagers(output: Any, *, comments: bool = False) -> list[Engager]:
+    """People in AnyAPI's ``output.data.items[]``; each item has an ``actor``. Only
+    personal profiles count (a company page reacting is skipped)."""
+    found: list[Engager] = []
+    for item in _find_list(output, "items"):
+        if not isinstance(item, dict):
+            continue
+        raw_actor = item.get("actor")
+        actor: dict[str, Any] = raw_actor if isinstance(raw_actor, dict) else item
+        url = _profile_url(
+            _first(actor, "url", "profileUrl", "profile_url", "linkedinUrl", "linkedin_url")
+        )
+        name = _first(actor, "name", "fullName", "full_name")
+        if not name:
+            name = " ".join(str(p) for p in (actor.get("firstName"), actor.get("lastName")) if p)
+        if not url or not name:
+            continue
+        headline = _first(actor, "headline", "position", "title", "jobTitle", "occupation")
+        text = _first(item, "commentary", "text", "comment") if comments else None
+        found.append(
+            Engager(
+                name=" ".join(str(name).split()),
+                profile_url=url,
+                headline=" ".join(str(headline).split()) if headline else None,
+                comment=str(text).strip() if text else None,
+            )
+        )
+    return found
+
+
 def parse_posts(output: Any) -> list[CompanyPost]:
     posts = []
     for row in _find_list(output, "posts"):
@@ -405,6 +497,18 @@ class MonidClient:
         }
         result = await self.run(*NEWS, {"body": body})
         return parse_news(result.output), result.cost_usd
+
+    async def company_page(self, slug: str) -> tuple[CompanyPage | None, Decimal]:
+        result = await self.run(*COMPANY_PAGE, {"queryParams": {"company": slug}})
+        return parse_company_page(result.output), result.cost_usd
+
+    async def post_engagers(
+        self, post_url: str, *, comments: bool
+    ) -> tuple[list[Engager], Decimal]:
+        """People who reacted to (or commented on) one post, up to ENGAGERS_MAX."""
+        body = {"url": post_url, "limit": ENGAGERS_MAX, "max_cost_usd": float(ENGAGERS_MAX_COST)}
+        result = await self.run(*(COMMENTS if comments else REACTIONS), {"body": body})
+        return parse_engagers(result.output, comments=comments), result.cost_usd
 
     async def funding_rounds(self, domain: str) -> tuple[list[FundingRound], Decimal]:
         result = await self.run(*FUNDING, {"body": {"domain": domain}})

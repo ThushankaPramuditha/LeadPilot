@@ -60,6 +60,7 @@ from app.services.sourcing import budget_exhausted
 log = logging.getLogger(__name__)
 
 ACTOR = "system:writing"
+TEAM_ONLY_SIGNALS = frozenset({"visit", "engaged"})
 MAX_REWRITES = 2  # QA fail → the writer rewrites with QA's issues → QA again
 AUTOPILOT = "system:autopilot"
 
@@ -99,8 +100,9 @@ def with_signals(brief: ResearchBrief, signals: list[dict[str, Any]] | None) -> 
             source_url=str(s.get("url") or ""),
         )
         for s in signals
-        # A website visit is for the team only: a message never says we saw them.
-        if s.get("text") and s.get("kind") != "visit"
+        # Team-only signals: a message never says we saw them on the site, or that they
+        # engaged with a competitor's post.
+        if s.get("text") and s.get("kind") not in TEAM_ONLY_SIGNALS
     ]
     return brief.model_copy(update={"recent_events": [*events, *brief.recent_events]})
 

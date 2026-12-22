@@ -81,10 +81,11 @@ function fromProfile(p: Profile): Form {
   };
 }
 
-function toUpdate(f: Form): ClientProfileUpdate {
+function toUpdate(f: Form, website: string): ClientProfileUpdate {
   return {
     name: f.name,
     offer: f.offer,
+    website: website.trim(),
     icp: {
       description: f.description,
       pain_points: toList(f.painPoints),
@@ -181,7 +182,7 @@ export function ProfileSection({
   onSaved: (o: ClientOverview) => void;
 }) {
   const [form, setForm] = useState<Form>(() => fromProfile(profile));
-  const [website, setWebsite] = useState("");
+  const [website, setWebsite] = useState(profile.website ?? "");
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState<DraftResponse | null>(null);
   const [drafted, setDrafted] = useState<Set<keyof Form>>(new Set());
@@ -242,7 +243,8 @@ export function ProfileSection({
     setError(null);
     setMessage(null);
     try {
-      const overview = await api.updateProfile(toUpdate(form));
+      // The website is kept: competitors are found from it, among other things.
+      const overview = await api.updateProfile(toUpdate(form, website));
       setForm(fromProfile(overview.profile));
       setDrafted(new Set());
       setDraftNote(null);

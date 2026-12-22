@@ -26,6 +26,7 @@ export function LeadFields({ lead }: { lead: LeadDetail }) {
     ["Source", `${lead.source}${lead.source_ref ? ` · ${lead.source_ref}` : ""}`],
     ["Rejected because", lead.rejected_reason],
     ["Last contacted", lead.last_contacted_at && formatDate(lead.last_contacted_at)],
+    ["Spent on this lead", Number(lead.cost_usd) > 0 ? `$${Number(lead.cost_usd).toFixed(2)}` : null],
   ];
   return (
     <dl className="fields">

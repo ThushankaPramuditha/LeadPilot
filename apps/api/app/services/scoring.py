@@ -31,6 +31,99 @@ SENIORITIES: dict[str, tuple[str, ...]] = {
 }
 
 
+# Apollo's seniority labels that are not ours.
+APOLLO_SENIORITY = {"owner": "c_suite", "founder": "c_suite", "partner": "vp", "intern": "entry"}
+
+# A profile location that means "anywhere".
+GLOBAL = frozenset({"global", "worldwide", "anywhere", "international", "any", "all"})
+_US = ("united states", "usa", "u.s.", "u.s.a.")
+_UK = ("united kingdom", "uk", "u.k.", "great britain", "england", "scotland", "wales")
+_EUROPE = (
+    "europe",
+    "united kingdom",
+    "uk",
+    "england",
+    "scotland",
+    "wales",
+    "ireland",
+    "france",
+    "germany",
+    "netherlands",
+    "belgium",
+    "luxembourg",
+    "spain",
+    "portugal",
+    "italy",
+    "switzerland",
+    "austria",
+    "denmark",
+    "sweden",
+    "norway",
+    "finland",
+    "iceland",
+    "poland",
+    "czechia",
+    "czech republic",
+    "slovakia",
+    "hungary",
+    "romania",
+    "bulgaria",
+    "greece",
+    "croatia",
+    "slovenia",
+    "serbia",
+    "estonia",
+    "latvia",
+    "lithuania",
+    "ukraine",
+    "malta",
+    "cyprus",
+)
+# What a profile location also matches in a lead's location ("City, Region, Country").
+LOCATION_ALIASES: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(("usa", "us", "u.s.", "u.s.a.", "united states", "america"), _US),
+    **dict.fromkeys(("uk", "u.k.", "united kingdom", "great britain", "britain", "gb"), _UK),
+    **dict.fromkeys(("uae", "united arab emirates"), ("united arab emirates", "uae")),
+    **dict.fromkeys(("europe", "eu", "european union"), _EUROPE),
+    "north america": (*_US, "canada", "mexico"),
+    **dict.fromkeys(
+        ("apac", "asia pacific", "asia-pacific"),
+        (
+            "australia",
+            "new zealand",
+            "singapore",
+            "india",
+            "japan",
+            "south korea",
+            "hong kong",
+            "malaysia",
+            "indonesia",
+            "philippines",
+            "thailand",
+            "vietnam",
+            "china",
+            "taiwan",
+        ),
+    ),
+    **dict.fromkeys(("anz", "australia and new zealand"), ("australia", "new zealand")),
+    **dict.fromkeys(
+        ("latam", "latin america"),
+        ("brazil", "mexico", "argentina", "chile", "colombia", "peru", "uruguay"),
+    ),
+    "middle east": (
+        "united arab emirates",
+        "uae",
+        "saudi arabia",
+        "qatar",
+        "israel",
+        "kuwait",
+        "bahrain",
+        "oman",
+        "jordan",
+    ),
+}
+
+
 @dataclass(frozen=True)
 class LeadFacts:
     title: str | None = None
@@ -72,8 +165,34 @@ def _contains_any(value: str | None, needles: list[str]) -> bool:
     return any(n.casefold().strip() and n.casefold().strip() in hay for n in needles)
 
 
+def location_matches(location: str | None, wanted: list[str]) -> bool:
+    """A profile location matches a lead's location by name, alias or region; "global"
+    matches anything (even an unknown location)."""
+    terms = [w.casefold().strip() for w in wanted if w.strip()]
+    if not terms or any(t in GLOBAL for t in terms):
+        return True
+    if not location:
+        return False
+    hay = location.casefold()
+    names = {n for t in terms for n in (t, *LOCATION_ALIASES.get(t, ()))}
+    return any(re.search(rf"(?<![a-z]){re.escape(n)}(?![a-z])", hay) for n in names)
+
+
+def size_outside(company_size: int | None, icp: IcpProfile) -> str | None:
+    """Why a known company size is outside the profile's range, else None. Outside the
+    range is a hard no: a 1-person firm is not a fit, whatever else matches."""
+    lo, hi = icp.company_size_min, icp.company_size_max
+    if company_size is None or (lo is None and hi is None):
+        return None
+    if (lo is not None and company_size < lo) or (hi is not None and company_size > hi):
+        wanted = f"{lo or 1}–{hi}" if hi is not None else f"{lo}+"
+        return f"company size {company_size} outside {wanted}"
+    return None
+
+
 def score_lead(lead: LeadFacts, icp: IcpProfile) -> ScoreResult:
     seniority = (lead.seniority or infer_seniority(lead.title) or "").casefold() or None
+    seniority = APOLLO_SENIORITY.get(seniority or "", seniority)
     size_constrained = icp.company_size_min is not None or icp.company_size_max is not None
     size_ok = lead.company_size is not None and (
         (icp.company_size_min is None or lead.company_size >= icp.company_size_min)
@@ -85,7 +204,7 @@ def score_lead(lead: LeadFacts, icp: IcpProfile) -> ScoreResult:
         or (seniority is not None and seniority in {s.casefold() for s in icp.seniorities}),
         "industry": not icp.industries or _contains_any(lead.industry, icp.industries),
         "company_size": not size_constrained or size_ok,
-        "location": not icp.locations or _contains_any(lead.location, icp.locations),
+        "location": location_matches(lead.location, icp.locations),
     }
     breakdown = {k: (WEIGHTS[k] if ok else 0) for k, ok in matched.items()}
     return ScoreResult(score=sum(breakdown.values()), breakdown=breakdown)

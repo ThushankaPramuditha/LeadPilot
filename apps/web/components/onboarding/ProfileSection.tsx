@@ -25,6 +25,18 @@ interface Form {
   locations: string;
   sizeMin: string;
   sizeMax: string;
+  hiringOn: string; // "1" when only companies hiring now are wanted
+  hiringTitles: string;
+  hiringDays: string;
+  hiringLeadsOn: string; // "1" to find leads at companies hiring for some roles
+  hiringLeadsTitles: string;
+  hiringLeadsDays: string;
+  fundingOn: string; // "1" when only recently funded companies are wanted
+  fundingDays: string;
+  fundingMin: string; // USD millions, "" = any amount
+  techOn: string; // "1" when companies are chosen by their tools
+  techUses: string;
+  techNotUsing: string;
   brandVoice: string;
   bannedPhrases: string;
   scoreThreshold: string;
@@ -38,7 +50,8 @@ const toList = (text: string) =>
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
-const toInt = (text: string) => (text.trim() ? Number.parseInt(text, 10) : null);
+const toInt = (text: string) =>
+  text.trim() ? Number.parseInt(text, 10) : null;
 
 function fromProfile(p: Profile): Form {
   return {
@@ -52,6 +65,20 @@ function fromProfile(p: Profile): Form {
     locations: lines(p.icp.locations),
     sizeMin: p.icp.company_size_min?.toString() ?? "",
     sizeMax: p.icp.company_size_max?.toString() ?? "",
+    hiringOn: p.icp.hiring ? "1" : "",
+    hiringTitles: lines(p.icp.hiring?.job_titles),
+    hiringDays: String(p.icp.hiring?.posted_within_days ?? 30),
+    hiringLeadsOn: p.icp.hiring_leads ? "1" : "",
+    hiringLeadsTitles: lines(p.icp.hiring_leads?.job_titles),
+    hiringLeadsDays: String(p.icp.hiring_leads?.posted_within_days ?? 30),
+    fundingOn: p.icp.funding ? "1" : "",
+    techOn: p.icp.tech ? "1" : "",
+    techUses: lines(p.icp.tech?.uses_any),
+    techNotUsing: lines(p.icp.tech?.not_using),
+    fundingDays: String(p.icp.funding?.within_days ?? 180),
+    fundingMin: p.icp.funding?.min_amount_usd
+      ? String(p.icp.funding.min_amount_usd / 1_000_000)
+      : "",
     brandVoice: p.brand_voice ?? "",
     bannedPhrases: lines(p.banned_phrases),
     scoreThreshold: String(p.score_threshold),
@@ -60,10 +87,11 @@ function fromProfile(p: Profile): Form {
   };
 }
 
-function toUpdate(f: Form): ClientProfileUpdate {
+function toUpdate(f: Form, website: string): ClientProfileUpdate {
   return {
     name: f.name,
     offer: f.offer,
+    website: website.trim(),
     icp: {
       description: f.description,
       pain_points: toList(f.painPoints),
@@ -73,6 +101,33 @@ function toUpdate(f: Form): ClientProfileUpdate {
       locations: toList(f.locations),
       company_size_min: toInt(f.sizeMin),
       company_size_max: toInt(f.sizeMax),
+      hiring:
+        f.hiringOn && toList(f.hiringTitles).length
+          ? {
+              job_titles: toList(f.hiringTitles),
+              posted_within_days: toInt(f.hiringDays) ?? 30,
+              min_open_jobs: 1,
+            }
+          : null,
+      hiring_leads:
+        f.hiringLeadsOn && toList(f.hiringLeadsTitles).length
+          ? {
+              job_titles: toList(f.hiringLeadsTitles),
+              posted_within_days: toInt(f.hiringLeadsDays) ?? 30,
+            }
+          : null,
+      tech:
+        f.techOn && (toList(f.techUses).length || toList(f.techNotUsing).length)
+          ? { uses_any: toList(f.techUses), not_using: toList(f.techNotUsing) }
+          : null,
+      funding: f.fundingOn
+        ? {
+            within_days: toInt(f.fundingDays) ?? 180,
+            min_amount_usd: f.fundingMin.trim()
+              ? Math.round(Number.parseFloat(f.fundingMin) * 1_000_000)
+              : null,
+          }
+        : null,
     },
     brand_voice: f.brandVoice,
     banned_phrases: toList(f.bannedPhrases),
@@ -100,7 +155,10 @@ const FIELD_LABELS: Partial<Record<keyof Form, string>> = {
  * Fill the form from an AI draft. Only what the website gave is filled; every other
  * field keeps what the person already entered. Returns the form and the fields filled.
  */
-function applyDraft(f: Form, { draft }: DraftResponse): { form: Form; filled: (keyof Form)[] } {
+function applyDraft(
+  f: Form,
+  { draft }: DraftResponse,
+): { form: Form; filled: (keyof Form)[] } {
   const found: Partial<Form> = {};
   const text = (key: keyof Form, value: string | null | undefined) => {
     if (value?.trim()) found[key] = value.trim();
@@ -123,7 +181,10 @@ function applyDraft(f: Form, { draft }: DraftResponse): { form: Form; filled: (k
   size("sizeMin", draft.customer_size_min);
   size("sizeMax", draft.customer_size_max);
   text("brandVoice", draft.brand_voice);
-  return { form: { ...f, ...found }, filled: Object.keys(found) as (keyof Form)[] };
+  return {
+    form: { ...f, ...found },
+    filled: Object.keys(found) as (keyof Form)[],
+  };
 }
 
 export function ProfileSection({
@@ -134,7 +195,7 @@ export function ProfileSection({
   onSaved: (o: ClientOverview) => void;
 }) {
   const [form, setForm] = useState<Form>(() => fromProfile(profile));
-  const [website, setWebsite] = useState("");
+  const [website, setWebsite] = useState(profile.website ?? "");
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState<DraftResponse | null>(null);
   const [drafted, setDrafted] = useState<Set<keyof Form>>(new Set());
@@ -146,6 +207,7 @@ export function ProfileSection({
 
   const set = (key: keyof Form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
+  const onPlan = Boolean(profile.plan_id); // the plan sets the budget and daily leads
 
   // A small tag on fields the website draft filled, until the profile is saved.
   const tag = (key: keyof Form) =>
@@ -163,7 +225,9 @@ export function ProfileSection({
     setDraftNote(null);
     setDraftError(null);
     try {
-      const url = /^https?:\/\//i.test(website.trim()) ? website.trim() : `https://${website.trim()}`;
+      const url = /^https?:\/\//i.test(website.trim())
+        ? website.trim()
+        : `https://${website.trim()}`;
       const result = await api.draftProfile(url);
       const { form: next, filled } = applyDraft(form, result);
       setDraft(result);
@@ -178,7 +242,9 @@ export function ProfileSection({
       );
     } catch (e) {
       setDraftError(
-        e instanceof ApiError ? `Drafting failed: ${e.message}` : "Drafting failed. Try again.",
+        e instanceof ApiError
+          ? `Drafting failed: ${e.message}`
+          : "Drafting failed. Try again.",
       );
     } finally {
       setDrafting(false);
@@ -190,7 +256,8 @@ export function ProfileSection({
     setError(null);
     setMessage(null);
     try {
-      const overview = await api.updateProfile(toUpdate(form));
+      // The website is kept: competitors are found from it, among other things.
+      const overview = await api.updateProfile(toUpdate(form, website));
       setForm(fromProfile(overview.profile));
       setDrafted(new Set());
       setDraftNote(null);
@@ -219,7 +286,10 @@ export function ProfileSection({
       </div>
       {draftError && <p className="issue-blocker">{draftError}</p>}
       {draftNote && (
-        <p role="status" className="m-0 rounded-md bg-surface-ice px-3 py-2 text-sm text-rocket-ink">
+        <p
+          role="status"
+          className="m-0 rounded-md bg-surface-ice px-3 py-2 text-sm text-rocket-ink"
+        >
           {draftNote}
         </p>
       )}
@@ -248,45 +318,277 @@ export function ProfileSection({
         </label>
         <label className="wide">
           Ideal customer {tag("description")}
-          <textarea rows={3} value={form.description} onChange={set("description")} />
+          <textarea
+            rows={3}
+            value={form.description}
+            onChange={set("description")}
+          />
         </label>
         <label>
-          Pain points you solve <span className="hint">one per line</span> {tag("painPoints")}
-          <textarea rows={4} value={form.painPoints} onChange={set("painPoints")} />
+          Pain points you solve <span className="hint">one per line</span>{" "}
+          {tag("painPoints")}
+          <textarea
+            rows={4}
+            value={form.painPoints}
+            onChange={set("painPoints")}
+          />
         </label>
         <label>
-          Target job titles <span className="hint">one per line, used in scoring</span> {tag("titles")}
+          Target job titles{" "}
+          <span className="hint">one per line, used in scoring</span>{" "}
+          {tag("titles")}
           <textarea rows={4} value={form.titles} onChange={set("titles")} />
         </label>
         <label>
-          Target industries <span className="hint">one per line</span> {tag("industries")}
-          <textarea rows={4} value={form.industries} onChange={set("industries")} />
+          Target industries <span className="hint">one per line</span>{" "}
+          {tag("industries")}
+          <textarea
+            rows={4}
+            value={form.industries}
+            onChange={set("industries")}
+          />
         </label>
         <label>
-          Seniorities <span className="hint">c_suite, vp, head, director, manager…</span> {tag("seniorities")}
-          <textarea rows={4} value={form.seniorities} onChange={set("seniorities")} />
+          Seniorities{" "}
+          <span className="hint">c_suite, vp, head, director, manager…</span>{" "}
+          {tag("seniorities")}
+          <textarea
+            rows={4}
+            value={form.seniorities}
+            onChange={set("seniorities")}
+          />
         </label>
         <label>
-          Locations <span className="hint">one per line</span> {tag("locations")}
-          <textarea rows={3} value={form.locations} onChange={set("locations")} />
+          Locations <span className="hint">one per line</span>{" "}
+          {tag("locations")}
+          <textarea
+            rows={3}
+            value={form.locations}
+            onChange={set("locations")}
+          />
         </label>
         <div className="pair">
           <label>
             Company size min {tag("sizeMin")}
-            <input type="number" min={1} value={form.sizeMin} onChange={set("sizeMin")} />
+            <input
+              type="number"
+              min={1}
+              value={form.sizeMin}
+              onChange={set("sizeMin")}
+            />
           </label>
           <label>
             Company size max {tag("sizeMax")}
-            <input type="number" min={1} value={form.sizeMax} onChange={set("sizeMax")} />
+            <input
+              type="number"
+              min={1}
+              value={form.sizeMax}
+              onChange={set("sizeMax")}
+            />
           </label>
         </div>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.hiringOn)}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  hiringOn: e.target.checked ? "1" : "",
+                }))
+              }
+            />
+            Only companies that are hiring right now
+          </label>
+          <p className="small muted m-0">
+            A company hiring for a role you help with usually needs you now.
+            Messages can then open with the open job, e.g. &ldquo;Saw
+            you&apos;re hiring an SDR&hellip;&rdquo;.
+          </p>
+          {form.hiringOn && (
+            <div className="pair">
+              <label>
+                Hiring for{" "}
+                <span className="hint">
+                  one role per line, e.g. SDR, Account Executive
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.hiringTitles}
+                  onChange={set("hiringTitles")}
+                />
+              </label>
+              <label>
+                Job posted in the last
+                <select value={form.hiringDays} onChange={set("hiringDays")}>
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                  <option value="90">90 days</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {form.hiringOn && !toList(form.hiringTitles).length && (
+            <p className="small error m-0">
+              Add at least one role, or untick this.
+            </p>
+          )}
+        </fieldset>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.hiringLeadsOn)}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  hiringLeadsOn: e.target.checked ? "1" : "",
+                }))
+              }
+            />
+            Also find leads at companies hiring for these roles
+          </label>
+          <p className="small muted m-0">
+            Every day, some leads come from companies with open jobs for these roles: the
+            right people there, with the open job noted for the message. The other lead
+            searches are not narrowed.
+          </p>
+          {form.hiringLeadsOn && (
+            <div className="pair">
+              <label>
+                Roles{" "}
+                <span className="hint">
+                  one per line, e.g. SDR, Business Development Representative
+                </span>
+                <textarea
+                  rows={3}
+                  value={form.hiringLeadsTitles}
+                  onChange={set("hiringLeadsTitles")}
+                />
+              </label>
+              <label>
+                Job posted in the last
+                <select value={form.hiringLeadsDays} onChange={set("hiringLeadsDays")}>
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                  <option value="90">90 days</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {form.hiringLeadsOn && !toList(form.hiringLeadsTitles).length && (
+            <p className="small error m-0">
+              Add at least one role, or untick this.
+            </p>
+          )}
+        </fieldset>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.fundingOn)}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  fundingOn: e.target.checked ? "1" : "",
+                }))
+              }
+            />
+            Only companies that raised money recently
+          </label>
+          <p className="small muted m-0">
+            A company that just raised has budget and pressure to grow. Messages
+            can then open with it, e.g. &ldquo;Congrats on the Series
+            A&hellip;&rdquo;.
+          </p>
+          {form.fundingOn && (
+            <div className="pair">
+              <label>
+                Raised in the last
+                <select value={form.fundingDays} onChange={set("fundingDays")}>
+                  <option value="90">3 months</option>
+                  <option value="180">6 months</option>
+                  <option value="365">12 months</option>
+                </select>
+              </label>
+              <label>
+                At least{" "}
+                <span className="hint">USD millions, empty = any amount</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={form.fundingMin}
+                  onChange={set("fundingMin")}
+                />
+              </label>
+            </div>
+          )}
+        </fieldset>
+        <fieldset className="wide flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex flex-row items-center gap-2">
+            <input
+              type="checkbox"
+              checked={Boolean(form.techOn)}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, techOn: e.target.checked ? "1" : "" }))
+              }
+            />
+            Choose companies by the tools they use
+          </label>
+          <p className="small muted m-0">
+            For example companies using HubSpot (you work with it), or not using
+            a tool you replace.
+          </p>
+          {form.techOn && (
+            <div className="pair">
+              <label>
+                Uses any of <span className="hint">one tool per line</span>
+                <textarea
+                  rows={3}
+                  value={form.techUses}
+                  onChange={set("techUses")}
+                />
+              </label>
+              <label>
+                Doesn&apos;t use <span className="hint">one tool per line</span>
+                <textarea
+                  rows={3}
+                  value={form.techNotUsing}
+                  onChange={set("techNotUsing")}
+                />
+              </label>
+            </div>
+          )}
+          {form.techOn &&
+            !toList(form.techUses).length &&
+            !toList(form.techNotUsing).length && (
+              <p className="small error m-0">
+                Add at least one tool, or untick this.
+              </p>
+            )}
+        </fieldset>
         <label className="wide">
           Brand voice {tag("brandVoice")}
-          <textarea rows={2} value={form.brandVoice} onChange={set("brandVoice")} />
+          <textarea
+            rows={2}
+            value={form.brandVoice}
+            onChange={set("brandVoice")}
+          />
         </label>
         <label>
-          Banned phrases <span className="hint">one per line, never used in messages</span>
-          <textarea rows={3} value={form.bannedPhrases} onChange={set("bannedPhrases")} />
+          Banned phrases{" "}
+          <span className="hint">one per line, never used in messages</span>
+          <textarea
+            rows={3}
+            value={form.bannedPhrases}
+            onChange={set("bannedPhrases")}
+          />
         </label>
         <div className="pair">
           <label>
@@ -301,17 +603,29 @@ export function ProfileSection({
           </label>
           <label>
             Monthly budget (USD)
-            <input type="number" min={0} step="0.01" value={form.budget} onChange={set("budget")} />
+            {onPlan && <span className="hint">set by your plan</span>}
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={form.budget}
+              onChange={set("budget")}
+              disabled={onPlan}
+            />
           </label>
         </div>
         <label>
-          New leads per day <span className="hint">from Apollo, about 1 credit each; 0 = off</span>
+          New leads per day{" "}
+          <span className="hint">
+            {onPlan ? "set by your plan" : "found for you each day; 0 = off"}
+          </span>
           <input
             type="number"
             min={0}
             max={5000}
             value={form.dailyQuota}
             onChange={set("dailyQuota")}
+            disabled={onPlan}
           />
         </label>
       </div>

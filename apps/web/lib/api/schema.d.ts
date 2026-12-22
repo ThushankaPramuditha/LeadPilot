@@ -75,6 +75,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/client/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Start LeadPilot: find leads now, then every day. 422 lists what is still missing.
+         */
+        post: operations["start_api_v1_client_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause
+         * @description Stop finding new leads (leads already in progress carry on).
+         */
+        post: operations["pause_api_v1_client_pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/ai-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Ai Models
+         * @description The model used for each pipeline step, with prices and typical usage per lead
+         *     so the page can estimate the cost of a choice.
+         */
+        get: operations["get_ai_models_api_v1_client_ai_models_get"];
+        /**
+         * Set Ai Models
+         * @description Choose a model per step (null = the .env default). Applies to new work only.
+         */
+        put: operations["set_ai_models_api_v1_client_ai_models_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan
+         * @description The client's plan (null: none yet) and how much of it is used this month.
+         */
+        get: operations["get_plan_api_v1_client_plan_get"];
+        /**
+         * Choose Plan
+         * @description Choose a plan (client admins). No payment step yet: it applies at once, and its
+         *     quota, budget and AI models replace the client's.
+         */
+        put: operations["choose_plan_api_v1_client_plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offered Plans
+         * @description The plans a client can choose.
+         */
+        get: operations["offered_plans_api_v1_client_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations": {
         parameters: {
             query?: never;
@@ -102,7 +212,8 @@ export interface paths {
         get?: never;
         /**
          * Save Integration
-         * @description Validates the key with the provider, then stores it encrypted.
+         * @description Validates the key with the provider, then stores it encrypted. Client admins can
+         *     connect Slack; the other providers are managed by LeadPilot (403).
          */
         put: operations["save_integration_api_v1_integrations__provider__put"];
         post?: never;
@@ -256,6 +367,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/review/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sent
+         * @description Messages already sent, newest first (read-only).
+         */
+        get: operations["list_sent_api_v1_review_sent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review/{message_set_id}/approve": {
         parameters: {
             query?: never;
@@ -355,12 +486,92 @@ export interface paths {
         put?: never;
         /**
          * Run
-         * @description Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo
-         *     credits (about one per new person) and checks the monthly budget first. Leads found
-         *     count toward today's quota, so the daily job then finds that many fewer. Can take up
-         *     to a minute.
+         * @description Search for up to `limit` new leads matching the profile, now (Copilot only:
+         *     Autopilot finds leads on its own). Spends data credits (about one per new person)
+         *     and checks the monthly budget first. Leads found count toward today's quota, so the
+         *     daily job then finds that many fewer. Can take up to a minute.
          */
         post: operations["run_api_v1_sourcing_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sourcing/sales-nav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent */
+        get: operations["recent_api_v1_sourcing_sales_nav_get"];
+        put?: never;
+        /**
+         * Start
+         * @description Turn a Sales Navigator people search into leads (Copilot only). Runs on the data
+         *     provider's own LinkedIn accounts, never ours. Takes minutes to hours; the people
+         *     arrive as new leads when it finishes, then go through the usual checks.
+         */
+        post: operations["start_api_v1_sourcing_sales_nav_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Competitors */
+        get: operations["list_competitors_api_v1_competitors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/{competitor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description A wrong competitor (a partner, a namesake): never used or suggested again.
+         */
+        delete: operations["remove_api_v1_competitors__competitor_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/competitors/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description Look for competitors again now (they are refreshed monthly and on profile edits).
+         */
+        post: operations["refresh_api_v1_competitors_refresh_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -447,6 +658,26 @@ export interface paths {
         };
         /** Dashboard Summary */
         get: operations["dashboard_summary_api_v1_dashboard_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboard/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Sources
+         * @description Each lead source's results and cost over the last 30 days, and which get less.
+         */
+        get: operations["dashboard_sources_api_v1_dashboard_sources_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -581,6 +812,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/platform-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Platform Keys
+         * @description The platform's provider keys every client runs on (keys are never returned).
+         */
+        get: operations["platform_keys_api_v1_admin_platform_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/platform-keys/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Platform Key
+         * @description Checks the key with the provider, then stores it encrypted for every client.
+         */
+        put: operations["save_platform_key_api_v1_admin_platform_keys__provider__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/platform-keys/{provider}/webhook-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate Webhook Secret */
+        post: operations["rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/sending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Client Sending */
+        get: operations["client_sending_api_v1_admin_clients__client_id__sending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/keys/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Client Key
+         * @description Give one client its own key (e.g. its own HeyReach or Instantly workspace). It
+         *     replaces the platform key for that client only. The key is checked first. A new
+         *     workspace clears the channel's campaign: choose one from the new workspace.
+         */
+        put: operations["save_client_key_api_v1_admin_clients__client_id__keys__provider__put"];
+        post?: never;
+        /**
+         * Remove Client Key
+         * @description Drop the client's own key: it runs on the platform key again (its campaign for
+         *     that channel is cleared, as it was in the client's workspace).
+         */
+        delete: operations["remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client Campaigns
+         * @description Campaigns in the workspace this client sends from.
+         */
+        get: operations["client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/campaign-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Client Campaign Mappings
+         * @description Each campaign is checked against the live campaign list of the client's workspace.
+         */
+        put: operations["client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plans
+         * @description Every plan, offered or not, with how many clients are on it.
+         */
+        get: operations["plans_api_v1_admin_plans_get"];
+        put?: never;
+        /** Create Plan */
+        post: operations["create_plan_api_v1_admin_plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Plan
+         * @description Replaces the plan and re-applies it to every client on it.
+         */
+        put: operations["update_plan_api_v1_admin_plans__plan_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/clients/{client_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Plan
+         * @description Put a client on a plan (its quota, budget and AI models follow the plan).
+         */
+        put: operations["assign_plan_api_v1_admin_clients__client_id__plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/heyreach/{client_id}": {
         parameters: {
             query?: never;
@@ -609,6 +1042,23 @@ export interface paths {
         put?: never;
         /** Instantly Webhook */
         post: operations["instantly_webhook_webhooks_instantly__client_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/snitcher/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snitcher Webhook */
+        post: operations["snitcher_webhook_webhooks_snitcher__client_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -659,6 +1109,34 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIModelsOut */
+        AIModelsOut: {
+            /** Steps */
+            steps: components["schemas"]["StepModelOut"][];
+            /** Models */
+            models: components["schemas"]["ModelOptionOut"][];
+            /** Web Search Usd */
+            web_search_usd: string;
+            /**
+             * Set By Plan
+             * @default false
+             */
+            set_by_plan: boolean;
+        };
+        /**
+         * AIModelsUpdate
+         * @description A model id per step; null = use the .env default.
+         */
+        AIModelsUpdate: {
+            /** Research */
+            research?: string | null;
+            /** Structure */
+            structure?: string | null;
+            /** Writing */
+            writing?: string | null;
+            /** Qa */
+            qa?: string | null;
+        };
         /** Body_upload_leads_api_v1_uploads_leads_post */
         Body_upload_leads_api_v1_uploads_leads_post: {
             /**
@@ -807,6 +1285,10 @@ export interface components {
             created_at: string;
             /** Budget */
             budget: string | null;
+            /** Plan */
+            plan: string | null;
+            /** Plan Id */
+            plan_id?: string | null;
             /** Spend Month */
             spend_month: string;
             /** Leads */
@@ -834,6 +1316,40 @@ export interface components {
             /** Problems */
             problems: string[];
         };
+        /** ClientKeyOut */
+        ClientKeyOut: {
+            provider: components["schemas"]["IntegrationProvider"];
+            /** Owner */
+            owner: ("client" | "platform") | null;
+            status: components["schemas"]["IntegrationStatus"] | null;
+        };
+        /** ClientKeyRemoved */
+        ClientKeyRemoved: {
+            /** Campaign Cleared */
+            campaign_cleared: boolean;
+        };
+        /**
+         * ClientKeySaved
+         * @description A client's own key, saved by a platform admin.
+         */
+        ClientKeySaved: {
+            provider: components["schemas"]["IntegrationProvider"];
+            /** Owner */
+            owner: ("client" | "platform") | null;
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /**
+             * Webhook Secret
+             * @description Shown once, when first created: this client's webhook secret for its own workspace (HeyReach: ?token= on the URL; Instantly: X-Webhook-Secret header)
+             */
+            webhook_secret: string | null;
+            /** Webhook Url */
+            webhook_url?: string | null;
+            /**
+             * Campaign Cleared
+             * @description The channel's campaign was in the other workspace and was removed; choose one from the new workspace
+             */
+            campaign_cleared: boolean;
+        };
         /**
          * ClientMode
          * @enum {string}
@@ -843,6 +1359,19 @@ export interface components {
         ClientOverview: {
             profile: components["schemas"]["ClientProfileOut"];
             setup: components["schemas"]["SetupStatus"];
+        };
+        /**
+         * ClientPlanOut
+         * @description A client's plan and how much of it is used this month.
+         */
+        ClientPlanOut: {
+            plan: components["schemas"]["PlanOut"] | null;
+            /** Leads This Month */
+            leads_this_month: number;
+            /** Spend This Month */
+            spend_this_month: string;
+            /** Users */
+            users: number;
         };
         /** ClientProfileOut */
         ClientProfileOut: {
@@ -856,6 +1385,8 @@ export interface components {
             mode: components["schemas"]["ClientMode"];
             /** Offer */
             offer: string | null;
+            /** Website */
+            website?: string | null;
             icp: components["schemas"]["IcpProfile"];
             /** Brand Voice */
             brand_voice: string | null;
@@ -867,6 +1398,10 @@ export interface components {
             monthly_budget_usd: string | null;
             /** Daily Lead Quota */
             daily_lead_quota: number;
+            /** Plan Id */
+            plan_id?: string | null;
+            /** Started At */
+            started_at?: string | null;
         };
         /**
          * ClientProfileUpdate
@@ -880,6 +1415,12 @@ export interface components {
              * @default
              */
             offer: string;
+            /**
+             * Website
+             * @description The company's website
+             * @default
+             */
+            website: string;
             icp?: components["schemas"]["IcpProfile"];
             /**
              * Brand Voice
@@ -901,6 +1442,77 @@ export interface components {
              * @default 0
              */
             daily_lead_quota: number;
+        };
+        /**
+         * ClientSendingOut
+         * @description What a platform admin needs to set up one client's sending.
+         */
+        ClientSendingOut: {
+            /**
+             * Client Id
+             * Format: uuid
+             */
+            client_id: string;
+            /** Name */
+            name: string;
+            /** Keys */
+            keys: components["schemas"]["ClientKeyOut"][];
+            /** Webhook Urls */
+            webhook_urls: {
+                [key: string]: string;
+            };
+            mappings: components["schemas"]["CampaignMappingsOut"];
+        };
+        /** CompetitorOut */
+        CompetitorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Domain */
+            domain: string | null;
+            /** Linkedin Url */
+            linkedin_url: string;
+            /** Reason */
+            reason: string | null;
+            /** Confidence */
+            confidence: string;
+            /** Followers */
+            followers: number | null;
+            /**
+             * Found At
+             * Format: date-time
+             */
+            found_at: string;
+            /**
+             * Leads Found
+             * @default 0
+             */
+            leads_found: number;
+            /**
+             * Leads Qualified
+             * @default 0
+             */
+            leads_qualified: number;
+            /** Paused Reason */
+            paused_reason?: string | null;
+        };
+        /** CompetitorsOut */
+        CompetitorsOut: {
+            /** Competitors */
+            competitors: components["schemas"]["CompetitorOut"][];
+            /** Found At */
+            found_at: string | null;
+            /** Engagers Checked At */
+            engagers_checked_at: string | null;
+            /**
+             * Refresh Queued
+             * @default false
+             */
+            refresh_queued: boolean;
         };
         /** CostsOut */
         CostsOut: {
@@ -958,7 +1570,7 @@ export interface components {
             reason: "left_company" | "competitor" | "existing_customer" | "sensitive_situation" | "not_a_business_contact";
             /**
              * Evidence
-             * @description What in the notes shows this
+             * @description What in the notes shows this, in one short sentence
              */
             evidence: string;
             /**
@@ -1007,10 +1619,65 @@ export interface components {
              */
             mark_sent: boolean;
         };
+        /**
+         * FundingSignal
+         * @description Only companies that raised money recently: budget to spend, pressure to grow.
+         */
+        FundingSignal: {
+            /**
+             * Within Days
+             * @default 180
+             */
+            within_days: number;
+            /**
+             * Min Amount Usd
+             * @description Latest round, USD
+             */
+            min_amount_usd?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HiringLeads
+         * @description Find leads at companies hiring for these roles: a lead source of its own (it does
+         *     not narrow the other searches, unlike ``HiringSignal``).
+         */
+        HiringLeads: {
+            /**
+             * Job Titles
+             * @description Roles in the company's open job posts
+             */
+            job_titles: string[];
+            /**
+             * Posted Within Days
+             * @default 30
+             */
+            posted_within_days: number;
+        };
+        /**
+         * HiringSignal
+         * @description Only companies hiring now for these roles: a sign they need help with that work.
+         */
+        HiringSignal: {
+            /**
+             * Job Titles
+             * @description Roles in the company's open job posts
+             */
+            job_titles: string[];
+            /**
+             * Posted Within Days
+             * @default 30
+             */
+            posted_within_days: number;
+            /**
+             * Min Open Jobs
+             * @description Open jobs, any role
+             * @default 1
+             */
+            min_open_jobs: number;
         };
         /**
          * IcpProfile
@@ -1046,16 +1713,23 @@ export interface components {
              * @description Matched as substrings
              */
             locations?: string[];
+            hiring?: components["schemas"]["HiringSignal"] | null;
+            hiring_leads?: components["schemas"]["HiringLeads"] | null;
+            funding?: components["schemas"]["FundingSignal"] | null;
+            tech?: components["schemas"]["TechSignal"] | null;
         };
         /** IntegrationOut */
         IntegrationOut: {
             provider: components["schemas"]["IntegrationProvider"];
-            status: components["schemas"]["IntegrationStatus"];
             /**
-             * Updated At
-             * Format: date-time
+             * Owner
+             * @description client: the client's own key; platform: managed by LeadPilot
+             * @enum {string}
              */
-            updated_at: string;
+            owner: "client" | "platform";
+            status: components["schemas"]["IntegrationStatus"];
+            /** Updated At */
+            updated_at: string | null;
             /**
              * Webhook Url
              * @description Paste into the provider's webhook settings
@@ -1068,7 +1742,7 @@ export interface components {
          * IntegrationProvider
          * @enum {string}
          */
-        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "slack";
+        IntegrationProvider: "heyreach" | "instantly" | "apollo" | "verifier" | "monid" | "vayne" | "loopster" | "snitcher" | "slack";
         /** IntegrationSave */
         IntegrationSave: {
             /** Api Key */
@@ -1077,12 +1751,15 @@ export interface components {
         /** IntegrationSaved */
         IntegrationSaved: {
             provider: components["schemas"]["IntegrationProvider"];
-            status: components["schemas"]["IntegrationStatus"];
             /**
-             * Updated At
-             * Format: date-time
+             * Owner
+             * @description client: the client's own key; platform: managed by LeadPilot
+             * @enum {string}
              */
-            updated_at: string;
+            owner: "client" | "platform";
+            status: components["schemas"]["IntegrationStatus"];
+            /** Updated At */
+            updated_at: string | null;
             /**
              * Webhook Url
              * @description Paste into the provider's webhook settings
@@ -1145,6 +1822,8 @@ export interface components {
             status: components["schemas"]["LeadStatus"];
             /** Status Reason */
             status_reason: string | null;
+            /** Signals */
+            signals?: components["schemas"]["LeadSignal"][] | null;
             /**
              * Created At
              * Format: date-time
@@ -1177,6 +1856,11 @@ export interface components {
              * @default []
              */
             messages: components["schemas"]["MessageSetOut"][];
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: string;
         };
         /** LeadHistoryOut */
         LeadHistoryOut: {
@@ -1220,6 +1904,8 @@ export interface components {
             status: components["schemas"]["LeadStatus"];
             /** Status Reason */
             status_reason: string | null;
+            /** Signals */
+            signals?: components["schemas"]["LeadSignal"][] | null;
             /**
              * Created At
              * Format: date-time
@@ -1267,10 +1953,27 @@ export interface components {
             reason: string | null;
         };
         /**
+         * LeadSignal
+         * @description Why a lead was picked now. Shown to the client and given to the writer as a fact.
+         */
+        LeadSignal: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hiring" | "funding" | "tech" | "new_role" | "post" | "visit" | "news" | "engaged";
+            /** Text */
+            text: string;
+            /** Date */
+            date?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /**
          * LeadSourceKind
          * @enum {string}
          */
-        LeadSourceKind: "apollo" | "csv";
+        LeadSourceKind: "apollo" | "csv" | "sales_nav" | "competitor_engagement" | "website_visitors" | "loopster" | "hiring";
         /**
          * LeadStatus
          * @enum {string}
@@ -1311,6 +2014,7 @@ export interface components {
             client_id: string;
             /** Client Name */
             client_name: string;
+            mode: components["schemas"]["ClientMode"];
             /** Has Password */
             has_password: boolean;
             /** Google Linked */
@@ -1337,12 +2041,20 @@ export interface components {
             /** Qa Passed */
             qa_passed: boolean;
             qa_result: components["schemas"]["QAResult"] | null;
+            /** Angles */
+            angles?: {
+                [key: string]: string;
+            } | null;
             /** Created By */
             created_by: string;
             /** Approved By */
             approved_by: string | null;
             /** Approved At */
             approved_at: string | null;
+            /** Pushed Linkedin At */
+            pushed_linkedin_at?: string | null;
+            /** Pushed Email At */
+            pushed_email_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1352,6 +2064,23 @@ export interface components {
         /** ModeUpdate */
         ModeUpdate: {
             mode: components["schemas"]["ClientMode"];
+        };
+        /** ModelOptionOut */
+        ModelOptionOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Note */
+            note: string;
+            /** Input Usd Per Million */
+            input_usd_per_million: string | null;
+            /** Cached Input Usd Per Million */
+            cached_input_usd_per_million: string | null;
+            /** Output Usd Per Million */
+            output_usd_per_million: string | null;
+            /** Selectable */
+            selectable: boolean;
         };
         /**
          * OnboardingDraft
@@ -1428,24 +2157,11 @@ export interface components {
             /** New Password */
             new_password: string;
         };
-        /** PersonContext */
-        PersonContext: {
-            /**
-             * Role Focus
-             * @description What this person is likely responsible for at work
-             */
-            role_focus: string;
-            /**
-             * Public Activity
-             * @description Professional public activity only: talks, posts, articles, interviews
-             */
-            public_activity: string[];
-        };
         /** PersonalizationHook */
         PersonalizationHook: {
             /**
              * Hook
-             * @description A specific, verifiable detail an opening line could use
+             * @description A specific, verifiable detail an opening line could use; at most 25 words
              */
             hook: string;
             /**
@@ -1458,6 +2174,164 @@ export interface components {
              * @enum {string}
              */
             confidence: "high" | "medium" | "low";
+        };
+        /** PlanAssign */
+        PlanAssign: {
+            /**
+             * Plan Id
+             * @description null: no plan; limits are then set by hand
+             */
+            plan_id: string | null;
+        };
+        /**
+         * PlanChoice
+         * @description A client choosing its own plan (no payment step yet: it applies at once).
+         */
+        PlanChoice: {
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+        };
+        /**
+         * PlanIn
+         * @description Create or replace a plan (platform admins).
+         */
+        PlanIn: {
+            /**
+             * Key
+             * @description e.g. growth; lowercase, dashes
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Price Usd Month */
+            price_usd_month: number | string;
+            /** Leads Per Month */
+            leads_per_month: number;
+            /** Daily Lead Quota */
+            daily_lead_quota: number;
+            /** Monthly Budget Usd */
+            monthly_budget_usd: number | string;
+            /** Channels */
+            channels: string[];
+            /** Linkedin Accounts */
+            linkedin_accounts: number;
+            /** Inboxes */
+            inboxes: number;
+            /** Seats */
+            seats: number;
+            /**
+             * Ai Models
+             * @description step -> model id
+             */
+            ai_models?: {
+                [key: string]: string;
+            };
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** PlanOut */
+        PlanOut: {
+            /**
+             * Key
+             * @description e.g. growth; lowercase, dashes
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Price Usd Month */
+            price_usd_month: string;
+            /** Leads Per Month */
+            leads_per_month: number;
+            /** Daily Lead Quota */
+            daily_lead_quota: number;
+            /** Monthly Budget Usd */
+            monthly_budget_usd: string;
+            /** Channels */
+            channels: string[];
+            /** Linkedin Accounts */
+            linkedin_accounts: number;
+            /** Inboxes */
+            inboxes: number;
+            /** Seats */
+            seats: number;
+            /**
+             * Ai Models
+             * @description step -> model id
+             */
+            ai_models?: {
+                [key: string]: string;
+            };
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Clients
+             * @default 0
+             */
+            clients: number;
+        };
+        /**
+         * PlatformKeyOut
+         * @description A platform key's state. The key itself is never returned.
+         */
+        PlatformKeyOut: {
+            provider: components["schemas"]["IntegrationProvider"];
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /** Sends Webhooks */
+            sends_webhooks: boolean;
+        };
+        /** PlatformKeySaved */
+        PlatformKeySaved: {
+            provider: components["schemas"]["IntegrationProvider"];
+            status: components["schemas"]["IntegrationStatus"] | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /** Sends Webhooks */
+            sends_webhooks: boolean;
+            /**
+             * Webhook Secret
+             * @description Shown once, when first created. Store it in the provider's webhook settings for every client's webhook URL.
+             */
+            webhook_secret: string | null;
         };
         /** ProgressIn */
         ProgressIn: {
@@ -1486,18 +2360,27 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "unsupported_fact" | "wrong_name" | "placeholder" | "too_long" | "banned_claim" | "off_brand" | "other";
-            /**
-             * Detail
-             * @description What is wrong, specifically, so a writer can fix it
-             */
-            detail: string;
+            type: "unsupported_fact" | "unsupported_client_claim" | "wrong_name" | "placeholder" | "empty" | "too_long" | "too_short" | "banned_claim" | "avoid_phrase" | "offensive" | "off_brand" | "other";
             /**
              * Severity
-             * @default blocker
+             * @default critical
              * @enum {string}
              */
-            severity: "blocker" | "suggestion";
+            severity: "critical" | "minor";
+            /**
+             * Detail
+             * @description What is wrong, specifically
+             */
+            detail: string;
+            /** Sentence */
+            sentence?: string | null;
+            /** Suggested Fix */
+            suggested_fix?: string | null;
+            /**
+             * Fixed
+             * @default false
+             */
+            fixed: boolean;
         };
         /** QAResult */
         QAResult: {
@@ -1510,12 +2393,22 @@ export interface components {
              * @enum {string}
              */
             stage: "checks" | "llm";
+            /**
+             * Trimmed
+             * @default []
+             */
+            trimmed: string[];
+            /**
+             * Fixed
+             * @default 0
+             */
+            fixed: number;
         };
         /** RecentEvent */
         RecentEvent: {
             /**
              * Fact
-             * @description One sentence, from the research notes
+             * @description At most 25 words, from the notes
              */
             fact: string;
             /**
@@ -1612,27 +2505,40 @@ export interface components {
         };
         /** ResearchBrief */
         ResearchBrief: {
-            /** Company Summary */
+            /**
+             * Company Summary
+             * @description What the company does and for whom; at most 40 words
+             */
             company_summary: string;
-            /** What They Sell */
-            what_they_sell: string;
-            /** Recent Events */
+            /**
+             * Recent Events
+             * @description At most 3, last 12 months, most useful first
+             */
             recent_events: components["schemas"]["RecentEvent"][];
-            /** Hiring Signals */
-            hiring_signals: string[];
-            /** Tech Signals */
-            tech_signals: string[];
-            person_context: components["schemas"]["PersonContext"];
-            /** Likely Pain Points */
-            likely_pain_points: string[];
-            /** Personalization Hooks */
+            /**
+             * Personalization Hooks
+             * @description At most 3, best first
+             */
             personalization_hooks: components["schemas"]["PersonalizationHook"][];
+            /**
+             * Likely Pain Points
+             * @description At most 3, each at most 15 words, related to what the client solves
+             */
+            likely_pain_points: string[];
+            /**
+             * Tech Signals
+             * @description Only tools relevant to the client's offer; usually empty
+             */
+            tech_signals: string[];
             /**
              * Icp Fit Score
              * @description 0-100: how well this lead fits the client's ICP
              */
             icp_fit_score: number;
-            /** Icp Fit Reason */
+            /**
+             * Icp Fit Reason
+             * @description At most 20 words
+             */
             icp_fit_reason: string;
             /** Do Not Contact Flags */
             do_not_contact_flags: components["schemas"]["DoNotContactFlag"][];
@@ -1694,6 +2600,49 @@ export interface components {
             /** Error */
             error: string;
         };
+        /** SalesNavOrderIn */
+        SalesNavOrderIn: {
+            /**
+             * Search Url
+             * @description URL of a Sales Navigator people search
+             */
+            search_url: string;
+            /**
+             * Limit
+             * @description How many people at most
+             * @default 100
+             */
+            limit: number;
+        };
+        /** SalesNavOrderOut */
+        SalesNavOrderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Search Url */
+            search_url: string;
+            /** Limit */
+            limit: number;
+            /** Status */
+            status: string;
+            /** Scraped */
+            scraped: number;
+            /** Leads Created */
+            leads_created: number;
+            /** Duplicates */
+            duplicates: number;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
         /**
          * SetupStatus
          * @description What is still missing before leads can flow (shown on the onboarding page).
@@ -1709,6 +2658,11 @@ export interface components {
             linkedin_mapped: boolean;
             /** Email Mapped */
             email_mapped: boolean;
+            /**
+             * Start Blockers
+             * @default []
+             */
+            start_blockers: string[];
         };
         /** SourceOut */
         SourceOut: {
@@ -1716,6 +2670,52 @@ export interface components {
             url: string;
             /** Title */
             title: string;
+        };
+        /** SourcePerformance */
+        SourcePerformance: {
+            /** Source */
+            source: string;
+            /** Leads */
+            leads: number;
+            /** Qualified */
+            qualified: number;
+            /** Contacted */
+            contacted: number;
+            /** Replied */
+            replied: number;
+            /** Interested */
+            interested: number;
+            /** Spend */
+            spend: string;
+            /** Spend Month */
+            spend_month: string;
+            /** Cost Per Qualified */
+            cost_per_qualified: string | null;
+            /** Cost Per Reply */
+            cost_per_reply: string | null;
+            /** Judged */
+            judged: boolean;
+            /** Unpriced Credits */
+            unpriced_credits: number;
+            /** Cut Reason */
+            cut_reason: string | null;
+            /** Cap Usd */
+            cap_usd: string | null;
+        };
+        /** SourcesReport */
+        SourcesReport: {
+            /** Window Days */
+            window_days: number;
+            /** Min Leads */
+            min_leads: number;
+            /** Sources */
+            sources: components["schemas"]["SourcePerformance"][];
+            /** Other Spend */
+            other_spend: string;
+            /** Best */
+            best: string | null;
+            /** Budget */
+            budget: string | null;
         };
         /** SourcingRunIn */
         SourcingRunIn: {
@@ -1743,6 +2743,46 @@ export interface components {
             checks_queued: boolean;
             /** Lead Ids */
             lead_ids: string[];
+        };
+        /** StepModelOut */
+        StepModelOut: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "research" | "structure" | "writing" | "qa";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Chosen */
+            chosen: string | null;
+            /** Default */
+            default: string | null;
+            /** Recommended */
+            recommended: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Web Searches */
+            web_searches: number;
+        };
+        /**
+         * TechSignal
+         * @description Companies by the tools they use: a tool you work with, or one you replace.
+         */
+        TechSignal: {
+            /**
+             * Uses Any
+             * @description Tool names
+             */
+            uses_any?: string[];
+            /**
+             * Not Using
+             * @description Tool names
+             */
+            not_using?: string[];
         };
         /** UploadResult */
         UploadResult: {
@@ -1797,6 +2837,14 @@ export interface components {
         WebhookAck: {
             /** Status */
             status: string;
+        };
+        /** WebhookSecretOut */
+        WebhookSecretOut: {
+            /**
+             * Webhook Secret
+             * @description Shown once; the previous secret stops working
+             */
+            webhook_secret: string;
         };
         /** WeekReplies */
         WeekReplies: {
@@ -1934,6 +2982,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_client_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOverview"];
+                };
+            };
+        };
+    };
+    pause_api_v1_client_pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientOverview"];
+                };
+            };
+        };
+    };
+    get_ai_models_api_v1_client_ai_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelsOut"];
+                };
+            };
+        };
+    };
+    set_ai_models_api_v1_client_ai_models_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_v1_client_plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
+                };
+            };
+        };
+    };
+    choose_plan_api_v1_client_plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offered_plans_api_v1_client_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
                 };
             };
         };
@@ -2276,6 +3490,38 @@ export interface operations {
             };
         };
     };
+    list_sent_api_v1_review_sent_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     approve_api_v1_review__message_set_id__approve_post: {
         parameters: {
             query?: never;
@@ -2463,6 +3709,128 @@ export interface operations {
             };
         };
     };
+    recent_api_v1_sourcing_sales_nav_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesNavOrderOut"][];
+                };
+            };
+        };
+    };
+    start_api_v1_sourcing_sales_nav_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesNavOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesNavOrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_competitors_api_v1_competitors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorsOut"];
+                };
+            };
+        };
+    };
+    remove_api_v1_competitors__competitor_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                competitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_competitors_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorsOut"];
+                };
+            };
+        };
+    };
     list_replies_api_v1_replies_get: {
         parameters: {
             query?: {
@@ -2601,6 +3969,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummary"];
+                };
+            };
+        };
+    };
+    dashboard_sources_api_v1_dashboard_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesReport"];
                 };
             };
         };
@@ -2793,6 +4181,381 @@ export interface operations {
             };
         };
     };
+    platform_keys_api_v1_admin_platform_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformKeyOut"][];
+                };
+            };
+        };
+    };
+    save_platform_key_api_v1_admin_platform_keys__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformKeySaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecretOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_sending_api_v1_admin_clients__client_id__sending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientSendingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_client_key_api_v1_admin_clients__client_id__keys__provider__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKeySaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKeyRemoved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+                provider: components["schemas"]["IntegrationProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignMappingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignMappingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plans_api_v1_admin_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
+                };
+            };
+        };
+    };
+    create_plan_api_v1_admin_plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plan_api_v1_admin_plans__plan_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_plan_api_v1_admin_clients__client_id__plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanAssign"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     heyreach_webhook_webhooks_heyreach__client_id__post: {
         parameters: {
             query?: never;
@@ -2825,6 +4588,37 @@ export interface operations {
         };
     };
     instantly_webhook_webhooks_instantly__client_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snitcher_webhook_webhooks_snitcher__client_id__post: {
         parameters: {
             query?: never;
             header?: never;

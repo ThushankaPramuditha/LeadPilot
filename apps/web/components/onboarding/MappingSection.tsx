@@ -10,7 +10,6 @@ import {
   type CampaignMappingIn,
   type CampaignMappings,
   type Channel,
-  type IntegrationOut,
   type IntegrationProvider,
 } from "@/lib/api/client";
 
@@ -24,12 +23,34 @@ interface Choice {
   accountId: string;
 }
 
+/** Where mappings and campaigns come from: the signed-in client (default) or, on the
+ * admin page, one client as seen by a platform admin. */
+export interface MappingSource {
+  load: () => Promise<CampaignMappings>;
+  campaigns: (provider: IntegrationProvider) => Promise<Campaign[]>;
+  save: (mappings: CampaignMappingIn[]) => Promise<CampaignMappings>;
+}
+
+const CLIENT_SOURCE: MappingSource = {
+  load: () => api.getMappings(),
+  campaigns: (provider) => api.listCampaigns(provider),
+  save: (mappings) => api.saveMappings(mappings),
+};
+
 export function MappingSection({
-  integrations,
+  keyStatus,
   onChanged,
+  source = CLIENT_SOURCE,
+  readOnly = false,
+  title = "Campaigns",
 }: {
-  integrations: IntegrationOut[];
+  /** Status of the key each sending provider runs on, e.g. { heyreach: "active" }. */
+  keyStatus: Partial<Record<IntegrationProvider, string | null>>;
   onChanged: () => void;
+  source?: MappingSource;
+  /** The client sends through LeadPilot's workspace: LeadPilot picks the campaigns. */
+  readOnly?: boolean;
+  title?: string;
 }) {
   const [data, setData] = useState<CampaignMappings | null>(null);
   const [campaigns, setCampaigns] = useState<Partial<Record<Channel, Campaign[]>>>({});
@@ -40,8 +61,8 @@ export function MappingSection({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .getMappings()
+    source
+      .load()
       .then((d) => {
         setData(d);
         setChoices(
@@ -54,15 +75,15 @@ export function MappingSection({
         );
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not load mappings"));
-  }, []);
+  }, [source]);
 
-  const status = (p: IntegrationProvider) => integrations.find((i) => i.provider === p)?.status;
+  const status = (p: IntegrationProvider) => keyStatus[p];
 
   async function load(channel: Channel, provider: IntegrationProvider) {
     setLoading(channel);
     setError(null);
     try {
-      const list = await api.listCampaigns(provider);
+      const list = await source.campaigns(provider);
       setCampaigns((c) => ({ ...c, [channel]: list }));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load campaigns");
@@ -88,7 +109,7 @@ export function MappingSection({
       ];
     });
     try {
-      setData(await api.saveMappings(mappings));
+      setData(await source.save(mappings));
       setMessage("Campaigns saved.");
       onChanged();
     } catch (e) {
@@ -100,11 +121,18 @@ export function MappingSection({
 
   return (
     <section className="card section">
-      <h2>3. Choose campaigns</h2>
-      <p className="muted small">
-        Each campaign&apos;s steps must use these variables exactly as written, e.g.{" "}
-        <code>{"{{li_invite}}"}</code>. The platform fills them per lead.
-      </p>
+      <h2>{title}</h2>
+      {readOnly ? (
+        <p className="muted small">
+          LeadPilot sets up your LinkedIn and email campaigns and connects them here. You
+          don&apos;t need to do anything.
+        </p>
+      ) : (
+        <p className="muted small">
+          Each campaign&apos;s steps must use these variables exactly as written, e.g.{" "}
+          <code>{"{{li_invite}}"}</code>. The platform fills them per lead.
+        </p>
+      )}
       <div className="mapping-grid">
         {CHANNELS.map(({ channel, provider, label }) => {
           const mapped = data?.mappings.find((m) => m.channel === channel);
@@ -129,8 +157,10 @@ export function MappingSection({
                   {mapped.linkedin_account_id && ` (sender ${mapped.linkedin_account_id})`}
                 </p>
               )}
-              {!connected ? (
-                <p className="muted small">Connect {provider} above first.</p>
+              {readOnly ? (
+                !mapped && <p className="muted small">Not set up yet.</p>
+              ) : !connected ? (
+                <p className="muted small">The {provider} key is not set up yet.</p>
               ) : !list ? (
                 <Button variant="secondary" className="self-start" onClick={() => load(channel, provider)} disabled={loading === channel}>
                   {loading === channel ? "Loading…" : mapped ? "Change campaign" : "Load campaigns"}
@@ -168,13 +198,16 @@ export function MappingSection({
           );
         })}
       </div>
-      <div className="actions">
-        <Button onClick={save} disabled={saving || !data}>
-          {saving ? "Checking campaigns…" : "Save campaigns"}
-        </Button>
-        {message && <span className="ok">{message}</span>}
-        {error && <span className="error">{error}</span>}
-      </div>
+      {!readOnly && (
+        <div className="actions">
+          <Button onClick={save} disabled={saving || !data}>
+            {saving ? "Checking campaigns…" : "Save campaigns"}
+          </Button>
+          {message && <span className="ok">{message}</span>}
+          {error && <span className="error">{error}</span>}
+        </div>
+      )}
+      {readOnly && error && <p className="error">{error}</p>}
     </section>
   );
 }

@@ -42,6 +42,29 @@ async def list_review(
     )
 
 
+@router.get("/sent", response_model=ReviewPage)
+async def list_sent(
+    ctx: Tenant,
+    db: TenantDB,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ReviewPage:
+    """Messages already sent, newest first (read-only)."""
+    items, total = await review_service.list_sent(db, ctx, limit=limit, offset=offset)
+    return ReviewPage(
+        items=[
+            ReviewItem(
+                message_set=MessageSetOut.model_validate(i.message_set),
+                lead=ReviewLead.model_validate(i.lead),
+            )
+            for i in items
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @router.post("/{message_set_id}/approve", response_model=MessageSetOut)
 async def approve(message_set_id: UUID, ctx: Tenant, db: TenantDB) -> MessageSetOut:
     return MessageSetOut.model_validate(await review_service.approve(db, ctx, message_set_id))

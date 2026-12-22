@@ -11,7 +11,7 @@ from app.models import CompanyResearchCache, CostRecord, Lead, ResearchBriefReco
 from app.models.enums import LeadSourceKind, LeadStatus
 from app.services.research import leads_awaiting_research, research_lead
 from tests.fakes.llm import FakeOpenAI, error_body, structured_response
-from tests.fakes.research import brief_payload, web_body
+from tests.fakes.research import brief_payload, sectioned_web_body, web_body
 from tests.integration.conftest import SeededTenant
 
 COMPANY_URL = "https://news.example.com/northwind-series-b?utm_source=openai"
@@ -42,8 +42,11 @@ async def add_lead(t: SeededTenant, status: LeadStatus = LeadStatus.QUALIFIED, n
 def full_run(**brief: object) -> FakeOpenAI:
     return (
         FakeOpenAI()
-        .reply(web_body("Northwind raised a Series B.", [COMPANY_URL]))
-        .reply(web_body("Ana leads sales.", [PERSON_URL]))
+        .reply(
+            sectioned_web_body(
+                "Northwind raised a Series B.", [COMPANY_URL], "Ana leads sales.", [PERSON_URL]
+            )
+        )
         .reply(structured_response(brief_payload(**brief)))
     )
 
@@ -68,12 +71,17 @@ async def test_research_stores_brief_costs_and_shared_company_notes(
         assert record.models["company_cached"] is False
         costs = (await db.scalars(select(CostRecord))).all()
         assert costs and {c.lead_id for c in costs} == {lead_id}
+        # One web search call and one structuring call, each with its token breakdown.
+        assert sorted({c.call for c in costs}) == ["research_brief", "research_web"]
+        brief_cost = next(c for c in costs if c.call == "research_brief")
+        assert (brief_cost.input_tokens, brief_cost.cached_tokens) == (1200, 200)
         cache = await db.scalar(select(CompanyResearchCache))
         assert cache is not None and cache.company_domain == "northwind.example"
 
     # The lead page shows the brief.
     detail = (await api.get(f"/api/v1/leads/{lead_id}", headers=tenant_a.admin_headers)).json()
-    assert detail["research"]["brief"]["what_they_sell"] == "Inventory planning SaaS"
+    assert detail["research"]["brief"]["company_summary"].startswith("Northwind makes")
+    assert float(detail["cost_usd"]) > 0  # the per-lead total
     assert {s["url"] for s in detail["research"]["sources"]} == {COMPANY_URL, PERSON_URL}
 
     # Idempotent: a second run spends nothing.
@@ -85,7 +93,7 @@ async def test_research_stores_brief_costs_and_shared_company_notes(
     other = await add_lead(tenant_b)
     fake = (
         FakeOpenAI()
-        .reply(web_body("Ana leads sales.", [PERSON_URL]))
+        .reply(web_body("PERSON\nAna leads sales.", [PERSON_URL]))
         .reply(structured_response(brief_payload()))
     )
     assert (await research_lead(tenant_b.client.id, other, llm=fake.client)).outcome == (
@@ -99,10 +107,10 @@ async def test_expired_company_notes_are_researched_again(tenant_a: SeededTenant
     second = await add_lead(tenant_a, n=2)
     await research_lead(tenant_a.client.id, first, llm=full_run().client)
 
-    later = datetime.now(UTC) + timedelta(days=8)
+    later = datetime.now(UTC) + timedelta(days=31)  # RESEARCH_CACHE_TTL_DAYS=30
     fake = full_run()
     await research_lead(tenant_a.client.id, second, llm=fake.client, now=later)
-    assert len(fake.requests) == 3
+    assert len(fake.requests) == 2 and "Include person research: yes" in fake.requests[0]["input"]
 
 
 async def test_do_not_contact_flag_rejects_the_lead(tenant_a: SeededTenant) -> None:

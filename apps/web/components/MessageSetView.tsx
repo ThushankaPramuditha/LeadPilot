@@ -1,17 +1,18 @@
 import type { MessageSet } from "@/lib/api/client";
 import { formatDate } from "@/lib/format";
-import { issueStyle, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
+import { issueStyle, openCriticals, orderedVariables, VARIABLE_LABELS } from "@/lib/messages";
 
 export function QAStatus({ set }: { set: MessageSet }) {
   const issues = set.qa_result?.issues ?? [];
-  const suggestions = issues.filter((i) => i.severity === "suggestion").length;
-  if (set.qa_passed)
+  const fixed = issues.filter((i) => i.fixed).length;
+  const notes = issues.filter((i) => i.severity === "minor").length;
+  if (set.qa_passed) {
+    const extra = [fixed && `${fixed} fixed`, notes && `${notes} note(s)`].filter(Boolean);
     return (
-      <span className="qa qa-pass">
-        QA passed{suggestions ? ` · ${suggestions} suggestion(s)` : ""}
-      </span>
+      <span className="qa qa-pass">QA passed{extra.length ? ` · ${extra.join(" · ")}` : ""}</span>
     );
-  return <span className="qa qa-fail">QA: {issues.length - suggestions} blocker(s)</span>;
+  }
+  return <span className="qa qa-fail">QA: {openCriticals(issues)} critical issue(s)</span>;
 }
 
 /** Read-only view of one message-set version, issues shown under each message. */

@@ -8,6 +8,7 @@ import { DataTable, NameCell } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { RepliesChart } from "@/components/RepliesChart";
+import { SourcesCard } from "@/components/SourcesCard";
 import { StatCard } from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
@@ -193,6 +194,8 @@ export default function DashboardPage() {
             </Card>
 
           </div>
+
+          <SourcesCard />
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
             <Card className="gap-0 p-0 lg:col-span-2">

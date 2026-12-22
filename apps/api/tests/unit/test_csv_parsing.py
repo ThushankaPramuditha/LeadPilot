@@ -51,9 +51,16 @@ a@b.com,,51-200
     assert [e.row for e in parsed.errors] == [2, 3, 5]  # row 4 is blank and skipped
 
 
-def test_needs_email_or_linkedin() -> None:
+def test_needs_email_linkedin_or_a_name_and_company() -> None:
     parsed = parse_leads_csv(_csv("first_name,email\nJane,"))
-    assert parsed.rows == [] and "email or a LinkedIn URL" in parsed.errors[0].error
+    assert parsed.rows == [] and "full name and company" in parsed.errors[0].error
+    # No email or LinkedIn, but enough to look the email up later.
+    found = parse_leads_csv(
+        _csv("first_name,last_name,company,website\nJane,Doe,Acme,\nJohn,Roe,,beta.example")
+    )
+    assert found.errors == [] and len(found.rows) == 2
+    half = parse_leads_csv(_csv("first_name,company\nJane,Acme"))
+    assert half.rows == []  # a last name is needed too
 
 
 def test_windows_1252_and_bom() -> None:

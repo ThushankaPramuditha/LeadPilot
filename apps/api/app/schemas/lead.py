@@ -1,6 +1,7 @@
 """API schemas for leads."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -9,6 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.research.schemas import ResearchBrief
 from app.models.enums import EmailStatus, LeadSourceKind, LeadStatus
 from app.schemas.review import MessageSetOut
+
+
+class LeadSignal(BaseModel):
+    """Why a lead was picked now. Shown to the client and given to the writer as a fact."""
+
+    kind: Literal["hiring", "funding", "tech", "new_role", "post", "visit", "news", "engaged"]
+    text: str  # e.g. "Hiring: Sales Development Representative"
+    date: str | None = None  # YYYY-MM-DD, when the source dates it
+    url: str | None = None
 
 
 class LeadOut(BaseModel):
@@ -27,6 +37,7 @@ class LeadOut(BaseModel):
     icp_score: int | None
     status: LeadStatus
     status_reason: str | None
+    signals: list[LeadSignal] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -70,6 +81,7 @@ class LeadDetail(LeadOut):
     history: list[LeadHistoryOut]
     research: ResearchOut | None = None
     messages: list[MessageSetOut] = []  # newest version first
+    cost_usd: Decimal = Decimal(0)  # everything spent on this lead (AI, data, checks)
 
 
 Stage = Literal["checking", "researching", "writing", "review", "approved", "sent", "rejected"]

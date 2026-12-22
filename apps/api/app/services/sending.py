@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.writing.schemas import CHANNEL_VARIABLES
 from app.core.tenancy import TenantContext
 from app.models.campaign_mapping import CampaignMapping
+from app.models.client import Client
 from app.models.enums import (
     Channel,
     EmailStatus,
@@ -29,9 +30,10 @@ from app.models.enums import (
     IntegrationStatus,
     LeadStatus,
 )
-from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
+from app.providers.factory import Credential
+from app.services import credentials, plans
 from app.services.lead_status import transition
 from app.services.suppression import SuppressionMatch, find_suppression
 
@@ -79,7 +81,7 @@ def channel_variables(variables: dict[str, str], channel: Channel) -> dict[str, 
 @dataclass(frozen=True)
 class ChannelSetup:
     channel: Channel
-    integration: Integration | None
+    integration: Credential | None  # the client's own key or the platform's
     mapping: CampaignMapping | None
     problem: str | None  # why automatic pushing is off; None = ready
 
@@ -89,15 +91,9 @@ class ChannelSetup:
 
 
 async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, ChannelSetup]:
-    integrations = {
-        i.provider: i
-        for i in await db.scalars(
-            select(Integration).where(
-                Integration.client_id == client_id,
-                Integration.provider.in_(CHANNEL_PROVIDER.values()),
-            )
-        )
-    }
+    integrations = await credentials.resolve_all(db, client_id, CHANNEL_PROVIDER.values())
+    client = await db.get(Client, client_id)
+    allowed = await plans.allowed_channels(db, client) if client else None
     mappings = {
         m.channel: m
         for m in await db.scalars(
@@ -107,18 +103,21 @@ async def channel_setups(db: AsyncSession, client_id: Any) -> dict[Channel, Chan
     setups = {}
     for channel, provider in CHANNEL_PROVIDER.items():
         integration, mapping = integrations.get(provider), mappings.get(channel)
-        label = PROVIDER_LABEL[provider]
+        # Clients read these: no provider names, and what is left is LeadPilot's to fix.
+        name = "LinkedIn" if channel == Channel.LINKEDIN else "Email"
         problem: str | None = None
-        if integration is None:
-            problem = f"{label} is not connected"
+        if allowed is not None and channel not in allowed:
+            problem = f"{name} is not part of your plan"
+        elif integration is None:
+            problem = f"{name} sending is not set up yet"
         elif integration.status == IntegrationStatus.INVALID:
-            problem = f"{label} rejected the saved API key; save a new one"
+            problem = f"{name} sending needs attention from LeadPilot"
         elif integration.status != IntegrationStatus.ACTIVE:
-            problem = f"{label} key is not checked yet"
+            problem = f"{name} sending is being checked"
         elif mapping is None:
-            problem = f"No {label} campaign is mapped to {channel.value}"
+            problem = f"{name} sending is being set up for your company"
         elif channel == Channel.LINKEDIN and not mapping.linkedin_account_id:
-            problem = "The LinkedIn campaign mapping has no sender account"
+            problem = "LinkedIn sending is being set up for your company"
         setups[channel] = ChannelSetup(channel, integration, mapping, problem)
     return setups
 
@@ -169,7 +168,11 @@ async def mark_sent(
     lead.last_contacted_at = now
     if lead.status == LeadStatus.APPROVED:
         await transition(
-            db, lead, LeadStatus.IN_SEQUENCE, f"sent on {channel.value} via {via}", actor
+            db,
+            lead,
+            LeadStatus.IN_SEQUENCE,
+            f"sent on {channel.value}" + (" (exported as CSV)" if via == "csv" else ""),
+            actor,
         )
 
 

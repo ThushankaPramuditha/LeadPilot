@@ -9,13 +9,15 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import get_settings
@@ -75,7 +77,9 @@ async def database_url() -> AsyncIterator[str]:
 @pytest.fixture(autouse=True)
 async def clean_db(database_url: str) -> None:
     async with core_db.system_session() as session:
-        await session.execute(text("TRUNCATE clients, company_research_cache CASCADE"))
+        await session.execute(
+            text("TRUNCATE clients, company_research_cache, platform_credentials, plans CASCADE")
+        )
         await session.commit()
 
 
@@ -104,16 +108,17 @@ class SeededTenant:
         return {"Authorization": f"Bearer {make_token(str(self.member.id))}"}
 
 
-async def seed_tenant(name: str) -> SeededTenant:
+async def seed_tenant(name: str, admin_role: UserRole = UserRole.CLIENT_ADMIN) -> SeededTenant:
     slug = name.lower().replace(" ", "-")
     async with core_db.system_session() as session:
-        client = Client(name=name)
+        # Started, like every client that existed before Start was added.
+        client = Client(name=name, started_at=datetime.now(UTC))
         session.add(client)
         await session.flush()
         admin = User(
             client_id=client.id,
             email=f"admin@{slug}.test",
-            role=UserRole.CLIENT_ADMIN,
+            role=admin_role,
             auth_provider_id=f"auth|{slug}-admin",
         )
         member = User(
@@ -135,6 +140,38 @@ async def tenant_a() -> SeededTenant:
 @pytest.fixture
 async def tenant_b() -> SeededTenant:
     return await seed_tenant("Globex")
+
+
+async def get_platform() -> SeededTenant:
+    """The platform's own workspace, whose admin is a platform admin (superadmin);
+    created on first use in a test."""
+    async with core_db.system_session() as session:
+        admin = await session.scalar(select(User).where(User.role == UserRole.PLATFORM_ADMIN))
+        if admin is not None:
+            client = await session.get(Client, admin.client_id)
+            member = await session.scalar(
+                select(User).where(User.client_id == admin.client_id, User.id != admin.id)
+            )
+            assert client is not None and member is not None
+            return SeededTenant(client=client, admin=admin, member=member)
+    return await seed_tenant("LeadPilot HQ", admin_role=UserRole.PLATFORM_ADMIN)
+
+
+@pytest.fixture
+async def platform() -> SeededTenant:
+    return await get_platform()
+
+
+async def save_platform_key(
+    api: AsyncClient, platform: SeededTenant, provider: str, key: str
+) -> dict[str, Any]:
+    resp = await api.put(
+        f"/api/v1/admin/platform-keys/{provider}",
+        json={"api_key": key},
+        headers=platform.admin_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    return dict(resp.json())
 
 
 @dataclass

@@ -75,5 +75,6 @@ LeadPilot's first version is built and tested end to end with simulated tools. T
 ## For developers
 
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, running the pipeline by hand, operations and the pilot run
+- [docs/WEBSITE_VISITORS.md](docs/WEBSITE_VISITORS.md): website visitor tracking (Snitcher script, webhook, test)
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the system is built
 - [DESIGN.md](DESIGN.md): the visual design system

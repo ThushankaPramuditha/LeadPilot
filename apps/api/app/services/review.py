@@ -65,6 +65,28 @@ async def list_queue(
     return [QueueItem(m, lead) for m, lead in rows], total
 
 
+async def list_sent(
+    db: AsyncSession, ctx: TenantContext, *, limit: int, offset: int
+) -> tuple[list[QueueItem], int]:
+    """Message sets sent on at least one channel, newest first."""
+    sent_at = func.greatest(MessageSet.pushed_linkedin_at, MessageSet.pushed_email_at)
+    base = (
+        select(MessageSet, Lead)
+        .join(Lead, Lead.id == MessageSet.lead_id)
+        .where(
+            MessageSet.client_id == ctx.client_id,
+            Lead.client_id == ctx.client_id,
+            (MessageSet.pushed_linkedin_at.is_not(None))
+            | (MessageSet.pushed_email_at.is_not(None)),
+        )
+    )
+    total = await db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = await db.execute(
+        base.order_by(sent_at.desc(), MessageSet.id).limit(limit).offset(offset)
+    )
+    return [QueueItem(m, lead) for m, lead in rows], total
+
+
 async def messages_for_lead(
     db: AsyncSession, ctx: TenantContext, lead_id: UUID
 ) -> Sequence[MessageSet]:
@@ -159,7 +181,11 @@ async def edit(
     await db.commit()  # end the read transaction before the LLM call
 
     try:
-        result = await check(writing_ctx, cleaned, DbCostTracker(ctx.client_id, lead.id), llm)
+        # A person's edit is checked, never rewritten (no trim, no sentence fixes).
+        outcome = await check(
+            writing_ctx, cleaned, DbCostTracker(ctx.client_id, lead.id), llm, fix=False
+        )
+        result = outcome.result
     except LLMError as exc:
         raise UpstreamUnavailable("QA is unavailable right now; try again shortly") from exc
 
@@ -171,6 +197,7 @@ async def edit(
         variables=cleaned,
         qa_result=result.model_dump(mode="json"),
         qa_passed=result.passed,
+        angles=message_set.angles,
         created_by=ctx.actor,
     )
     db.add(new)

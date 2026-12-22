@@ -40,11 +40,13 @@ from app.models.enums import (
     Channel,
     CostKind,
     IntegrationProvider,
+    IntegrationStatus,
     LeadSourceKind,
     SuppressionReason,
     UserRole,
 )
 from app.providers.base import ExternalCampaign
+from app.providers.factory import encrypt_api_key
 from tests.integration.conftest import FakeProviders, SeededTenant
 from tests.jwt_helpers import make_token
 
@@ -282,19 +284,32 @@ async def test_integrations_and_mappings_are_tenant_scoped(
     api: AsyncClient, tenant_a: SeededTenant, tenant_b: SeededTenant, providers: FakeProviders
 ) -> None:
     providers.heyreach.campaigns = [ExternalCampaign(id="235", name="B's", account_ids=["9"])]
-    # Only B connects HeyReach and maps a campaign.
-    saved = await api.put(
-        "/api/v1/integrations/heyreach",
-        json={"api_key": "hr-good-key"},
-        headers=tenant_b.admin_headers,
+    # Only B has its own HeyReach key and a mapped campaign.
+    async with system_session() as db:
+        db.add(
+            Integration(
+                client_id=tenant_b.client.id,
+                provider=IntegrationProvider.HEYREACH,
+                api_key_encrypted=encrypt_api_key(
+                    tenant_b.client.id, IntegrationProvider.HEYREACH, "hr-good-key"
+                ),
+                status=IntegrationStatus.ACTIVE,
+            )
+        )
+        db.add(
+            CampaignMapping(
+                client_id=tenant_b.client.id,
+                channel=Channel.LINKEDIN,
+                external_campaign_id="235",
+                external_campaign_name="B's",
+                linkedin_account_id="9",
+            )
+        )
+        await db.commit()
+    b_campaigns = await api.get(
+        "/api/v1/integrations/heyreach/campaigns", headers=tenant_b.admin_headers
     )
-    assert saved.status_code == 200
-    mapped = await api.put(
-        "/api/v1/campaign-mappings",
-        json={"mappings": [{"channel": "linkedin", "external_campaign_id": "235"}]},
-        headers=tenant_b.admin_headers,
-    )
-    assert mapped.status_code == 200
+    assert b_campaigns.status_code == 200
 
     h = tenant_a.admin_headers
     assert (await api.get("/api/v1/integrations", headers=h)).json() == []

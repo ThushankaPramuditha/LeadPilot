@@ -31,6 +31,7 @@ from app.models.lead import Lead
 from app.models.reply import Reply
 from app.models.user import User
 from app.providers import factory
+from app.providers.factory import Credential
 from app.providers.http import ProviderAuthError, ProviderError
 from app.providers.notify import SmtpMailer
 
@@ -118,7 +119,7 @@ async def send(
             failed.append("email")
     if to.slack is not None:
         try:
-            await factory.slack_for(to.slack).send(message.slack)
+            await factory.slack_for(Credential.of_integration(to.slack)).send(message.slack)
             sent.append("slack")
         except ProviderAuthError:
             failed.append("slack")

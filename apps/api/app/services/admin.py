@@ -20,6 +20,8 @@ from app.models.enums import LeadStatus
 from app.models.integration import Integration
 from app.models.lead import Lead
 from app.models.message_set import MessageSet
+from app.models.plan import Plan
+from app.models.platform_credential import PlatformCredential
 from app.models.reply import Reply
 from app.models.webhook_event import WebhookEvent
 from app.services.costs import _month_start
@@ -35,6 +37,8 @@ class ClientHealth:
     mode: str
     created_at: datetime
     budget: Decimal | None
+    plan: str | None = None  # the plan's name; None: no plan
+    plan_id: UUID | None = None
     spend_month: Decimal = Decimal(0)
     leads: dict[str, int] = field(default_factory=dict)  # per status
     integrations: dict[str, str] = field(default_factory=dict)  # provider -> status
@@ -74,6 +78,11 @@ async def client_health(now: datetime | None = None) -> list[ClientHealth]:
             for c in clients
         }
 
+        plan_names = dict((await db.execute(select(Plan.id, Plan.name))).all())
+        for c in clients:
+            out[c.id].plan = plan_names.get(c.plan_id) if c.plan_id else None
+            out[c.id].plan_id = c.plan_id
+
         def get(client_id: UUID) -> ClientHealth | None:
             return out.get(client_id)
 
@@ -97,6 +106,11 @@ async def client_health(now: datetime | None = None) -> list[ClientHealth]:
         ):
             if (h := get(client_id)) is not None:
                 h.integrations[provider.value] = key_status.value
+        # Providers a client has no own key for run on the platform's key.
+        platform = await db.execute(select(PlatformCredential.provider, PlatformCredential.status))
+        for provider, key_status in platform:
+            for h in out.values():
+                h.integrations.setdefault(provider.value, key_status.value)
 
         unsent = (MessageSet.pushed_linkedin_at.is_(None)) | (MessageSet.pushed_email_at.is_(None))
         push_rows = await db.execute(

@@ -10,6 +10,11 @@ For a batch of one client's `new` leads:
 3. Per lead, in its own transaction: store the email verdict, move to `verified`,
    score against the ICP, then `qualified` or `rejected`.
 
+A lead with neither an email nor a LinkedIn profile but a full name and company (e.g.
+from a CSV) is scored first; only if it would qualify is its work email looked up
+(Monid email finder, paid only when found). Found: it goes on with that email, already
+checked live. Not found, or no finder set up: rejected.
+
 A lead whose email can't be checked now (no verifier connected, verifier down, out of
 credits, budget reached) stays `new` and is picked up by a later run. A lead with an
 undeliverable email but a LinkedIn profile goes on, for LinkedIn only.
@@ -19,13 +24,17 @@ never stored, so it never reaches this step.
 """
 
 import logging
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.llm.costs import CostEntry
 from app.config import get_settings
 from app.core.db import client_session
 from app.core.tenancy import TenantContext
@@ -35,19 +44,22 @@ from app.models.enums import (
     CostKind,
     EmailStatus,
     IntegrationProvider,
-    IntegrationStatus,
     LeadSourceKind,
     LeadStatus,
 )
-from app.models.integration import Integration
 from app.models.lead import Lead
 from app.providers import factory
+from app.providers.factory import Credential
 from app.providers.http import ProviderAuthError, ProviderError, ProviderOutOfCredits
 from app.schemas.client import IcpProfile
+from app.services import credentials
+from app.services.costs import DbCostTracker
 from app.services.lead_status import transition
-from app.services.scoring import LeadFacts, score_lead
+from app.services.scoring import LeadFacts, score_lead, size_outside
 from app.services.sourcing import budget_exhausted
 from app.services.suppression import find_suppression
+from app.services.uploads import can_find_email
+from app.services.urls import normalize_email
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +92,7 @@ ROLE_LOCAL_PARTS = frozenset(
 )
 
 # Sources whose own "verified" flag we accept (see TRUST_SOURCE_VERIFIED_EMAILS).
-TRUSTED_SOURCES = frozenset({LeadSourceKind.APOLLO})
+TRUSTED_SOURCES = frozenset({LeadSourceKind.APOLLO, LeadSourceKind.WEBSITE_VISITORS})
 
 
 def is_role_address(email: str) -> bool:
@@ -106,6 +118,7 @@ class _Precheck:
     reject: str | None = None
     email_status: EmailStatus | None = None  # decided without a paid check
     needs_check: str | None = None  # email to verify
+    find_email: dict[str, str | None] | None = None  # no channel yet: who to look up
 
 
 async def _precheck(
@@ -128,7 +141,16 @@ async def _precheck(
         check.reject = f"contacted in the last {cooldown.days} days"
         return check
     if not lead.email and not lead.linkedin_url:
-        check.reject = "no email or LinkedIn profile"
+        if can_find_email(lead):
+            check.find_email = {
+                "first_name": lead.first_name,
+                "last_name": lead.last_name,
+                "domain": lead.company_domain,
+                "company_name": lead.company_name,
+                "linkedin_url": None,
+            }
+        else:
+            check.reject = "no email or LinkedIn profile"
         return check
     if not lead.email:
         return check
@@ -142,14 +164,14 @@ async def _precheck(
 
 
 async def _verify(
-    run: ValidationRun, integration: Integration | None, emails: list[str]
+    run: ValidationRun, integration: Credential | None, emails: list[str]
 ) -> dict[str, EmailStatus]:
     """Verdicts for as many emails as can be checked now; the rest stay unchecked."""
     verdicts: dict[str, EmailStatus] = {}
     if not emails:
         return verdicts
     if integration is None:
-        run.notes.append("connect an email verifier to check emails")
+        run.notes.append("the email verifier is not set up")
         return verdicts
     verifier = factory.verifier_for(integration)
     for start in range(0, len(emails), VERIFY_CHUNK):
@@ -158,11 +180,7 @@ async def _verify(
             verdicts.update(await verifier.verify(chunk))
         except ProviderAuthError:
             run.notes.append("the verifier rejected the saved key")
-            async with client_session(run.client_id) as db:
-                row = await db.get(Integration, integration.id)
-                if row is not None:
-                    row.status = IntegrationStatus.INVALID
-                    await db.commit()
+            await credentials.mark_invalid(integration)
             break
         except ProviderOutOfCredits:
             run.notes.append("the verifier account is out of credits")
@@ -172,6 +190,77 @@ async def _verify(
             break
     run.checks = len(verdicts)
     return verdicts
+
+
+def _facts(lead: Lead) -> LeadFacts:
+    return LeadFacts(
+        title=lead.title,
+        seniority=lead.seniority,
+        industry=lead.industry,
+        company_size=lead.company_size,
+        location=lead.location,
+    )
+
+
+async def _find_emails(
+    run: ValidationRun,
+    client_id: UUID,
+    client: Client,
+    leads: Sequence[Lead],
+    checks: list[_Precheck],
+    now: datetime,
+) -> dict[UUID, str | None]:
+    """Look up an email for each no-channel lead that would qualify. Returns the lead ids
+    looked up (None: not found); a lead left out stays `new` for a later run."""
+    wanted = [c for c in checks if c.find_email is not None and not c.reject]
+    if not wanted:
+        return {}
+    by_id = {lead.id: lead for lead in leads}
+    icp = IcpProfile.model_validate(client.icp or {})
+    for check in wanted:
+        lead = by_id[check.lead_id]
+        score = score_lead(_facts(lead), icp).score
+        if (too := size_outside(lead.company_size, icp)) is not None:
+            check.reject = too
+        elif score < client.score_threshold:
+            check.reject = f"ICP score {score} < {client.score_threshold}"
+    wanted = [c for c in wanted if not c.reject]
+    async with client_session(client_id) as db:
+        credential = await credentials.resolve_active(db, client_id, IntegrationProvider.MONID)
+        over_budget = bool(wanted) and await budget_exhausted(db, client, now)
+    if credential is None:
+        for check in wanted:
+            check.reject = "no email or LinkedIn profile (the email finder is not set up)"
+        return {}
+    if over_budget:
+        run.notes.append("monthly budget reached: email lookups wait")
+        return {}
+
+    finder = factory.monid_for(credential)
+    found: dict[UUID, str | None] = {}
+    for check in wanted:
+        assert check.find_email is not None
+        try:
+            email, cost = await finder.find_email(**check.find_email)
+        except ProviderAuthError:
+            await credentials.mark_invalid(credential)
+            run.notes.append("the email finder rejected the saved key")
+            break
+        except ProviderOutOfCredits:
+            run.notes.append("the email finder balance is empty")
+            break
+        except ProviderError as exc:
+            run.notes.append(f"email lookup failed: {type(exc).__name__}")
+            email, cost = None, Decimal(0)
+        try:
+            email = normalize_email(email) if email else None
+        except ValueError:
+            email = None
+        found[check.lead_id] = email
+        await DbCostTracker(client_id, check.lead_id).record(
+            [CostEntry(CostKind.DATA_CREDIT, 1, cost, model="monid", call="find_email")]
+        )
+    return found
 
 
 def _channels_left(lead: Lead, email_status: EmailStatus) -> bool:
@@ -185,6 +274,7 @@ async def _finish(
     lead: Lead,
     check: _Precheck,
     verdicts: dict[str, EmailStatus],
+    found: dict[UUID, str | None] | None = None,
 ) -> None:
     """Move one lead on. Assumes it is still `new` (re-checked under the row lock)."""
     actor = "system:validation"
@@ -192,6 +282,22 @@ async def _finish(
         await transition(db, lead, LeadStatus.REJECTED, check.reject, actor)
         run.rejected += 1
         return
+    if check.find_email is not None:
+        if found is None or lead.id not in found:
+            run.deferred += 1  # finder down or budget reached: try again later
+            return
+        email = found[lead.id]
+        taken = email and await db.scalar(
+            select(Lead.id).where(Lead.client_id == lead.client_id, Lead.email == email)
+        )
+        if not email or taken:
+            await transition(
+                db, lead, LeadStatus.REJECTED, "no email found and no LinkedIn profile", actor
+            )
+            run.rejected += 1
+            return
+        lead.email = email
+        check.email_status = EmailStatus.VALID  # checked live by the email finder
 
     status = check.email_status
     if check.needs_check:
@@ -210,18 +316,13 @@ async def _finish(
     await transition(db, lead, LeadStatus.VERIFIED, f"checks passed ({email_note})", actor)
     run.verified += 1
 
-    result = score_lead(
-        LeadFacts(
-            title=lead.title,
-            seniority=lead.seniority,
-            industry=lead.industry,
-            company_size=lead.company_size,
-            location=lead.location,
-        ),
-        IcpProfile.model_validate(client.icp or {}),
-    )
+    icp = IcpProfile.model_validate(client.icp or {})
+    result = score_lead(_facts(lead), icp)
     lead.icp_score = result.score
-    if result.score >= client.score_threshold:
+    if (too := size_outside(lead.company_size, icp)) is not None:
+        await transition(db, lead, LeadStatus.REJECTED, too, actor)
+        run.rejected += 1
+    elif result.score >= client.score_threshold:
         await transition(
             db,
             lead,
@@ -275,13 +376,7 @@ async def validate_leads(
             await _precheck(db, ctx, lead, now, settings.trust_source_verified_emails)
             for lead in leads
         ]
-        integration = await db.scalar(
-            select(Integration).where(
-                Integration.client_id == client_id,
-                Integration.provider == IntegrationProvider.VERIFIER,
-                Integration.status == IntegrationStatus.ACTIVE,
-            )
-        )
+        integration = await credentials.resolve_active(db, client_id, IntegrationProvider.VERIFIER)
         to_check = list(dict.fromkeys(c.needs_check for c in checks if c.needs_check))
         if to_check and await budget_exhausted(db, client, now):
             run.notes.append("monthly budget reached")
@@ -290,18 +385,26 @@ async def validate_leads(
     if not leads:
         return run
 
-    # 2. paid email checks, outside any transaction
+    # 2a. email lookups for leads with no channel, only if they would qualify
+    found = await _find_emails(run, client_id, client, leads, checks, now)
+
+    # 2b. paid email checks, outside any transaction
     verdicts = await _verify(run, integration, to_check)
     if run.checks:
+        # Split by lead source: each checked email is charged to the source of its lead.
+        source_of = {c.needs_check: lead.source for lead, c in zip(leads, checks, strict=True)}
+        per_source = Counter(source_of.get(email) for email in verdicts)
         async with client_session(client_id) as db:
-            db.add(
+            db.add_all(
                 CostRecord(
                     client_id=client_id,
+                    source=source,
                     kind=CostKind.VERIFICATION,
-                    quantity=run.checks,
-                    cost_usd=settings.verifier_usd_per_check * run.checks,
+                    quantity=n,
+                    cost_usd=settings.verifier_usd_per_check * n,
                     model="millionverifier",
                 )
+                for source, n in per_source.items()
             )
             await db.commit()
 
@@ -313,7 +416,7 @@ async def validate_leads(
                 client = await db.get(Client, client_id)
                 if lead is None or client is None or lead.status != LeadStatus.NEW:
                     continue  # already handled by another run
-                await _finish(db, run, client, lead, check, verdicts)
+                await _finish(db, run, client, lead, check, verdicts, found)
                 await db.commit()
             except Exception:
                 await db.rollback()

@@ -19,6 +19,7 @@ from app.schemas.lead import (
 from app.schemas.review import MessageSetOut
 from app.services import leads as leads_service
 from app.services import review as review_service
+from app.services.costs import lead_spend
 
 router = APIRouter(prefix="/leads", tags=["leads"])
 
@@ -82,6 +83,7 @@ async def get_lead(lead_id: UUID, ctx: Tenant, db: TenantDB) -> LeadDetail:
             "rejected_reason": lead.rejected_reason,
             "last_contacted_at": lead.last_contacted_at,
             "history": [LeadHistoryOut.model_validate(h) for h in history],
+            "cost_usd": await lead_spend(db, ctx.client_id, lead.id),
             "messages": [
                 MessageSetOut.model_validate(m)
                 for m in await review_service.messages_for_lead(db, ctx, lead.id)

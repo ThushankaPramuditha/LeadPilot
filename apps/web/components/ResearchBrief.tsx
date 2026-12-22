@@ -51,11 +51,6 @@ export function ResearchBrief({ research }: { research: Research }) {
       )}
 
       <p>{b.company_summary}</p>
-      {b.what_they_sell && (
-        <p>
-          <b>Sells:</b> {b.what_they_sell}
-        </p>
-      )}
       <p className="muted">{b.icp_fit_reason}</p>
 
       {b.personalization_hooks.length > 0 && (
@@ -85,14 +80,7 @@ export function ResearchBrief({ research }: { research: Research }) {
         </div>
       )}
 
-      {b.person_context.role_focus && (
-        <p>
-          <b>Role focus:</b> {b.person_context.role_focus}
-        </p>
-      )}
-      <List title="Public activity" items={b.person_context.public_activity} />
       <List title="Likely pain points" items={b.likely_pain_points} />
-      <List title="Hiring signals" items={b.hiring_signals} />
       <List title="Tech signals" items={b.tech_signals} />
 
       {research.sources.length > 0 && (

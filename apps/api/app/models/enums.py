@@ -45,6 +45,10 @@ class IntegrationProvider(StrEnum):
     INSTANTLY = "instantly"
     APOLLO = "apollo"
     VERIFIER = "verifier"
+    MONID = "monid"  # company data (funding rounds, LinkedIn company posts)
+    VAYNE = "vayne"  # Sales Navigator searches, run on Vayne's LinkedIn accounts
+    LOOPSTER = "loopster"  # free people search and work emails (Loopster's own data)
+    SNITCHER = "snitcher"  # website visitors: the "key" is the client's Snitcher webhook secret
     SLACK = "slack"  # alerts: the "key" is the client's Slack incoming-webhook URL
 
 
@@ -64,6 +68,13 @@ class CostKind(StrEnum):
 class LeadSourceKind(StrEnum):
     APOLLO = "apollo"
     CSV = "csv"
+    SALES_NAV = "sales_nav"  # a Sales Navigator search, run cookieless (Vayne)
+    # People who reacted to or commented on a competitor's LinkedIn post (cookieless).
+    COMPETITOR_ENGAGEMENT = "competitor_engagement"
+    # People at companies that visited the client's website (Snitcher, then Apollo).
+    WEBSITE_VISITORS = "website_visitors"
+    LOOPSTER = "loopster"  # Loopster's free people search, from the profile
+    HIRING = "hiring"  # people at companies hiring for the profile's roles (Loopster)
 
 
 class SuppressionReason(StrEnum):

@@ -1,8 +1,5 @@
 # DESIGN.md
 
-Design system for the Team Rocket lead generation platform (web app).
-
-The look is taken from the company website, [weareteamrocket.com](https://weareteamrocket.com/), and adapted for a data-heavy SaaS dashboard: same colors, fonts, cards and buttons, but calmer, with more white space and fewer decorations.
 
 > **For AI coding agents:** read this file before building or changing any UI. Use only the tokens and components defined here. Use **shadcn/ui** components styled with these tokens; do not add another component library. If a screen needs something not covered here, follow the closest existing pattern and keep it simple.
 

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.errors import NotFound
 from app.core.tenancy import Tenant, TenantDB
 from app.models.client import Client
-from app.models.enums import UserRole
+from app.models.enums import ClientMode, UserRole
 from app.models.user import User
 from app.services import auth as auth_service
 
@@ -22,6 +22,7 @@ class MeOut(BaseModel):
     role: UserRole
     client_id: uuid.UUID
     client_name: str
+    mode: ClientMode
     has_password: bool
     google_linked: bool
 
@@ -37,20 +38,21 @@ class PasswordChange(BaseModel):
 async def me(ctx: Tenant, db: TenantDB) -> MeOut:
     row = (
         await db.execute(
-            select(User, Client.name)
+            select(User, Client.name, Client.mode)
             .join(Client, Client.id == User.client_id)
             .where(User.id == ctx.user_id, User.client_id == ctx.client_id)
         )
     ).first()
     if row is None:
         raise NotFound("User not found")
-    user, client_name = row
+    user, client_name, mode = row
     return MeOut(
         id=user.id,
         email=user.email,
         role=user.role,
         client_id=user.client_id,
         client_name=client_name,
+        mode=mode,
         has_password=user.password_hash is not None,
         google_linked=(user.auth_provider_id or "").startswith(auth_service.GOOGLE_PREFIX),
     )

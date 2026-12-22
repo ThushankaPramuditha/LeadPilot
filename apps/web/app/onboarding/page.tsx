@@ -4,28 +4,25 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Check } from "lucide-react";
 
-import { IntegrationsSection } from "@/components/onboarding/IntegrationsSection";
-import { MappingSection } from "@/components/onboarding/MappingSection";
 import { ModeSection } from "@/components/onboarding/ModeSection";
+import { CompetitorsCard } from "@/components/CompetitorsCard";
 import { ProfileSection } from "@/components/onboarding/ProfileSection";
+import { StartSection } from "@/components/onboarding/StartSection";
 import { Page, PageHeader } from "@/components/PageHeader";
-import { api, ApiError, type ClientOverview, type IntegrationOut } from "@/lib/api/client";
+import { api, ApiError, type ClientOverview } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 /** Numbered step tiles (DESIGN.md §6.6): black while open, blue with a check when done. */
-function Steps({ setup, mode }: { setup: ClientOverview["setup"]; mode: string }) {
-  const tools = [setup.integrations.heyreach, setup.integrations.instantly].filter(
-    (s) => s === "active",
-  ).length;
-  const campaigns = [setup.linkedin_mapped, setup.email_mapped].filter(Boolean).length;
+function Steps({ overview }: { overview: ClientOverview }) {
+  const { setup, profile } = overview;
+  const started = Boolean(profile.started_at);
   const steps = [
     { id: "profile", title: "Company profile", note: setup.profile_complete ? "Complete" : "Offer and ideal customer", done: setup.profile_complete },
-    { id: "tools", title: "Connect tools", note: `${tools} of 2 sending tools connected`, done: tools === 2 },
-    { id: "campaigns", title: "Choose campaigns", note: `${campaigns} of 2 campaigns chosen`, done: campaigns === 2 },
-    { id: "mode", title: "Approval mode", note: mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
+    { id: "mode", title: "Approval mode", note: profile.mode === "autopilot" ? "Autopilot" : "Copilot", done: true },
+    { id: "start", title: "Start", note: started ? "Running" : "Find your first leads", done: started },
   ];
   return (
-    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-4">
+    <ol className="m-0 grid list-none grid-cols-2 gap-3 p-0 md:grid-cols-3">
       {steps.map((step, i) => (
         <li key={step.id}>
           <a
@@ -57,14 +54,11 @@ function Steps({ setup, mode }: { setup: ClientOverview["setup"]; mode: string }
 
 export default function OnboardingPage() {
   const [overview, setOverview] = useState<ClientOverview | null>(null);
-  const [integrations, setIntegrations] = useState<IntegrationOut[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [o, i] = await Promise.all([api.getClient(), api.listIntegrations()]);
-      setOverview(o);
-      setIntegrations(i);
+      setOverview(await api.getClient());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load your account");
     }
@@ -78,7 +72,7 @@ export default function OnboardingPage() {
     <PageHeader
       section="Onboarding"
       title="Set up your workspace"
-      description="Tell LeadPilot what you sell, connect your sending tools, pick campaigns and choose how much you approve."
+      description="Tell LeadPilot what you sell, choose the approval mode, then press Start. LeadPilot then finds leads, checks their emails, writes the messages and sends them for you."
     />
   );
   if (error)
@@ -99,18 +93,21 @@ export default function OnboardingPage() {
   return (
     <Page narrow>
       {header}
-      <Steps setup={overview.setup} mode={overview.profile.mode} />
+      <Steps overview={overview} />
       <div id="profile" className="scroll-mt-20">
-        <ProfileSection profile={overview.profile} onSaved={setOverview} />
+        <ProfileSection
+          profile={overview.profile}
+          onSaved={setOverview}
+        />
       </div>
-      <div id="tools" className="scroll-mt-20">
-        <IntegrationsSection integrations={integrations} onChanged={refresh} />
-      </div>
-      <div id="campaigns" className="scroll-mt-20">
-        <MappingSection integrations={integrations} onChanged={refresh} />
+      <div id="competitors" className="scroll-mt-20">
+        <CompetitorsCard />
       </div>
       <div id="mode" className="scroll-mt-20">
         <ModeSection mode={overview.profile.mode} onSaved={setOverview} />
+      </div>
+      <div id="start" className="scroll-mt-20">
+        <StartSection overview={overview} onSaved={setOverview} />
       </div>
     </Page>
   );

@@ -40,6 +40,8 @@ class MessageSet(TenantMixin, Base):
     variables: Mapped[dict[str, str]] = mapped_column(JSONB)
     qa_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     qa_passed: Mapped[bool] = mapped_column(default=False)
+    # {channel: angle_used} from the writer, for analytics only (never pushed).
+    angles: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     created_by: Mapped[str] = mapped_column(String(100))  # system:writing | user:<id>
     approved_by: Mapped[str | None] = mapped_column(String(100))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

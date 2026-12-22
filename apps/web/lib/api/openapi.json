@@ -170,6 +170,235 @@
         ]
       }
     },
+    "/api/v1/client/start": {
+      "post": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Start",
+        "description": "Start LeadPilot: find leads now, then every day. 422 lists what is still missing.",
+        "operationId": "start_api_v1_client_start_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/client/pause": {
+      "post": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Pause",
+        "description": "Stop finding new leads (leads already in progress carry on).",
+        "operationId": "pause_api_v1_client_pause_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/client/ai-models": {
+      "get": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Get Ai Models",
+        "description": "The model used for each pipeline step, with prices and typical usage per lead\nso the page can estimate the cost of a choice.",
+        "operationId": "get_ai_models_api_v1_client_ai_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Set Ai Models",
+        "description": "Choose a model per step (null = the .env default). Applies to new work only.",
+        "operationId": "set_ai_models_api_v1_client_ai_models_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIModelsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIModelsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/client/plan": {
+      "get": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Get Plan",
+        "description": "The client's plan (null: none yet) and how much of it is used this month.",
+        "operationId": "get_plan_api_v1_client_plan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPlanOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Choose Plan",
+        "description": "Choose a plan (client admins). No payment step yet: it applies at once, and its\nquota, budget and AI models replace the client's.",
+        "operationId": "choose_plan_api_v1_client_plan_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/client/plans": {
+      "get": {
+        "tags": [
+          "client"
+        ],
+        "summary": "Offered Plans",
+        "description": "The plans a client can choose.",
+        "operationId": "offered_plans_api_v1_client_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanOut"
+                  },
+                  "type": "array",
+                  "title": "Response Offered Plans Api V1 Client Plans Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/integrations": {
       "get": {
         "tags": [
@@ -206,7 +435,7 @@
           "integrations"
         ],
         "summary": "Save Integration",
-        "description": "Validates the key with the provider, then stores it encrypted.",
+        "description": "Validates the key with the provider, then stores it encrypted. Client admins can\nconnect Slack; the other providers are managed by LeadPilot (403).",
         "operationId": "save_integration_api_v1_integrations__provider__put",
         "security": [
           {
@@ -773,6 +1002,68 @@
         }
       }
     },
+    "/api/v1/review/sent": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "List Sent",
+        "description": "Messages already sent, newest first (read-only).",
+        "operationId": "list_sent_api_v1_review_sent_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review/{message_set_id}/approve": {
       "post": {
         "tags": [
@@ -1016,7 +1307,7 @@
           "sourcing"
         ],
         "summary": "Run",
-        "description": "Search Apollo for up to `limit` new leads matching the profile, now. Spends Apollo\ncredits (about one per new person) and checks the monthly budget first. Leads found\ncount toward today's quota, so the daily job then finds that many fewer. Can take up\nto a minute.",
+        "description": "Search for up to `limit` new leads matching the profile, now (Copilot only:\nAutopilot finds leads on its own). Spends data credits (about one per new person)\nand checks the monthly budget first. Leads found count toward today's quota, so the\ndaily job then finds that many fewer. Can take up to a minute.",
         "operationId": "run_api_v1_sourcing_run_post",
         "requestBody": {
           "content": {
@@ -1045,6 +1336,176 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sourcing/sales-nav": {
+      "get": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Recent",
+        "operationId": "recent_api_v1_sourcing_sales_nav_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SalesNavOrderOut"
+                  },
+                  "type": "array",
+                  "title": "Response Recent Api V1 Sourcing Sales Nav Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "sourcing"
+        ],
+        "summary": "Start",
+        "description": "Turn a Sales Navigator people search into leads (Copilot only). Runs on the data\nprovider's own LinkedIn accounts, never ours. Takes minutes to hours; the people\narrive as new leads when it finishes, then go through the usual checks.",
+        "operationId": "start_api_v1_sourcing_sales_nav_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesNavOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesNavOrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/competitors": {
+      "get": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "List Competitors",
+        "operationId": "list_competitors_api_v1_competitors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitorsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/competitors/{competitor_id}": {
+      "delete": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "Remove",
+        "description": "A wrong competitor (a partner, a namesake): never used or suggested again.",
+        "operationId": "remove_api_v1_competitors__competitor_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "competitor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Competitor Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/competitors/refresh": {
+      "post": {
+        "tags": [
+          "competitors"
+        ],
+        "summary": "Refresh",
+        "description": "Look for competitors again now (they are refreshed monthly and on profile edits).",
+        "operationId": "refresh_api_v1_competitors_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompetitorsOut"
                 }
               }
             }
@@ -1347,6 +1808,33 @@
         ]
       }
     },
+    "/api/v1/dashboard/sources": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Dashboard Sources",
+        "description": "Each lead source's results and cost over the last 30 days, and which get less.",
+        "operationId": "dashboard_sources_api_v1_dashboard_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/dashboard/replies": {
       "get": {
         "tags": [
@@ -1637,6 +2125,623 @@
         }
       }
     },
+    "/api/v1/admin/platform-keys": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Platform Keys",
+        "description": "The platform's provider keys every client runs on (keys are never returned).",
+        "operationId": "platform_keys_api_v1_admin_platform_keys_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformKeyOut"
+                  },
+                  "type": "array",
+                  "title": "Response Platform Keys Api V1 Admin Platform Keys Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/platform-keys/{provider}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Save Platform Key",
+        "description": "Checks the key with the provider, then stores it encrypted for every client.",
+        "operationId": "save_platform_key_api_v1_admin_platform_keys__provider__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformKeySaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/platform-keys/{provider}/webhook-secret": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Rotate Webhook Secret",
+        "operationId": "rotate_webhook_secret_api_v1_admin_platform_keys__provider__webhook_secret_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecretOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/sending": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Sending",
+        "operationId": "client_sending_api_v1_admin_clients__client_id__sending_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientSendingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/keys/{provider}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Save Client Key",
+        "description": "Give one client its own key (e.g. its own HeyReach or Instantly workspace). It\nreplaces the platform key for that client only. The key is checked first. A new\nworkspace clears the channel's campaign: choose one from the new workspace.",
+        "operationId": "save_client_key_api_v1_admin_clients__client_id__keys__provider__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientKeySaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove Client Key",
+        "description": "Drop the client's own key: it runs on the platform key again (its campaign for\nthat channel is cleared, as it was in the client's workspace).",
+        "operationId": "remove_client_key_api_v1_admin_clients__client_id__keys__provider__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientKeyRemoved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/campaigns/{provider}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Campaigns",
+        "description": "Campaigns in the workspace this client sends from.",
+        "operationId": "client_campaigns_api_v1_admin_clients__client_id__campaigns__provider__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IntegrationProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CampaignOut"
+                  },
+                  "title": "Response Client Campaigns Api V1 Admin Clients  Client Id  Campaigns  Provider  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/campaign-mappings": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Client Campaign Mappings",
+        "description": "Each campaign is checked against the live campaign list of the client's workspace.",
+        "operationId": "client_campaign_mappings_api_v1_admin_clients__client_id__campaign_mappings_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignMappingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignMappingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/plans": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Plans",
+        "description": "Every plan, offered or not, with how many clients are on it.",
+        "operationId": "plans_api_v1_admin_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanOut"
+                  },
+                  "type": "array",
+                  "title": "Response Plans Api V1 Admin Plans Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Plan",
+        "operationId": "create_plan_api_v1_admin_plans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/plans/{plan_id}": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Plan",
+        "description": "Replaces the plan and re-applies it to every client on it.",
+        "operationId": "update_plan_api_v1_admin_plans__plan_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/clients/{client_id}/plan": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Assign Plan",
+        "description": "Put a client on a plan (its quota, budget and AI models follow the plan).",
+        "operationId": "assign_plan_api_v1_admin_clients__client_id__plan_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanAssign"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientPlanOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/webhooks/heyreach/{client_id}": {
       "post": {
         "tags": [
@@ -1723,6 +2828,49 @@
         }
       }
     },
+    "/webhooks/snitcher/{client_id}": {
+      "post": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Snitcher Webhook",
+        "operationId": "snitcher_webhook_webhooks_snitcher__client_id__post",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -1766,6 +2914,92 @@
   },
   "components": {
     "schemas": {
+      "AIModelsOut": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepModelOut"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOptionOut"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "web_search_usd": {
+            "type": "string",
+            "title": "Web Search Usd"
+          },
+          "set_by_plan": {
+            "type": "boolean",
+            "title": "Set By Plan",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps",
+          "models",
+          "web_search_usd"
+        ],
+        "title": "AIModelsOut"
+      },
+      "AIModelsUpdate": {
+        "properties": {
+          "research": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research"
+          },
+          "structure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structure"
+          },
+          "writing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writing"
+          },
+          "qa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AIModelsUpdate",
+        "description": "A model id per step; null = use the .env default."
+      },
       "Body_upload_leads_api_v1_uploads_leads_post": {
         "properties": {
           "file": {
@@ -2127,6 +3361,29 @@
             ],
             "title": "Budget"
           },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
           "spend_month": {
             "type": "string",
             "title": "Spend Month"
@@ -2196,6 +3453,7 @@
           "mode",
           "created_at",
           "budget",
+          "plan",
           "spend_month",
           "leads",
           "integrations",
@@ -2209,6 +3467,128 @@
           "problems"
         ],
         "title": "ClientHealthOut"
+      },
+      "ClientKeyOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client",
+                  "platform"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "owner",
+          "status"
+        ],
+        "title": "ClientKeyOut"
+      },
+      "ClientKeyRemoved": {
+        "properties": {
+          "campaign_cleared": {
+            "type": "boolean",
+            "title": "Campaign Cleared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "campaign_cleared"
+        ],
+        "title": "ClientKeyRemoved"
+      },
+      "ClientKeySaved": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "client",
+                  "platform"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret",
+            "description": "Shown once, when first created: this client's webhook secret for its own workspace (HeyReach: ?token= on the URL; Instantly: X-Webhook-Secret header)"
+          },
+          "webhook_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Url"
+          },
+          "campaign_cleared": {
+            "type": "boolean",
+            "title": "Campaign Cleared",
+            "description": "The channel's campaign was in the other workspace and was removed; choose one from the new workspace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "owner",
+          "status",
+          "webhook_secret",
+          "campaign_cleared"
+        ],
+        "title": "ClientKeySaved",
+        "description": "A client's own key, saved by a platform admin."
       },
       "ClientMode": {
         "type": "string",
@@ -2234,6 +3614,41 @@
         ],
         "title": "ClientOverview"
       },
+      "ClientPlanOut": {
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leads_this_month": {
+            "type": "integer",
+            "title": "Leads This Month"
+          },
+          "spend_this_month": {
+            "type": "string",
+            "title": "Spend This Month"
+          },
+          "users": {
+            "type": "integer",
+            "title": "Users"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "leads_this_month",
+          "spend_this_month",
+          "users"
+        ],
+        "title": "ClientPlanOut",
+        "description": "A client's plan and how much of it is used this month."
+      },
       "ClientProfileOut": {
         "properties": {
           "id": {
@@ -2258,6 +3673,17 @@
               }
             ],
             "title": "Offer"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
           },
           "icp": {
             "$ref": "#/components/schemas/IcpProfile"
@@ -2298,6 +3724,30 @@
           "daily_lead_quota": {
             "type": "integer",
             "title": "Daily Lead Quota"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           }
         },
         "type": "object",
@@ -2327,6 +3777,13 @@
             "type": "string",
             "maxLength": 5000,
             "title": "Offer",
+            "default": ""
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "Website",
+            "description": "The company's website",
             "default": ""
           },
           "icp": {
@@ -2383,6 +3840,185 @@
         ],
         "title": "ClientProfileUpdate",
         "description": "PUT /client/profile: the whole editable profile."
+      },
+      "ClientSendingOut": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Client Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ClientKeyOut"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "webhook_urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Webhook Urls"
+          },
+          "mappings": {
+            "$ref": "#/components/schemas/CampaignMappingsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "name",
+          "keys",
+          "webhook_urls",
+          "mappings"
+        ],
+        "title": "ClientSendingOut",
+        "description": "What a platform admin needs to set up one client's sending."
+      },
+      "CompetitorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "linkedin_url": {
+            "type": "string",
+            "title": "Linkedin Url"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "followers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followers"
+          },
+          "found_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Found At"
+          },
+          "leads_found": {
+            "type": "integer",
+            "title": "Leads Found",
+            "default": 0
+          },
+          "leads_qualified": {
+            "type": "integer",
+            "title": "Leads Qualified",
+            "default": 0
+          },
+          "paused_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "domain",
+          "linkedin_url",
+          "reason",
+          "confidence",
+          "followers",
+          "found_at"
+        ],
+        "title": "CompetitorOut"
+      },
+      "CompetitorsOut": {
+        "properties": {
+          "competitors": {
+            "items": {
+              "$ref": "#/components/schemas/CompetitorOut"
+            },
+            "type": "array",
+            "title": "Competitors"
+          },
+          "found_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found At"
+          },
+          "engagers_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engagers Checked At"
+          },
+          "refresh_queued": {
+            "type": "boolean",
+            "title": "Refresh Queued",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "competitors",
+          "found_at",
+          "engagers_checked_at"
+        ],
+        "title": "CompetitorsOut"
       },
       "CostsOut": {
         "properties": {
@@ -2523,7 +4159,7 @@
           "evidence": {
             "type": "string",
             "title": "Evidence",
-            "description": "What in the notes shows this"
+            "description": "What in the notes shows this, in one short sentence"
           },
           "source_url": {
             "type": "string",
@@ -2621,6 +4257,33 @@
         ],
         "title": "ExportIn"
       },
+      "FundingSignal": {
+        "properties": {
+          "within_days": {
+            "type": "integer",
+            "maximum": 730.0,
+            "minimum": 30.0,
+            "title": "Within Days",
+            "default": 180
+          },
+          "min_amount_usd": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Amount Usd",
+            "description": "Latest round, USD"
+          }
+        },
+        "type": "object",
+        "title": "FundingSignal",
+        "description": "Only companies that raised money recently: budget to spend, pressure to grow."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2633,6 +4296,68 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HiringLeads": {
+        "properties": {
+          "job_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Job Titles",
+            "description": "Roles in the company's open job posts"
+          },
+          "posted_within_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Posted Within Days",
+            "default": 30
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_titles"
+        ],
+        "title": "HiringLeads",
+        "description": "Find leads at companies hiring for these roles: a lead source of its own (it does\nnot narrow the other searches, unlike ``HiringSignal``)."
+      },
+      "HiringSignal": {
+        "properties": {
+          "job_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Job Titles",
+            "description": "Roles in the company's open job posts"
+          },
+          "posted_within_days": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Posted Within Days",
+            "default": 30
+          },
+          "min_open_jobs": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Min Open Jobs",
+            "description": "Open jobs, any role",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_titles"
+        ],
+        "title": "HiringSignal",
+        "description": "Only companies hiring now for these roles: a sign they need help with that work."
       },
       "IcpProfile": {
         "properties": {
@@ -2707,6 +4432,46 @@
             "maxItems": 50,
             "title": "Locations",
             "description": "Matched as substrings"
+          },
+          "hiring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hiring_leads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringLeads"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "funding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundingSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tech": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TechSignal"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2718,12 +4483,28 @@
           "provider": {
             "$ref": "#/components/schemas/IntegrationProvider"
           },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "client",
+              "platform"
+            ],
+            "title": "Owner",
+            "description": "client: the client's own key; platform: managed by LeadPilot"
+          },
           "status": {
             "$ref": "#/components/schemas/IntegrationStatus"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Updated At"
           },
           "webhook_url": {
@@ -2746,6 +4527,7 @@
         "type": "object",
         "required": [
           "provider",
+          "owner",
           "status",
           "updated_at",
           "webhook_url",
@@ -2760,6 +4542,10 @@
           "instantly",
           "apollo",
           "verifier",
+          "monid",
+          "vayne",
+          "loopster",
+          "snitcher",
           "slack"
         ],
         "title": "IntegrationProvider"
@@ -2784,12 +4570,28 @@
           "provider": {
             "$ref": "#/components/schemas/IntegrationProvider"
           },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "client",
+              "platform"
+            ],
+            "title": "Owner",
+            "description": "client: the client's own key; platform: managed by LeadPilot"
+          },
           "status": {
             "$ref": "#/components/schemas/IntegrationStatus"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Updated At"
           },
           "webhook_url": {
@@ -2824,6 +4626,7 @@
         "type": "object",
         "required": [
           "provider",
+          "owner",
           "status",
           "updated_at",
           "webhook_url",
@@ -3010,6 +4813,20 @@
             ],
             "title": "Status Reason"
           },
+          "signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeadSignal"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signals"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3122,6 +4939,11 @@
             "type": "array",
             "title": "Messages",
             "default": []
+          },
+          "cost_usd": {
+            "type": "string",
+            "title": "Cost Usd",
+            "default": "0"
           }
         },
         "type": "object",
@@ -3313,6 +5135,20 @@
             ],
             "title": "Status Reason"
           },
+          "signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LeadSignal"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signals"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3467,11 +5303,67 @@
         ],
         "title": "LeadProgressOut"
       },
+      "LeadSignal": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hiring",
+              "funding",
+              "tech",
+              "new_role",
+              "post",
+              "visit",
+              "news",
+              "engaged"
+            ],
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "LeadSignal",
+        "description": "Why a lead was picked now. Shown to the client and given to the writer as a fact."
+      },
       "LeadSourceKind": {
         "type": "string",
         "enum": [
           "apollo",
-          "csv"
+          "csv",
+          "sales_nav",
+          "competitor_engagement",
+          "website_visitors",
+          "loopster",
+          "hiring"
         ],
         "title": "LeadSourceKind"
       },
@@ -3560,6 +5452,9 @@
             "type": "string",
             "title": "Client Name"
           },
+          "mode": {
+            "$ref": "#/components/schemas/ClientMode"
+          },
           "has_password": {
             "type": "boolean",
             "title": "Has Password"
@@ -3576,6 +5471,7 @@
           "role",
           "client_id",
           "client_name",
+          "mode",
           "has_password",
           "google_linked"
         ],
@@ -3618,6 +5514,20 @@
               }
             ]
           },
+          "angles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angles"
+          },
           "created_by": {
             "type": "string",
             "title": "Created By"
@@ -3644,6 +5554,30 @@
               }
             ],
             "title": "Approved At"
+          },
+          "pushed_linkedin_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pushed Linkedin At"
+          },
+          "pushed_email_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pushed Email At"
           },
           "created_at": {
             "type": "string",
@@ -3677,6 +5611,70 @@
           "mode"
         ],
         "title": "ModeUpdate"
+      },
+      "ModelOptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "input_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Usd Per Million"
+          },
+          "cached_input_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Input Usd Per Million"
+          },
+          "output_usd_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Usd Per Million"
+          },
+          "selectable": {
+            "type": "boolean",
+            "title": "Selectable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "note",
+          "input_usd_per_million",
+          "cached_input_usd_per_million",
+          "output_usd_per_million",
+          "selectable"
+        ],
+        "title": "ModelOptionOut"
       },
       "OnboardingDraft": {
         "properties": {
@@ -3820,35 +5818,12 @@
         ],
         "title": "PasswordChange"
       },
-      "PersonContext": {
-        "properties": {
-          "role_focus": {
-            "type": "string",
-            "title": "Role Focus",
-            "description": "What this person is likely responsible for at work"
-          },
-          "public_activity": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Public Activity",
-            "description": "Professional public activity only: talks, posts, articles, interviews"
-          }
-        },
-        "type": "object",
-        "required": [
-          "role_focus",
-          "public_activity"
-        ],
-        "title": "PersonContext"
-      },
       "PersonalizationHook": {
         "properties": {
           "hook": {
             "type": "string",
             "title": "Hook",
-            "description": "A specific, verifiable detail an opening line could use"
+            "description": "A specific, verifiable detail an opening line could use; at most 25 words"
           },
           "source_url": {
             "type": "string",
@@ -3872,6 +5847,389 @@
           "confidence"
         ],
         "title": "PersonalizationHook"
+      },
+      "PlanAssign": {
+        "properties": {
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id",
+            "description": "null: no plan; limits are then set by hand"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id"
+        ],
+        "title": "PlanAssign"
+      },
+      "PlanChoice": {
+        "properties": {
+          "plan_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Plan Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id"
+        ],
+        "title": "PlanChoice",
+        "description": "A client choosing its own plan (no payment step yet: it applies at once)."
+      },
+      "PlanIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Key",
+            "description": "e.g. growth; lowercase, dashes"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "price_usd_month": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price Usd Month"
+          },
+          "leads_per_month": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Leads Per Month"
+          },
+          "daily_lead_quota": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Daily Lead Quota"
+          },
+          "monthly_budget_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Monthly Budget Usd"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Channels"
+          },
+          "linkedin_accounts": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Linkedin Accounts"
+          },
+          "inboxes": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Inboxes"
+          },
+          "seats": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Seats"
+          },
+          "ai_models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Ai Models",
+            "description": "step -> model id"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          },
+          "sort_order": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "price_usd_month",
+          "leads_per_month",
+          "daily_lead_quota",
+          "monthly_budget_usd",
+          "channels",
+          "linkedin_accounts",
+          "inboxes",
+          "seats"
+        ],
+        "title": "PlanIn",
+        "description": "Create or replace a plan (platform admins)."
+      },
+      "PlanOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Key",
+            "description": "e.g. growth; lowercase, dashes"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "price_usd_month": {
+            "type": "string",
+            "title": "Price Usd Month"
+          },
+          "leads_per_month": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Leads Per Month"
+          },
+          "daily_lead_quota": {
+            "type": "integer",
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Daily Lead Quota"
+          },
+          "monthly_budget_usd": {
+            "type": "string",
+            "title": "Monthly Budget Usd"
+          },
+          "channels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Channels"
+          },
+          "linkedin_accounts": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Linkedin Accounts"
+          },
+          "inboxes": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Inboxes"
+          },
+          "seats": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Seats"
+          },
+          "ai_models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Ai Models",
+            "description": "step -> model id"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          },
+          "sort_order": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Sort Order",
+            "default": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "clients": {
+            "type": "integer",
+            "title": "Clients",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "price_usd_month",
+          "leads_per_month",
+          "daily_lead_quota",
+          "monthly_budget_usd",
+          "channels",
+          "linkedin_accounts",
+          "inboxes",
+          "seats",
+          "id"
+        ],
+        "title": "PlanOut"
+      },
+      "PlatformKeyOut": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "has_webhook_secret": {
+            "type": "boolean",
+            "title": "Has Webhook Secret"
+          },
+          "sends_webhooks": {
+            "type": "boolean",
+            "title": "Sends Webhooks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "status",
+          "updated_at",
+          "has_webhook_secret",
+          "sends_webhooks"
+        ],
+        "title": "PlatformKeyOut",
+        "description": "A platform key's state. The key itself is never returned."
+      },
+      "PlatformKeySaved": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/IntegrationProvider"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "has_webhook_secret": {
+            "type": "boolean",
+            "title": "Has Webhook Secret"
+          },
+          "sends_webhooks": {
+            "type": "boolean",
+            "title": "Sends Webhooks"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret",
+            "description": "Shown once, when first created. Store it in the provider's webhook settings for every client's webhook URL."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "status",
+          "updated_at",
+          "has_webhook_secret",
+          "sends_webhooks",
+          "webhook_secret"
+        ],
+        "title": "PlatformKeySaved"
       },
       "ProgressIn": {
         "properties": {
@@ -3943,28 +6301,60 @@
             "type": "string",
             "enum": [
               "unsupported_fact",
+              "unsupported_client_claim",
               "wrong_name",
               "placeholder",
+              "empty",
               "too_long",
+              "too_short",
               "banned_claim",
+              "avoid_phrase",
+              "offensive",
               "off_brand",
               "other"
             ],
             "title": "Type"
           },
-          "detail": {
-            "type": "string",
-            "title": "Detail",
-            "description": "What is wrong, specifically, so a writer can fix it"
-          },
           "severity": {
             "type": "string",
             "enum": [
-              "blocker",
-              "suggestion"
+              "critical",
+              "minor"
             ],
             "title": "Severity",
-            "default": "blocker"
+            "default": "critical"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "What is wrong, specifically"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence"
+          },
+          "suggested_fix": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Fix"
+          },
+          "fixed": {
+            "type": "boolean",
+            "title": "Fixed",
+            "default": false
           }
         },
         "type": "object",
@@ -3995,6 +6385,19 @@
               "llm"
             ],
             "title": "Stage"
+          },
+          "trimmed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trimmed",
+            "default": []
+          },
+          "fixed": {
+            "type": "integer",
+            "title": "Fixed",
+            "default": 0
           }
         },
         "type": "object",
@@ -4010,7 +6413,7 @@
           "fact": {
             "type": "string",
             "title": "Fact",
-            "description": "One sentence, from the research notes"
+            "description": "At most 25 words, from the notes"
           },
           "date": {
             "type": "string",
@@ -4304,49 +6707,40 @@
         "properties": {
           "company_summary": {
             "type": "string",
-            "title": "Company Summary"
-          },
-          "what_they_sell": {
-            "type": "string",
-            "title": "What They Sell"
+            "title": "Company Summary",
+            "description": "What the company does and for whom; at most 40 words"
           },
           "recent_events": {
             "items": {
               "$ref": "#/components/schemas/RecentEvent"
             },
             "type": "array",
-            "title": "Recent Events"
-          },
-          "hiring_signals": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Hiring Signals"
-          },
-          "tech_signals": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Tech Signals"
-          },
-          "person_context": {
-            "$ref": "#/components/schemas/PersonContext"
-          },
-          "likely_pain_points": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Likely Pain Points"
+            "title": "Recent Events",
+            "description": "At most 3, last 12 months, most useful first"
           },
           "personalization_hooks": {
             "items": {
               "$ref": "#/components/schemas/PersonalizationHook"
             },
             "type": "array",
-            "title": "Personalization Hooks"
+            "title": "Personalization Hooks",
+            "description": "At most 3, best first"
+          },
+          "likely_pain_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Likely Pain Points",
+            "description": "At most 3, each at most 15 words, related to what the client solves"
+          },
+          "tech_signals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tech Signals",
+            "description": "Only tools relevant to the client's offer; usually empty"
           },
           "icp_fit_score": {
             "type": "integer",
@@ -4355,7 +6749,8 @@
           },
           "icp_fit_reason": {
             "type": "string",
-            "title": "Icp Fit Reason"
+            "title": "Icp Fit Reason",
+            "description": "At most 20 words"
           },
           "do_not_contact_flags": {
             "items": {
@@ -4368,13 +6763,10 @@
         "type": "object",
         "required": [
           "company_summary",
-          "what_they_sell",
           "recent_events",
-          "hiring_signals",
-          "tech_signals",
-          "person_context",
-          "likely_pain_points",
           "personalization_hooks",
+          "likely_pain_points",
+          "tech_signals",
           "icp_fit_score",
           "icp_fit_reason",
           "do_not_contact_flags"
@@ -4574,6 +6966,105 @@
         ],
         "title": "RowErrorOut"
       },
+      "SalesNavOrderIn": {
+        "properties": {
+          "search_url": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 10,
+            "title": "Search Url",
+            "description": "URL of a Sales Navigator people search"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 2500.0,
+            "minimum": 25.0,
+            "title": "Limit",
+            "description": "How many people at most",
+            "default": 100
+          }
+        },
+        "type": "object",
+        "required": [
+          "search_url"
+        ],
+        "title": "SalesNavOrderIn"
+      },
+      "SalesNavOrderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "search_url": {
+            "type": "string",
+            "title": "Search Url"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "scraped": {
+            "type": "integer",
+            "title": "Scraped"
+          },
+          "leads_created": {
+            "type": "integer",
+            "title": "Leads Created"
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "search_url",
+          "limit",
+          "status",
+          "scraped",
+          "leads_created",
+          "duplicates",
+          "error",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "SalesNavOrderOut"
+      },
       "SetupStatus": {
         "properties": {
           "profile_complete": {
@@ -4597,6 +7088,14 @@
           "email_mapped": {
             "type": "boolean",
             "title": "Email Mapped"
+          },
+          "start_blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Start Blockers",
+            "default": []
           }
         },
         "type": "object",
@@ -4626,6 +7125,167 @@
           "title"
         ],
         "title": "SourceOut"
+      },
+      "SourcePerformance": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "leads": {
+            "type": "integer",
+            "title": "Leads"
+          },
+          "qualified": {
+            "type": "integer",
+            "title": "Qualified"
+          },
+          "contacted": {
+            "type": "integer",
+            "title": "Contacted"
+          },
+          "replied": {
+            "type": "integer",
+            "title": "Replied"
+          },
+          "interested": {
+            "type": "integer",
+            "title": "Interested"
+          },
+          "spend": {
+            "type": "string",
+            "title": "Spend"
+          },
+          "spend_month": {
+            "type": "string",
+            "title": "Spend Month"
+          },
+          "cost_per_qualified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Qualified"
+          },
+          "cost_per_reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Reply"
+          },
+          "judged": {
+            "type": "boolean",
+            "title": "Judged"
+          },
+          "unpriced_credits": {
+            "type": "integer",
+            "title": "Unpriced Credits"
+          },
+          "cut_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut Reason"
+          },
+          "cap_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "leads",
+          "qualified",
+          "contacted",
+          "replied",
+          "interested",
+          "spend",
+          "spend_month",
+          "cost_per_qualified",
+          "cost_per_reply",
+          "judged",
+          "unpriced_credits",
+          "cut_reason",
+          "cap_usd"
+        ],
+        "title": "SourcePerformance"
+      },
+      "SourcesReport": {
+        "properties": {
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "min_leads": {
+            "type": "integer",
+            "title": "Min Leads"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourcePerformance"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "other_spend": {
+            "type": "string",
+            "title": "Other Spend"
+          },
+          "best": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          }
+        },
+        "type": "object",
+        "required": [
+          "window_days",
+          "min_leads",
+          "sources",
+          "other_spend",
+          "best",
+          "budget"
+        ],
+        "title": "SourcesReport"
       },
       "SourcingRunIn": {
         "properties": {
@@ -4708,6 +7368,104 @@
           "lead_ids"
         ],
         "title": "SourcingRunOut"
+      },
+      "StepModelOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "research",
+              "structure",
+              "writing",
+              "qa"
+            ],
+            "title": "Step"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "chosen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "recommended": {
+            "type": "string",
+            "title": "Recommended"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "web_searches": {
+            "type": "integer",
+            "title": "Web Searches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "label",
+          "description",
+          "chosen",
+          "default",
+          "recommended",
+          "input_tokens",
+          "output_tokens",
+          "web_searches"
+        ],
+        "title": "StepModelOut"
+      },
+      "TechSignal": {
+        "properties": {
+          "uses_any": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Uses Any",
+            "description": "Tool names"
+          },
+          "not_using": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Not Using",
+            "description": "Tool names"
+          }
+        },
+        "type": "object",
+        "title": "TechSignal",
+        "description": "Companies by the tools they use: a tool you work with, or one you replace."
       },
       "UploadResult": {
         "properties": {
@@ -4842,6 +7600,20 @@
           "status"
         ],
         "title": "WebhookAck"
+      },
+      "WebhookSecretOut": {
+        "properties": {
+          "webhook_secret": {
+            "type": "string",
+            "title": "Webhook Secret",
+            "description": "Shown once; the previous secret stops working"
+          }
+        },
+        "type": "object",
+        "required": [
+          "webhook_secret"
+        ],
+        "title": "WebhookSecretOut"
       },
       "WeekReplies": {
         "properties": {

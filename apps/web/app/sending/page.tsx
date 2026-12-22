@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -9,8 +8,14 @@ import { Mail, UserRound } from "lucide-react";
 import { IconTile } from "@/components/IconTile";
 import { Page, PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { api, ApiError, type Channel, type ChannelStatus } from "@/lib/api/client";
+import {
+  api,
+  ApiError,
+  type Channel,
+  type ChannelStatus,
+} from "@/lib/api/client";
 
+// Clients never see the sending tools' names; the CSV hand-off is for platform admins.
 const LABELS: Record<Channel, { name: string; tool: string; hint: string }> = {
   linkedin: {
     name: "LinkedIn",
@@ -33,7 +38,15 @@ function save(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function ChannelCard({ status, onChange }: { status: ChannelStatus; onChange: () => void }) {
+function ChannelCard({
+  status,
+  onChange,
+  superadmin,
+}: {
+  status: ChannelStatus;
+  onChange: () => void;
+  superadmin: boolean;
+}) {
   const label = LABELS[status.channel];
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -71,45 +84,57 @@ function ChannelCard({ status, onChange }: { status: ChannelStatus; onChange: ()
       <header className="flex flex-wrap items-center gap-3">
         <IconTile icon={status.channel === "email" ? Mail : UserRound} />
         <h2>{label.name}</h2>
-        <Badge variant={status.ready ? "success" : "secondary"} className="ml-auto">
+        <Badge
+          variant={status.ready ? "success" : "secondary"}
+          className="ml-auto"
+        >
           <span
             className={`size-1.5 rounded-full ${status.ready ? "bg-success" : "bg-subtle"}`}
             aria-hidden
           />
-          {status.ready ? `${label.tool}: sending automatically` : `${label.tool}: not connected`}
+          {status.ready ? "Sending automatically" : "Being set up"}
         </Badge>
       </header>
       <p className="m-0">
-        <strong className="font-heading text-h2 tabular-nums">{status.waiting}</strong> approved
-        lead(s) waiting on {label.name}.
+        <strong className="font-heading text-h2 tabular-nums">
+          {status.waiting}
+        </strong>{" "}
+        approved lead(s) waiting on {label.name}.
       </p>
       {status.ready ? (
         <p className="m-0 muted">
-          Approved leads are pushed every few minutes
-          {status.channel === "email" ? ", email after the LinkedIn stagger" : ""}.
+          Approved leads are sent every few minutes
+          {status.channel === "email" ? ", email a little after LinkedIn" : ""}.
         </p>
       ) : (
         <p className="m-0 muted">
-          {status.problem}. Set it up in <Link href="/onboarding">Onboarding</Link>, or send by
-          hand: download the CSV, then mark the leads as sent once they are in {label.tool}.{" "}
-          {label.hint}
+          {status.problem}. LeadPilot takes care of this; approved leads wait
+          here and are sent as soon as it is ready.
         </p>
       )}
-      <div className="actions">
-        <Button
-          variant="secondary"
-          disabled={busy || status.waiting === 0}
-          onClick={() => exportCsv(false)}
-        >
-          Download CSV
-        </Button>
-        <Button
-          disabled={busy || status.waiting === 0}
-          onClick={() => exportCsv(true)}
-        >
-          Download &amp; mark as sent
-        </Button>
-      </div>
+      {superadmin && !status.ready && (
+        <p className="m-0 small muted">
+          Platform admin: send by hand instead. Download the CSV, then mark the
+          leads as sent once they are in {label.tool}. {label.hint}
+        </p>
+      )}
+      {superadmin && (
+        <div className="actions">
+          <Button
+            variant="secondary"
+            disabled={busy || status.waiting === 0}
+            onClick={() => exportCsv(false)}
+          >
+            Download CSV
+          </Button>
+          <Button
+            disabled={busy || status.waiting === 0}
+            onClick={() => exportCsv(true)}
+          >
+            Download &amp; mark as sent
+          </Button>
+        </div>
+      )}
       {note && <p className="muted">{note}</p>}
       {error && <p className="error">{error}</p>}
     </section>
@@ -119,6 +144,14 @@ function ChannelCard({ status, onChange }: { status: ChannelStatus; onChange: ()
 export default function SendingPage() {
   const [channels, setChannels] = useState<ChannelStatus[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [superadmin, setSuperadmin] = useState(false);
+
+  useEffect(() => {
+    api
+      .me()
+      .then((me) => setSuperadmin(me.role === "platform_admin"))
+      .catch(() => setSuperadmin(false));
+  }, []);
 
   const load = useCallback(() => {
     api
@@ -136,16 +169,23 @@ export default function SendingPage() {
         title="Sending"
         description={
           <>
-            Approved leads go to HeyReach (LinkedIn) and Instantly (email) once those are
-            connected and a campaign is mapped. Until then, export them as CSV. &quot;Mark as
-            sent&quot; records the hand-off so a lead is never sent twice.
+            LeadPilot sends your approved leads on LinkedIn and by email. Here
+            you can see whether each channel is sending and how many leads are
+            waiting.
           </>
         }
       />
       {error && <p className="error">{error}</p>}
       {channels === null && !error && <p className="muted">Loading…</p>}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {channels?.map((c) => <ChannelCard key={c.channel} status={c} onChange={load} />)}
+        {channels?.map((c) => (
+          <ChannelCard
+            key={c.channel}
+            status={c}
+            onChange={load}
+            superadmin={superadmin}
+          />
+        ))}
       </div>
     </Page>
   );

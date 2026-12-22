@@ -38,8 +38,10 @@ export function LeadUpload({ onUploaded }: { onUploaded: (result: UploadResult) 
         <div className="min-w-0 flex-1 basis-80">
           <h3>Import leads from CSV</h3>
           <p className="small muted">
-            Needs an email or LinkedIn URL per row. Recognised columns include first name, last
-            name, title, company, website, email, LinkedIn URL, employees, industry, country.
+            Needs an email or LinkedIn URL per row, or a full name and company: LeadPilot then
+            looks the work email up for the ones that fit. Recognised columns include first
+            name, last name, title, company, website, email, LinkedIn URL, employees, industry,
+            country.
           </p>
         </div>
         <label

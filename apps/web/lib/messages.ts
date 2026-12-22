@@ -10,28 +10,48 @@ export const VARIABLE_LABELS: Record<string, string> = {
   email_3_body: "Email · close-out",
 };
 
-// Mirrors the API's QA limits (app/agents/qa/checks.py; li_invite from LI_INVITE_MAX_CHARS).
-export const MAX_CHARS: Record<string, number> = {
-  li_invite: 280,
-  li_msg_1: 1000,
-  li_followup_1: 700,
-  li_followup_2: 500,
-  email_1_subject: 80,
-  email_1_body: 1200,
-  email_2_body: 900,
-  email_3_body: 600,
+// Mirrors the API's length limits (app/agents/writing/schemas.py): LinkedIn in
+// characters, email in words. Over a limit QA shortens the text once; it never blocks.
+export const CHAR_LIMITS: Record<string, number> = {
+  li_invite: 200,
+  li_msg_1: 400,
+  li_followup_1: 250,
+  li_followup_2: 200,
 };
+export const WORD_LIMITS: Record<string, [number, number]> = {
+  email_1_subject: [2, 5],
+  email_1_body: [50, 90],
+  email_2_body: [25, 50],
+  email_3_body: [15, 35],
+};
+
+export const wordCount = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
+
+/** "123/400" or "64 words · 50–90", and whether it is over the limit. */
+export function lengthOf(name: string, text: string): { label: string; over: boolean } {
+  if (name in CHAR_LIMITS) {
+    const limit = CHAR_LIMITS[name];
+    return { label: `${text.length}/${limit}`, over: text.length > limit };
+  }
+  const [low, high] = WORD_LIMITS[name] ?? [0, Infinity];
+  const n = wordCount(text);
+  return { label: `${n} words · ${low}–${high}`, over: n > high };
+}
 
 export const orderedVariables = (variables: Record<string, string>) =>
   Object.keys(VARIABLE_LABELS).filter((name) => name in variables);
 
-/** Callout class and label prefix for a QA issue: blockers fail QA, suggestions do not. */
-export function issueStyle(issue: { severity?: string; type: string }): {
-  className: string;
-  label: string;
-} {
+type Issue = { severity?: string; type: string; fixed?: boolean };
+
+/** Critical issues QA could not fix: these keep a lead in review. */
+export const openCriticals = (issues: Issue[]) =>
+  issues.filter((i) => i.severity !== "minor" && !i.fixed).length;
+
+/** Callout class and label prefix for a QA issue: only open critical issues fail QA. */
+export function issueStyle(issue: Issue): { className: string; label: string } {
   const type = issue.type.replaceAll("_", " ");
-  return issue.severity === "suggestion"
-    ? { className: "issue-suggestion", label: `suggestion (${type})` }
+  if (issue.fixed) return { className: "issue-suggestion", label: `fixed by QA (${type})` };
+  return issue.severity === "minor"
+    ? { className: "issue-suggestion", label: `note (${type})` }
     : { className: "issue-blocker", label: type };
 }

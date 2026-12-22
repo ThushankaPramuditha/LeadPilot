@@ -6,6 +6,7 @@ from app.api import (
     admin,
     campaign_mappings,
     client,
+    competitors,
     integrations,
     leads,
     me,
@@ -13,6 +14,7 @@ from app.api import (
     replies,
     reports,
     review,
+    sales_nav,
     sending,
     sourcing,
     uploads,
@@ -31,6 +33,8 @@ api_router.include_router(leads.router)
 api_router.include_router(review.router)
 api_router.include_router(sending.router)
 api_router.include_router(sourcing.router)
+api_router.include_router(sales_nav.router)
+api_router.include_router(competitors.router)
 api_router.include_router(replies.router)
 api_router.include_router(reports.router)
 api_router.include_router(users.router)

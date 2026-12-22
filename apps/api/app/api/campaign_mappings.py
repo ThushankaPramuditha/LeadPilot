@@ -16,7 +16,7 @@ from app.services import campaign_mappings as mappings_service
 router = APIRouter(prefix="/campaign-mappings", tags=["campaign_mappings"])
 
 
-def _out(rows: Sequence[CampaignMapping]) -> CampaignMappingsOut:
+def mappings_out(rows: Sequence[CampaignMapping]) -> CampaignMappingsOut:
     return CampaignMappingsOut(
         mappings=[
             CampaignMappingOut(
@@ -33,7 +33,7 @@ def _out(rows: Sequence[CampaignMapping]) -> CampaignMappingsOut:
 
 @router.get("", response_model=CampaignMappingsOut)
 async def get_mappings(ctx: Tenant, db: TenantDB) -> CampaignMappingsOut:
-    return _out(await mappings_service.list_mappings(db, ctx))
+    return mappings_out(await mappings_service.list_mappings(db, ctx))
 
 
 @router.put("", response_model=CampaignMappingsOut)
@@ -41,4 +41,4 @@ async def replace_mappings(
     body: CampaignMappingsUpdate, ctx: AdminTenant, db: TenantDB
 ) -> CampaignMappingsOut:
     """Each campaign is checked against the provider's live campaign list."""
-    return _out(await mappings_service.replace_mappings(db, ctx, body.mappings))
+    return mappings_out(await mappings_service.replace_mappings(db, ctx, body.mappings))

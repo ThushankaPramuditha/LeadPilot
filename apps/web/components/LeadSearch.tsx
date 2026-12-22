@@ -18,11 +18,8 @@ function skippedText(reason: string): { text: string; fix?: { href: string; labe
       text: "Your profile needs an offer and an ideal customer first.",
       fix: { href: "/onboarding#profile", label: "Complete the profile" },
     };
-  if (reason === "Apollo not connected")
-    return {
-      text: "Apollo isn't connected, or its key was rejected.",
-      fix: { href: "/onboarding#tools", label: "Connect Apollo" },
-    };
+  if (reason === "lead search is not set up")
+    return { text: "Lead search isn't available yet. LeadPilot is setting it up; try again later." };
   if (reason === "monthly budget reached")
     return {
       text: "This month's budget is used up, so paid searches are paused.",
@@ -30,16 +27,16 @@ function skippedText(reason: string): { text: string; fix?: { href: string; labe
     };
   if (reason.startsWith("no more search results"))
     return {
-      text: "Apollo has no more people matching your ideal customer. Widen the titles, industries, locations or company size.",
+      text: "No more people match your ideal customer right now. Widen the titles, industries, locations or company size.",
       fix: { href: "/onboarding#profile", label: "Edit the profile" },
     };
-  if (reason.startsWith("another Apollo search"))
+  if (reason.startsWith("another lead search"))
     return { text: "A search is already running for your company. Try again in a minute." };
   return { text: reason };
 }
 
-/** Find leads from Apollo now, instead of waiting for the daily run. */
-export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void }) {
+/** Find more leads now, on top of the daily run. Never names the data source. */
+export function LeadSearch({ onFound }: { onFound: (run: SourcingRun) => void }) {
   const [count, setCount] = useState("10");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SourcingRun | null>(null);
@@ -70,10 +67,10 @@ export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void 
       <div className="flex items-start gap-4">
         <IconTile icon={Search} />
         <div className="min-w-0 flex-1">
-          <h3>Find leads from Apollo</h3>
+          <h3>Find more leads now</h3>
           <p className="small muted">
-            Searches Apollo now for people matching your ideal customer, instead of waiting
-            for the daily run. Costs about one Apollo credit per new person, and counts toward
+            LeadPilot already finds new leads for you every day. Use this to get more right
+            away: it looks for people matching your ideal customer and counts toward
             today&apos;s quota.
           </p>
         </div>
@@ -89,7 +86,7 @@ export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void 
             value={count}
             onChange={(e) => setCount(e.target.value)}
             disabled={busy}
-            aria-describedby="apollo-limit-hint"
+            aria-describedby="lead-search-limit-hint"
           />
         </label>
         <Button onClick={find} disabled={busy || !valid}>
@@ -97,7 +94,7 @@ export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void 
           {busy ? "Searching… (up to a minute)" : "Find leads now"}
         </Button>
       </div>
-      <p id="apollo-limit-hint" className="small muted">
+      <p id="lead-search-limit-hint" className="small muted">
         1 to {MAX} at a time.
       </p>
 
@@ -113,7 +110,7 @@ export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void 
           <span>
             <strong>{result.created}</strong> new lead(s) added
             {result.duplicates > 0 && `, ${result.duplicates} already in your list skipped`}
-            {` · ${result.credits_used} Apollo credit(s) used`}.
+            .
           </span>
           {result.created > 0 && (
             <span className="text-xs text-subtle">
@@ -124,12 +121,12 @@ export function ApolloSearch({ onFound }: { onFound: (run: SourcingRun) => void 
           )}
           {result.created === 0 && result.requested > 0 && !result.error && (
             <span className="text-xs text-subtle">
-              Apollo returned no one new this time. Try again later or widen your ideal customer.
+              No one new was found this time. Try again later or widen your ideal customer.
             </span>
           )}
           {result.error && (
             <span className="text-xs text-danger">
-              Apollo stopped part-way: {result.error}. Leads found before that were kept.
+              The search stopped part-way. Leads found before that were kept; try again later.
             </span>
           )}
         </div>

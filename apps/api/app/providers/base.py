@@ -2,7 +2,7 @@
 
 from collections.abc import Collection
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,20 @@ class ClientProfile(BaseModel):
     company_size_min: int | None = None
     company_size_max: int | None = None
     locations: list[str] = []
+    # Hiring signal: only companies with open job posts for these roles.
+    hiring_job_titles: list[str] = []
+    hiring_within_days: int | None = None
+    hiring_min_jobs: int | None = None
+    # Leads at companies hiring for these roles (a source of its own; does not narrow
+    # the other searches): job posts within ``hiring_leads_days``.
+    hiring_leads_titles: list[str] = []
+    hiring_leads_days: int | None = None
+    # Funding signal: only companies that raised money in the last N days.
+    funding_within_days: int | None = None
+    funding_min_amount: int | None = None  # USD, latest round
+    # Tech stack signal: tool names (the adapter maps them to its own ids).
+    tech_uses_any: list[str] = []
+    tech_not_using: list[str] = []
 
 
 class RawLead(BaseModel):
@@ -37,12 +51,18 @@ class RawLead(BaseModel):
     industry: str | None = None
     company_size: int | None = None
     location: str | None = None
+    organization_id: str | None = None  # the source's company id, for company look-ups
+    company_linkedin_url: str | None = None  # the company's LinkedIn page
+    technologies: list[str] = []  # the company's tools, when the source knows them
+    role_started: str | None = None  # start of the current job (YYYY-MM-DD), when known
+    signals: list[dict[str, Any]] = []  # schemas.lead.LeadSignal dicts
 
 
 class SourcingResult(BaseModel):
     leads: list[RawLead] = Field(default_factory=list)
     credits_used: int = 0  # paid data credits spent (Apollo enrichment)
     next_page: int | None = None  # where the next run should resume; None = results exhausted
+    next_token: str | None = None  # the same, for sources that page by an opaque cursor
     total_available: int | None = None  # matches the source reports for this search
     # Set when a paid call failed part-way: ``leads`` still holds what was already paid for.
     error: str | None = None
@@ -132,6 +152,18 @@ class LeadSource(Protocol):
     ) -> SourcingResult:
         """Up to ``limit`` new people. People in ``exclude_refs`` are skipped before any
         paid call; the search resumes at ``start_page`` (from the previous run)."""
+        ...
+
+    async def people_at(
+        self, profile: ClientProfile, domain: str, limit: int, exclude_refs: Collection[str] = ()
+    ) -> SourcingResult:
+        """Up to ``limit`` people at one company (by website domain) who match the
+        profile's person filters."""
+        ...
+
+    async def match_linkedin(self, profile_urls: list[str]) -> tuple[list[RawLead], int]:
+        """Up to 10 people looked up by LinkedIn profile URL: the matches (with their
+        company) and the credits spent. Nobody found costs nothing."""
         ...
 
 

@@ -45,3 +45,29 @@ class DashboardSummary(BaseModel):
     review_queue: int  # message sets waiting for approval
     replies_to_review: int
     unsent: dict[str, int]  # approved, not yet sent, per channel
+
+
+class SourcePerformance(BaseModel):
+    source: str
+    leads: int  # found in the window
+    qualified: int
+    contacted: int
+    replied: int
+    interested: int
+    spend: Decimal  # in the window: finding the leads plus every step on them
+    spend_month: Decimal
+    cost_per_qualified: Decimal | None
+    cost_per_reply: Decimal | None
+    judged: bool  # had a fair trial (enough leads) to be compared
+    unpriced_credits: int  # data credits with no price set: spend is understated
+    cut_reason: str | None  # why it gets less of the budget, when it does
+    cap_usd: Decimal | None  # its limit this month when cut
+
+
+class SourcesReport(BaseModel):
+    window_days: int
+    min_leads: int
+    sources: list[SourcePerformance]
+    other_spend: Decimal  # setup work that serves no single source
+    best: str | None
+    budget: Decimal | None

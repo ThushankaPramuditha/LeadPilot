@@ -34,8 +34,9 @@ class FakeOpenAI:
     """Queue responses with ``reply``; every request is kept in ``requests``."""
 
     def __init__(self) -> None:
-        self._queue: deque[tuple[int, dict[str, Any], dict[str, str]]] = deque()
+        self._queue: deque[tuple[int, dict[str, Any] | str, dict[str, str]]] = deque()
         self.requests: list[dict[str, Any]] = []
+        self.urls: list[str] = []  # "METHOD /path" of each request
         self.client = AsyncOpenAI(
             api_key="sk-test",
             base_url="https://openai.test/v1",
@@ -45,7 +46,7 @@ class FakeOpenAI:
 
     def reply(
         self,
-        body: dict[str, Any],
+        body: dict[str, Any] | str,  # a str is sent as plain text (e.g. a Batch JSONL file)
         status: int = 200,
         headers: dict[str, str] | None = None,
     ) -> "FakeOpenAI":
@@ -53,10 +54,16 @@ class FakeOpenAI:
         return self
 
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(json.loads(request.content or b"{}"))
+        try:
+            self.requests.append(json.loads(request.content or b"{}"))
+        except (UnicodeDecodeError, json.JSONDecodeError):  # multipart file upload
+            self.requests.append({"_raw": request.content.decode("utf-8", "replace")})
+        self.urls.append(f"{request.method} {request.url.path}")
         if not self._queue:
             raise AssertionError(f"unexpected OpenAI request: {request.method} {request.url}")
         status, body, headers = self._queue.popleft()
+        if isinstance(body, str):
+            return httpx2.Response(status, text=body, headers=headers)
         return httpx2.Response(status, json=body, headers=headers)
 
     @property

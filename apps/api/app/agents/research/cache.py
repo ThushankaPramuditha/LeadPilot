@@ -1,4 +1,4 @@
-"""Per-domain company research cache, 7-day TTL (RES-03).
+"""Per-domain company research cache, RESEARCH_CACHE_TTL_DAYS (default 30) (RES-03).
 
 Company notes are public-web research about a company, not about a client or a lead,
 so they are shared by all clients. Agents never touch the database: the agent takes a

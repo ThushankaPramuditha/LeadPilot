@@ -33,11 +33,13 @@ class LeadInput:
     company_domain: str | None = None
     email: str | None = None
     linkedin_url: str | None = None
+    company_linkedin_url: str | None = None
     seniority: str | None = None
     industry: str | None = None
     company_size: int | None = None
     location: str | None = None
     email_status: EmailStatus = EmailStatus.UNKNOWN
+    signals: list[dict[str, Any]] | None = None  # schemas.lead.LeadSignal dicts
 
 
 @dataclass
